@@ -105,6 +105,13 @@ impl Module {
         self.index.get(path).is_some()
     }
 
+    /// The file the game reads for a texture of the module, `stem` its path without the extension:
+    /// of a DDS and a KTX2 of the name, the KTX2.
+    #[must_use]
+    pub fn texture(&self, stem: &str) -> Option<FileRef<'_>> {
+        self.index.texture(stem)
+    }
+
     #[must_use]
     pub fn list(&self, dir: &str) -> Vec<Listed<'_>> {
         self.index.list(dir)
@@ -381,6 +388,14 @@ impl GameFiles {
     #[must_use]
     pub fn exists(&self, path: &str) -> bool {
         self.index.get(path).is_some()
+    }
+
+    /// The file the game reads for a texture, `stem` its path without the extension (any case,
+    /// either separator, relative to `gamedata`): of a DDS and a KTX2 of the name, the one the
+    /// game mounted later - the loose tree over the archives, a later archive over an earlier one.
+    #[must_use]
+    pub fn texture(&self, stem: &str) -> Option<FileRef<'_>> {
+        self.index.texture(stem)
     }
 
     /// Whether a folder holds a file at any depth (`""` is the root).

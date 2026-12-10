@@ -53,7 +53,7 @@ impl KnownTextures {
         if std::fs::metadata(&file).is_ok_and(|m| m.is_file()) {
             return true;
         }
-        self.game.exists(&format!("textures\\{rel}.dds"))
+        self.game.texture(&format!("textures\\{rel}")).is_some()
     }
 }
 

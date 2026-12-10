@@ -102,7 +102,7 @@ pub fn texture_tile(bytes: &[u8], ext: Option<&str>, side: u32) -> Result<Textur
     if side == 0 {
         return Err(TexError::BadSize { width: 0, height: 0 });
     }
-    let (image, source_width, source_height) = if bytes.starts_with(b"DDS ") {
+    let (image, source_width, source_height) = if bytes.starts_with(b"DDS ") || crate::dds::is_ktx2(bytes) {
         let info = read_dds_info(bytes)?;
         // the smallest level that still covers the tile
         let mut level = 0;

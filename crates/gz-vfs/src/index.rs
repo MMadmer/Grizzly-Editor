@@ -23,6 +23,17 @@ pub enum Source {
     Archive { archive: u32, offset: u32, packed: u32 },
 }
 
+impl Source {
+    /// When the game mounts it among the sources of one tree: the archives in their order, the
+    /// loose tree after them.
+    fn mounted(self) -> u32 {
+        match self {
+            Source::Archive { archive, .. } => archive,
+            Source::Loose => u32::MAX,
+        }
+    }
+}
+
 /// A file of the index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileRef<'a> {
@@ -125,6 +136,18 @@ impl Index {
         self.get_key(&normalize(path))
     }
 
+    /// The file the game reads for the texture `stem` (its path without the extension): of
+    /// `<stem>.dds` and `<stem>.ktx2` the one it mounted later, as the game takes the entry it
+    /// registered last; of two in one source the KTX2, which a folder lists after the DDS.
+    pub fn texture(&self, stem: &str) -> Option<FileRef<'_>> {
+        let dds = self.get(&format!("{stem}.dds"));
+        let ktx2 = self.get(&format!("{stem}.ktx2"));
+        match (dds, ktx2) {
+            (Some(d), Some(k)) => Some(if d.source.mounted() > k.source.mounted() { d } else { k }),
+            (d, k) => k.or(d),
+        }
+    }
+
     /// The slots below the folder `dir_key` (`""` for the root), and the prefix they share.
     fn below(&self, dir_key: &str) -> (&[Slot], String) {
         let prefix = if dir_key.is_empty() { String::new() } else { format!("{dir_key}/") };
@@ -182,6 +205,28 @@ mod tests {
             ("configs/text/rus/c.XML.bak".into(), 4, Source::Loose),
             ("meshes/a.ogf".into(), 5, Source::Loose),
         ])
+    }
+
+    #[test]
+    fn a_texture_is_the_container_mounted_last() {
+        let archive = |archive| Source::Archive { archive, offset: 0, packed: 1 };
+        let ix = Index::build(vec![
+            ("textures/a.dds".into(), 1, Source::Loose),
+            ("textures/a.ktx2".into(), 2, archive(3)),
+            ("textures/b.dds".into(), 3, archive(1)),
+            ("textures/b.ktx2".into(), 4, archive(0)),
+            ("textures/c.dds".into(), 5, archive(2)),
+            ("textures/c.ktx2".into(), 6, archive(2)),
+            ("textures/d.dds".into(), 7, Source::Loose),
+            ("textures/e.ktx2".into(), 8, archive(0)),
+        ]);
+        let read = |stem: &str| ix.texture(stem).map(|f| f.path);
+        assert_eq!(read("textures/a"), Some("textures/a.dds"));
+        assert_eq!(read("textures\\B"), Some("textures/b.dds"));
+        assert_eq!(read("textures/c"), Some("textures/c.ktx2"));
+        assert_eq!(read("textures/d"), Some("textures/d.dds"));
+        assert_eq!(read("textures/e"), Some("textures/e.ktx2"));
+        assert_eq!(read("textures/f"), None);
     }
 
     #[test]

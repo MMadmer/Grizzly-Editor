@@ -349,56 +349,57 @@ async fn asset_preview(ed: Arc<Editor>, p: PreviewParams, _o: Origin) -> Reply {
 /// A texture as it is, over a chequered ground that shows where it is clear.
 async fn texture_preview(ed: &Arc<Editor>, name: &str, size: u32) -> Reply {
     let (_, files) = GameLibrary::files(ed).await?;
-    let rel = format!("textures/{}.dds", name.trim().trim_end_matches(".dds").replace('\\', "/"));
+    let stem = format!("textures/{}", name.trim().trim_end_matches(".dds").replace('\\', "/"));
     let shown = name.to_owned();
-    let made = ed
-        .exec
-        .io(move || -> Result<(Canvas, Value), String> {
-            let bytes = files
-                .read(&rel)
-                .map_err(|_| format!("the game has no texture '{shown}' (`asset.find kind=texture`)"))?;
-            let info = gz_fmt_tex::read_dds_info(&bytes).map_err(|e| e.to_string())?;
-            // the first level that fits the picture asked for
-            let mut mip = 0;
-            while mip + 1 < info.mips && (info.width.max(info.height) >> mip) > size {
-                mip += 1;
-            }
-            let mut image = gz_fmt_tex::read_dds_level(&bytes, 0, mip).map_err(|e| e.to_string())?;
-            // a texture without a level that small is made smaller here: the answer is never
-            // larger than what was asked for
-            let longest = image.width.max(image.height);
-            if longest > size {
-                let scaled =
-                    |side: u32| (u64::from(side) * u64::from(size) / u64::from(longest)).max(1) as u32;
-                image = gz_fmt_tex::resize(
-                    &image,
-                    scaled(image.width),
-                    scaled(image.height),
-                    gz_fmt_tex::MipFilter::Box,
-                )
-                .map_err(|e| e.to_string())?;
-            }
-            let picture = Canvas::from_rgba(image.width, image.height, image.rgba)
-                .ok_or_else(|| "the texture's level has no pixels".to_owned())?;
-            let mut sheet = Canvas::new(image.width, image.height, Rgba(96, 96, 96, 255));
-            for y in (0..image.height).step_by(8) {
-                for x in (0..image.width).step_by(8) {
-                    if (x / 8 + y / 8) % 2 == 0 {
-                        sheet.fill_rect(
-                            i64::from(x),
-                            i64::from(y),
-                            i64::from(x + 8),
-                            i64::from(y + 8),
-                            Rgba(128, 128, 128, 255),
-                        );
+    let made =
+        ed.exec
+            .io(move || -> Result<(Canvas, Value), String> {
+                // the container the game reads for the name, a DDS or a KTX2
+                let bytes = files.texture(&stem).and_then(|f| files.read_ref(f).ok()).ok_or_else(|| {
+                    format!("the game has no texture '{shown}' (`asset.find kind=texture`)")
+                })?;
+                let info = gz_fmt_tex::read_dds_info(&bytes).map_err(|e| e.to_string())?;
+                // the first level that fits the picture asked for
+                let mut mip = 0;
+                while mip + 1 < info.mips && (info.width.max(info.height) >> mip) > size {
+                    mip += 1;
+                }
+                let mut image = gz_fmt_tex::read_dds_level(&bytes, 0, mip).map_err(|e| e.to_string())?;
+                // a texture without a level that small is made smaller here: the answer is never
+                // larger than what was asked for
+                let longest = image.width.max(image.height);
+                if longest > size {
+                    let scaled =
+                        |side: u32| (u64::from(side) * u64::from(size) / u64::from(longest)).max(1) as u32;
+                    image = gz_fmt_tex::resize(
+                        &image,
+                        scaled(image.width),
+                        scaled(image.height),
+                        gz_fmt_tex::MipFilter::Box,
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                let picture = Canvas::from_rgba(image.width, image.height, image.rgba)
+                    .ok_or_else(|| "the texture's level has no pixels".to_owned())?;
+                let mut sheet = Canvas::new(image.width, image.height, Rgba(96, 96, 96, 255));
+                for y in (0..image.height).step_by(8) {
+                    for x in (0..image.width).step_by(8) {
+                        if (x / 8 + y / 8) % 2 == 0 {
+                            sheet.fill_rect(
+                                i64::from(x),
+                                i64::from(y),
+                                i64::from(x + 8),
+                                i64::from(y + 8),
+                                Rgba(128, 128, 128, 255),
+                            );
+                        }
                     }
                 }
-            }
-            sheet.blit(&picture, 0, 0);
-            Ok((sheet, json!({ "size": [info.width, info.height], "level": mip, "mips": info.mips })))
-        })
-        .await
-        .map_err(CmdError::not_found)?;
+                sheet.blit(&picture, 0, 0);
+                Ok((sheet, json!({ "size": [info.width, info.height], "level": mip, "mips": info.mips })))
+            })
+            .await
+            .map_err(CmdError::not_found)?;
     let mut extra = serde_json::Map::new();
     extra.insert("ref".into(), json!(name));
     extra.insert("kind".into(), json!("texture"));

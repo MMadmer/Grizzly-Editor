@@ -9,6 +9,9 @@ use crate::params::DdsRequest;
 use crate::{Image, MAX_SIDE, Result, TexError};
 
 const MAGIC: &[u8; 4] = b"DDS ";
+const KTX2_MAGIC: &[u8; 12] = b"\xabKTX 20\xbb\r\n\x1a\n";
+/// The KTX2 header and index before the level index.
+const KTX2_HEADER: usize = 80;
 const HEADER_SIZE: usize = 124;
 
 const DDSD_CAPS: u32 = 0x1;
@@ -130,7 +133,16 @@ pub enum DdsKind {
     Volume,
 }
 
-/// A DDS header.
+/// Where the pictures of a texture file lie.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Layout {
+    /// DDS: every layer's chain of levels after the other, from this offset.
+    Dds { data_at: usize },
+    /// KTX2: a level index at this offset; a level holds every layer of it, one after the other.
+    Ktx2 { index_at: usize },
+}
+
+/// The header of a DDS or a KTX2 file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct DdsInfo {
     pub width: u32,
@@ -143,7 +155,7 @@ pub struct DdsInfo {
     pub layers: u32,
     pub kind: DdsKind,
     pub format: DdsFormat,
-    data_at: usize,
+    layout: Layout,
 }
 
 fn mip_side(side: u32, level: u32) -> u32 {
@@ -157,8 +169,16 @@ impl DdsInfo {
         (mip_side(self.width, mip), mip_side(self.height, mip))
     }
 
+    /// Pictures a level holds: the layers, or a volume's slices at that level.
+    fn count_at(&self, mip: u32) -> u32 {
+        match self.kind {
+            DdsKind::Volume => mip_side(self.depth, mip),
+            _ => self.layers,
+        }
+    }
+
     /// Where a level lies in the file: offset, length, width, height.
-    fn locate(&self, layer: u32, mip: u32) -> Option<(usize, usize, u32, u32)> {
+    fn locate(&self, bytes: &[u8], layer: u32, mip: u32) -> Option<(usize, usize, u32, u32)> {
         if mip >= self.mips {
             return None;
         }
@@ -166,7 +186,25 @@ impl DdsInfo {
             self.format.level_len(mip_side(self.width, m) as usize, mip_side(self.height, m) as usize)
         };
         let (w, h) = self.level_size(mip);
-        let mut at = self.data_at;
+        let mut at = match self.layout {
+            Layout::Dds { data_at } => data_at,
+            Layout::Ktx2 { index_at } => {
+                let count = self.count_at(mip);
+                if layer >= count {
+                    return None;
+                }
+                // the level's entry: offset and length, both u64
+                let entry = index_at.checked_add(mip as usize * 24)?;
+                let field =
+                    |at: usize| Some(u64::from_le_bytes(bytes.get(at..at.checked_add(8)?)?.try_into().ok()?));
+                let offset = usize::try_from(field(entry)?).ok()?;
+                if field(entry + 8)? != (len_of(mip) as u64).checked_mul(u64::from(count))? {
+                    return None;
+                }
+                let at = offset.checked_add(len_of(mip).checked_mul(layer as usize)?)?;
+                return Some((at, len_of(mip), w, h));
+            }
+        };
         match self.kind {
             DdsKind::Volume => {
                 if layer >= mip_side(self.depth, mip) {
@@ -189,6 +227,22 @@ impl DdsInfo {
             }
         }
         Some((at, len_of(mip), w, h))
+    }
+
+    /// Where the pixel data the header promises ends.
+    fn data_end(&self, bytes: &[u8]) -> Result<usize> {
+        match self.layout {
+            Layout::Dds { data_at } => self
+                .data_len()
+                .and_then(|n| n.checked_add(data_at))
+                .ok_or(TexError::Truncated { need: usize::MAX }),
+            Layout::Ktx2 { .. } => (0..self.mips).try_fold(0, |end: usize, m| {
+                let (at, len, ..) = self.locate(bytes, self.count_at(m) - 1, m).ok_or_else(|| {
+                    TexError::Invalid(format!("the KTX2's level {m} is not the size of its pictures"))
+                })?;
+                Ok(end.max(at.saturating_add(len)))
+            }),
+        }
     }
 
     /// Bytes of pixel data the header promises.
@@ -258,8 +312,121 @@ fn dxgi_format(code: u32) -> Result<DdsFormat> {
     })
 }
 
-/// Reads the header of a DDS.
+/// Whether the bytes are a KTX2 file.
+#[must_use]
+pub fn is_ktx2(bytes: &[u8]) -> bool {
+    bytes.starts_with(KTX2_MAGIC)
+}
+
+/// The DXGI number of a Vulkan format the game reads from a KTX2.
+fn vk_to_dxgi(vk: u32) -> Option<u32> {
+    Some(match vk {
+        9 => 61,
+        10 => 63,
+        13 => 62,
+        16 => 49,
+        17 => 51,
+        20 => 50,
+        37 => 28,
+        38 => 31,
+        41 => 30,
+        43 => 29,
+        44 => 87,
+        50 => 91,
+        64 => 24,
+        70 => 56,
+        76 => 54,
+        77 => 35,
+        83 => 34,
+        91 => 11,
+        97 => 10,
+        100 => 41,
+        103 => 16,
+        109 => 2,
+        122 => 26,
+        123 => 67,
+        131 | 133 => 71,
+        132 | 134 => 72,
+        135 => 74,
+        136 => 75,
+        137 => 77,
+        138 => 78,
+        139 => 80,
+        140 => 81,
+        141 => 83,
+        142 => 84,
+        143 => 95,
+        144 => 96,
+        145 => 98,
+        146 => 99,
+        _ => return None,
+    })
+}
+
+/// Reads the header of a KTX2 (no supercompression). Only the header is needed: the level
+/// index is read with a level.
+fn read_ktx2_info(bytes: &[u8]) -> Result<DdsInfo> {
+    if bytes.len() < KTX2_HEADER {
+        return Err(TexError::Truncated { need: KTX2_HEADER - bytes.len() });
+    }
+    let field = |i: usize| u32_at(bytes, 12 + 4 * i);
+    let (vk, width, height, depth) = (field(0), field(2), field(3), field(4));
+    let (layers, faces, levels, scheme) = (field(5), field(6), field(7), field(8));
+    if scheme != 0 {
+        return Err(TexError::Unsupported("a supercompressed KTX2".into()));
+    }
+    if vk == 0 {
+        return Err(TexError::Unsupported("a KTX2 of Basis Universal".into()));
+    }
+    let unknown = || TexError::Unsupported(format!("Vulkan format {vk}"));
+    let format = dxgi_format(vk_to_dxgi(vk).ok_or_else(unknown)?).map_err(|_| unknown())?;
+    // a 1D texture has no height
+    let height = height.max(1);
+    if width == 0 || width > MAX_SIDE || height > MAX_SIDE || depth > MAX_SIDE {
+        return Err(TexError::BadSize { width: u64::from(width), height: u64::from(height.max(depth)) });
+    }
+    if faces != 1 && faces != 6 {
+        return Err(TexError::Invalid(format!("a KTX2 of {faces} faces")));
+    }
+    let volume = depth > 0;
+    if volume && (layers > 0 || faces == 6) {
+        return Err(TexError::Unsupported("a KTX2 array of volumes or cubes of depth".into()));
+    }
+    if faces == 6 && width != height {
+        return Err(TexError::Invalid("a KTX2 cube with faces that are not square".into()));
+    }
+    let mips = levels.max(1);
+    if mips > mip_count(width, height).max(if volume { mip_count(depth, 1) } else { 1 }) {
+        return Err(TexError::Invalid(format!("a KTX2 of {mips} levels for its size")));
+    }
+    let layers = layers
+        .max(1)
+        .checked_mul(faces)
+        .ok_or_else(|| TexError::Invalid("a KTX2 of too many layers".into()))?;
+    let kind = if volume {
+        DdsKind::Volume
+    } else if faces == 6 {
+        DdsKind::Cube
+    } else {
+        DdsKind::Texture
+    };
+    Ok(DdsInfo {
+        width,
+        height,
+        depth: depth.max(1),
+        mips,
+        layers: if volume { depth } else { layers },
+        kind,
+        format,
+        layout: Layout::Ktx2 { index_at: KTX2_HEADER },
+    })
+}
+
+/// Reads the header of a DDS or a KTX2 file.
 pub fn read_dds_info(bytes: &[u8]) -> Result<DdsInfo> {
+    if is_ktx2(bytes) {
+        return read_ktx2_info(bytes);
+    }
     if bytes.get(..4) != Some(MAGIC.as_slice()) {
         return Err(TexError::NotA("DDS"));
     }
@@ -358,7 +525,7 @@ pub fn read_dds_info(bytes: &[u8]) -> Result<DdsInfo> {
     } else {
         (DdsKind::Texture, array)
     };
-    Ok(DdsInfo { width, height, depth, mips, layers, kind, format, data_at })
+    Ok(DdsInfo { width, height, depth, mips, layers, kind, format, layout: Layout::Dds { data_at } })
 }
 
 /// Where a channel sits in a pixel: shift and width of the mask's lowest run of bits.
@@ -492,8 +659,8 @@ fn decode(format: DdsFormat, data: &[u8], width: usize, height: usize) -> Vec<u8
 
 fn level_of(bytes: &[u8], info: &DdsInfo, layer: u32, mip: u32) -> Result<Image> {
     let (at, len, width, height) = info
-        .locate(layer, mip)
-        .ok_or_else(|| TexError::Invalid(format!("the DDS has no level {mip} of layer {layer}")))?;
+        .locate(bytes, layer, mip)
+        .ok_or_else(|| TexError::Invalid(format!("the texture has no level {mip} of layer {layer}")))?;
     let end = at.checked_add(len).ok_or(TexError::Truncated { need: usize::MAX })?;
     let data = bytes.get(at..end).ok_or(TexError::Truncated { need: end.saturating_sub(bytes.len()) })?;
     Ok(Image { width, height, rgba: decode(info.format, data, width as usize, height as usize) })
@@ -509,10 +676,7 @@ pub fn read_dds_level(bytes: &[u8], layer: u32, mip: u32) -> Result<Image> {
 pub fn read_dds(bytes: &[u8]) -> Result<Dds> {
     let info = read_dds_info(bytes)?;
     // checked before anything is allocated for a level
-    let need = info
-        .data_len()
-        .and_then(|n| n.checked_add(info.data_at))
-        .ok_or(TexError::Truncated { need: usize::MAX })?;
+    let need = info.data_end(bytes)?;
     if bytes.len() < need {
         return Err(TexError::Truncated { need: need - bytes.len() });
     }
@@ -520,7 +684,7 @@ pub fn read_dds(bytes: &[u8]) -> Result<Dds> {
     for layer in 0..info.layers {
         let mut levels = Vec::new();
         for mip in 0..info.mips {
-            if info.locate(layer, mip).is_none() {
+            if info.locate(bytes, layer, mip).is_none() {
                 break;
             }
             levels.push(level_of(bytes, &info, layer, mip)?);
@@ -794,6 +958,97 @@ mod tests {
         let top = &all.layers[0][0];
         let worst = top.rgba.iter().zip(&img.rgba).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
         assert!(worst < 64, "{worst}");
+    }
+
+    /// A KTX2 file as the game's `tools/graphics/ktx2.py` writes one: `levels[mip]` holds every
+    /// layer of the level, the smallest level first in the file.
+    fn ktx2_file(vk: u32, size: [u32; 3], layers: u32, faces: u32, levels: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = KTX2_MAGIC.to_vec();
+        for v in [vk, 1, size[0], size[1], size[2], layers, faces, levels.len() as u32, 0] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out.resize(KTX2_HEADER + levels.len() * 24, 0);
+        let mut index = vec![(0u64, 0u64); levels.len()];
+        for (mip, data) in levels.iter().enumerate().rev() {
+            index[mip] = (out.len() as u64, data.len() as u64);
+            out.extend_from_slice(data);
+        }
+        for (mip, (offset, len)) in index.into_iter().enumerate() {
+            let at = KTX2_HEADER + mip * 24;
+            out[at..at + 8].copy_from_slice(&offset.to_le_bytes());
+            out[at + 8..at + 16].copy_from_slice(&len.to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn ktx2_levels_and_layers_are_found_as_in_a_dds() {
+        // RGBA8, 4 x 2, two layers, three levels: every byte says where it is
+        let picture = |mip: u32, layer: u32| -> Vec<u8> {
+            let (w, h) = (mip_side(4, mip), mip_side(2, mip));
+            (0..w * h * 4).map(|i| (mip * 64 + layer * 32 + i) as u8).collect()
+        };
+        let levels: Vec<Vec<u8>> = (0..3).map(|m| [picture(m, 0), picture(m, 1)].concat()).collect();
+        let file = ktx2_file(37, [4, 2, 0], 2, 1, &levels);
+        assert!(is_ktx2(&file));
+        let info = read_dds_info(&file).unwrap();
+        assert_eq!((info.width, info.height, info.mips, info.layers), (4, 2, 3, 2));
+        assert_eq!(info.kind, DdsKind::Texture);
+        let all = read_dds(&file).unwrap();
+        for layer in 0..2 {
+            for mip in 0..3 {
+                let image = read_dds_level(&file, layer, mip).unwrap();
+                assert_eq!(image.rgba, picture(mip, layer), "layer {layer} level {mip}");
+                assert_eq!(all.layers[layer as usize][mip as usize], image);
+            }
+        }
+        assert!(read_dds_level(&file, 2, 0).is_err());
+        assert!(read_dds_level(&file, 0, 3).is_err());
+    }
+
+    #[test]
+    fn a_ktx2_of_a_dds_reads_as_the_dds() {
+        let img = gradient(16, 8);
+        let dds =
+            build_dds(&img, &DdsRequest { encoding: DdsEncoding::Dxt1, mips: true, filter: MipFilter::Box })
+                .unwrap();
+        let info = read_dds_info(&dds).unwrap();
+        let levels: Vec<Vec<u8>> = (0..info.mips)
+            .map(|m| {
+                let (at, len, ..) = info.locate(&dds, 0, m).unwrap();
+                dds[at..at + len].to_vec()
+            })
+            .collect();
+        let file = ktx2_file(131, [16, 8, 0], 0, 1, &levels);
+        assert_eq!(read_dds(&file).unwrap().layers, read_dds(&dds).unwrap().layers);
+        let load = |bytes: &[u8]| crate::load_image(bytes, None).unwrap().image;
+        assert_eq!(load(&file), load(&dds));
+    }
+
+    #[test]
+    fn a_ktx2_cube_is_six_layers_and_damage_is_refused() {
+        let face = |f: u32| vec![f as u8 * 10; 2 * 2 * 4];
+        let cube = ktx2_file(37, [2, 2, 0], 0, 6, &[(0..6).flat_map(face).collect()]);
+        let info = read_dds_info(&cube).unwrap();
+        assert_eq!((info.kind, info.layers), (DdsKind::Cube, 6));
+        assert_eq!(read_dds_level(&cube, 5, 0).unwrap().rgba, face(5));
+
+        let field = |at: usize, v: u32| {
+            let mut f = cube.clone();
+            f[at..at + 4].copy_from_slice(&v.to_le_bytes());
+            f
+        };
+        // Zstandard, Basis Universal, three faces, a layer count that wraps, more levels than
+        // the size has, a header cut short
+        for bad in [field(44, 2), field(12, 0), field(36, 3), field(32, 0x2aaa_aaab), field(40, 9)] {
+            assert!(read_dds_info(&bad).is_err());
+        }
+        assert!(read_dds_info(&cube[..60]).is_err());
+        // a level one byte longer than its pictures, a file cut short
+        let mut long = cube.clone();
+        long[KTX2_HEADER + 8] += 1;
+        assert!(read_dds(&long).is_err() && read_dds_level(&long, 0, 0).is_err());
+        assert!(read_dds(&cube[..cube.len() - 1]).is_err());
     }
 
     #[test]

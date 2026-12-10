@@ -38,7 +38,7 @@ fn through_image_crate(bytes: &[u8]) -> Result<Loaded> {
     Ok(Loaded { image: Image::new(width, height, rgba.into_raw())?, has_alpha })
 }
 
-/// Reads a picture: DDS (the top level of the first layer), TGA, PNG, JPG or BMP.
+/// Reads a picture: DDS or KTX2 (the top level of the first layer), TGA, PNG, JPG or BMP.
 ///
 /// `ext` is the file's extension when the caller knows it. A `.tga` goes to the editor's own
 /// TGA reader, as in the image manager; without the hint the bytes decide, and TGA - which has
@@ -47,7 +47,7 @@ pub fn load_image(bytes: &[u8], ext: Option<&str>) -> Result<Loaded> {
     if ext.is_some_and(is_tga_name) {
         return read_tga(bytes);
     }
-    if bytes.starts_with(b"DDS ") {
+    if bytes.starts_with(b"DDS ") || crate::dds::is_ktx2(bytes) {
         return Ok(Loaded { image: read_dds_level(bytes, 0, 0)?, has_alpha: true });
     }
     match through_image_crate(bytes) {

@@ -876,7 +876,7 @@ impl Lookups for GameLookups {
     fn texture(&self, name: &str) -> bool {
         let key = name_key(name, ".dds");
         let path = format!("textures\\{key}.dds");
-        self.game_has(&path)
+        self.files.as_ref().is_some_and(|f| f.texture(&format!("textures\\{key}")).is_some())
             || self.project_has(&path)
             || self.asset(gz_project::asset_kind::MediaKind::Texture, &key)
             || self.module_atlas.as_deref() == Some(key.as_str())
@@ -894,7 +894,11 @@ impl Lookups for GameLookups {
                     std::io::Read::read_to_end(&mut std::io::Read::take(f, 256), &mut head).ok()?;
                     head
                 }
-                Err(_) => self.files.as_ref()?.read(&path).ok()?,
+                Err(_) => {
+                    // the game's: the container it reads for the name, a DDS or a KTX2
+                    let files = self.files.as_ref()?;
+                    files.read_ref(files.texture(&format!("textures\\{key}"))?).ok()?
+                }
             };
             gz_fmt_tex::read_dds_info(&head).ok().map(|i| (i.width, i.height))
         })

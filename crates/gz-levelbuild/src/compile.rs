@@ -126,7 +126,13 @@ pub async fn run(editor: &Arc<Editor>, req: Request, ctx: &JobCtx) -> Result<ser
     if let Ok((_, project)) = gz_project::Project::of(editor) {
         let p = project.clone();
         if let Ok(files) = editor.exec.io(move || p.game_files()).await {
-            sources = sources.with_game(GameData(Arc::new(move |path: &str| files.read(path).ok())));
+            sources = sources.with_game(GameData(Arc::new(move |path: &str| {
+                // a texture's picture: the container the game reads for the name
+                if let Some(stem) = path.strip_suffix(".dds").filter(|s| s.starts_with("textures/")) {
+                    return files.texture(stem).and_then(|f| files.read_ref(f).ok());
+                }
+                files.read(path).ok()
+            })));
         }
     }
     editor.log.info(format!(

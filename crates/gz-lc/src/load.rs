@@ -30,7 +30,8 @@ pub type AssetTexture = dyn Fn(&str) -> Option<(TextureParams, Image)> + Send + 
 
 /// A file of the linked game by its path under the game's data, either slash
 /// (`textures/trees/x.thm`): what the compiler reads of a texture the editor's own data lacks -
-/// a level of the game wears textures that only the game has.
+/// a level of the game wears textures that only the game has. A texture's picture is asked as
+/// `textures/<name>.dds` and answered with the file the game reads for the name, a DDS or a KTX2.
 #[derive(Clone)]
 pub struct GameData(pub Arc<GameFile>);
 

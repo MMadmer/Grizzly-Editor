@@ -373,8 +373,12 @@ A change of plan is a change of its document first.
   is no change (`files_differ`: the files' sizes and times first, then their texts against the documents),
   and a reading goes into the scene it was made of or nowhere (`Reload`'s `of`).
 - **The level compiler reads a texture the editor's data lacks from the linked game** (`gz_lc::Sources`:
-  the project's texture asset, the editor's textures folder, then the game's `.thm` and `.dds`, a picture
-  without a description told by itself): the piece of a module over any level of the game builds.
+  the project's texture asset, the editor's textures folder, then the game's `.thm` and picture, a picture
+  without a description told by itself): the piece of a module over any level of the game builds. **A texture
+  of the game is a DDS or a KTX2** (the game's IMAGES.md section 6): every reader of one by name asks
+  `GameFiles::texture` (`gz-vfs`), which answers the container the game reads - the one it mounted later, the
+  KTX2 of two in one place - and `gz-fmt-tex` decodes both (`read_dds_info` / `read_dds_level` take either).
+  A module ships DDS.
 - **A picture needs no window**: `asset.preview`, `asset.thumbnail` and `shot.scene` are drawn on the processor
   (`gz-pix`'s `raster.rs`), a face in its texture's average colour, and answer what a pixel means.
 - **A name picked from the game is checked** (`S220`): the scene's crate knows no list of the game, it asks

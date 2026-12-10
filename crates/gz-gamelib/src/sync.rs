@@ -129,10 +129,24 @@ struct FileKind {
     catalog: &'static str,
     /// The game folder its files lie under, with the slash.
     under: &'static str,
-    ext: &'static str,
+    /// The extensions of its files, without the dot.
+    exts: &'static [&'static str],
     version: u32,
     /// What a person reads while it is synced.
     title: &'static str,
+}
+
+impl FileKind {
+    /// Whether a file of the game is one of the kind's: under its folder, of one of its extensions,
+    /// and - of a texture's two containers, a DDS and a KTX2 of one name - the one the game reads.
+    fn takes(&self, files: &GameFiles, f: &FileRef<'_>) -> bool {
+        let Some((stem, ext)) = f.path.rsplit_once('.') else {
+            return false;
+        };
+        f.path.starts_with(self.under)
+            && self.exts.contains(&ext)
+            && (self.exts.len() == 1 || files.texture(stem).is_some_and(|t| t.path == f.path))
+    }
 }
 
 const FILE_KINDS: [FileKind; 3] = [
@@ -140,7 +154,7 @@ const FILE_KINDS: [FileKind; 3] = [
         name: "model",
         catalog: "models",
         under: "meshes/",
-        ext: "ogf",
+        exts: &["ogf"],
         version: models::VERSION,
         title: "models",
     },
@@ -148,7 +162,7 @@ const FILE_KINDS: [FileKind; 3] = [
         name: "texture",
         catalog: "textures",
         under: "textures/",
-        ext: "dds",
+        exts: &["dds", "ktx2"],
         version: media::TEXTURE_VERSION,
         title: "textures",
     },
@@ -156,7 +170,7 @@ const FILE_KINDS: [FileKind; 3] = [
         name: "sound",
         catalog: "sounds",
         under: "sounds/",
-        ext: "ogg",
+        exts: &["ogg"],
         version: media::SOUND_VERSION,
         title: "sounds",
     },
@@ -192,7 +206,7 @@ fn describe(kind: &FileKind, files: &GameFiles, layout: &Layout, f: FileRef<'_>)
         },
         "texture" => {
             // the description the game keeps beside the picture
-            let thm = format!("{}.thm", f.path.strip_suffix(".dds").unwrap_or(f.path));
+            let thm = format!("{}.thm", f.path.rsplit_once('.').map_or(f.path, |(stem, _)| stem));
             let thm = files.get(&thm).and_then(|t| files.read_ref(t).ok());
             match media::describe_texture(&name, &bytes, thm.as_deref()) {
                 Ok(row) => Made::Row(lua::inline(&row)),
@@ -273,9 +287,7 @@ fn sync_kind(
     p: &dyn Progress,
 ) -> Result<KindReport, String> {
     let mut report = KindReport::default();
-    let ext = format!(".{}", kind.ext);
-    let all: Vec<FileRef<'_>> =
-        files.iter().filter(|f| f.path.starts_with(kind.under) && f.path.ends_with(&ext)).collect();
+    let all: Vec<FileRef<'_>> = files.iter().filter(|f| kind.takes(files, f)).collect();
     report.total = all.len();
     if state.versions.get(kind.name) != Some(&kind.version) || opts.rebuild {
         // another version of the descriptions, or everything asked again: nothing made stays
@@ -535,11 +547,10 @@ fn stale_kind(files: &GameFiles, stamps: &Stamps, state: &State) -> Option<Strin
             return Some(format!("the {} were described by another version of the editor", kind.title));
         }
         let held = state.files.get(kind.name);
-        let ext = format!(".{}", kind.ext);
         let mut count = 0usize;
         let changed = files
             .iter()
-            .filter(|f| f.path.starts_with(kind.under) && f.path.ends_with(&ext))
+            .filter(|f| kind.takes(files, f))
             .find(|f| {
                 count += 1;
                 held.and_then(|h| h.get(f.path)).map(|e| e.stamp.as_str())

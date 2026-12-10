@@ -12,8 +12,9 @@
 //! - [`mip_chain`] / [`mip_count`] - every level under an image.
 //! - [`imf_resample`] - the engine's own resampler (thumbnails, the compliance check).
 //!
-//! **DDS**
-//! - [`read_dds_info`] - the header: size, levels, layers, format.
+//! **DDS and KTX2**
+//! - [`read_dds_info`] - the header of either: size, levels, layers, format; [`is_ktx2`] tells
+//!   them apart. A KTX2 is read without supercompression, as the game reads it.
 //! - [`read_dds`] - every layer and level as RGBA8; [`read_dds_level`] - one of them.
 //! - [`encode_dds`] - compresses given levels and writes the file; [`build_dds`] - makes the
 //!   levels first. [`DdsEncoding`] names what can be written: DXT1, DXT1 with 1-bit alpha, DXT3,
@@ -54,7 +55,7 @@ mod tile;
 
 pub use bump::{BumpTextures, make_bump_textures};
 pub use dds::{
-    Dds, DdsEncoding, DdsFormat, DdsInfo, DdsKind, PixelMasks, build_dds, encode_dds, read_dds,
+    Dds, DdsEncoding, DdsFormat, DdsInfo, DdsKind, PixelMasks, build_dds, encode_dds, is_ktx2, read_dds,
     read_dds_info, read_dds_level,
 };
 pub use gz_fmt_sound::{SoundThm, read_sound_thm, write_sound_thm};
