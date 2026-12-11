@@ -131,7 +131,7 @@ Every face of a part looks outward and every edge is hard; the texture is laid b
 | `M102` | error | The source cannot be read (the reader's sentence). |
 | `M103` | error | Two assets of the kind publish one name (on both). |
 | `M104` | warning | A texture nobody has: not a texture asset, not a file of the project, not the game's. |
-| `M105` | warning | An engine shader the linked game does not have. |
+| `M105` | warning, error | An engine shader the linked game does not have; a shader of the renderer's scripts on a static model, which the level build cannot compile (an error). |
 | `M106` | warning | A compiler shader the linked game does not have. |
 | `M107` | error | A surface's game material the linked game does not have: the level build refuses it (a bone's: a warning). |
 | `M108` | note | A dynamic model whose source has no bones: it gets one bone, `root`. |

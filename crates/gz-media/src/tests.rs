@@ -517,6 +517,7 @@ fn game(textures: bool) -> GameLists {
     GameLists {
         linked: textures,
         shaders: ["default".to_owned()].into_iter().collect(),
+        script_shaders: ["models_pbr".to_owned()].into_iter().collect(),
         compiler_shaders: ["default".to_owned()].into_iter().collect(),
         materials: ["default".to_owned()].into_iter().collect(),
         dynamic_materials: Default::default(),
@@ -634,6 +635,35 @@ fn a_model_names_its_problems_at_their_keys() {
     // what the level build refuses is an error; the rest of what the game lacks is a warning
     assert!(ok.iter().filter(|i| ["M104", "M105", "M106", "M108"].contains(&i.code)).all(|i| !i.is_error()));
     assert!(ok.iter().filter(|i| i.code == "M107").all(|i| i.is_error()));
+    // a script shader of the renderer is an engine shader by the name the engine asks it with
+    assert!(g.has_shader("models\\pbr") && g.has_shader("Models\\PBR") && g.has_shader("\\models\\pbr"));
+    assert!(g.has_shader("default") && !g.has_shader("models\\model"));
+    // only a script with an element that draws a surface is one
+    assert!(crate::service::script_draws(b"function normal(shader, t_base, t_second, t_detail)\nend\n"));
+    assert!(crate::service::script_draws(b"l_special = function(shader, t_base)\nend\n"));
+    assert!(!crate::service::script_draws(b"function element_0(shader, t_base)\nend\n-- normal ( x\n"));
+    // a model the game loads may wear one, the game's or the module's own; a static model is the level's
+    let surface = |kind: &str, shader: &str| {
+        format!(
+            "return {{ mesh = 1,{kind} parts = {{ {{ shape = \"box\", surface = \"s\" }} }}, surfaces = {{ {{ name = \"s\", texture = \"own\", shader = \"{shader}\" }} }} }}\n"
+        )
+    };
+    d.put("gamedata/shaders/r3/models_mine.s", "function normal(shader, t_base, t_second, t_detail)\nend\n");
+    d.put("gamedata/textures/own.dds", "x");
+    d.put("m/dyn.meshasset", surface(" kind = \"dynamic\",", "models\\\\pbr"));
+    d.put("m/mine.meshasset", surface(" kind = \"dynamic\",", "models\\\\mine"));
+    d.put("m/static.meshasset", surface("", "models\\\\pbr"));
+    let index = index::scan(&d.0);
+    let shader_codes = |rel: &str| {
+        issues_of(&d, rel, MediaKind::Model, &index, &g)
+            .into_iter()
+            .filter(|i| i.code == "M105")
+            .map(|i| i.is_error())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shader_codes("m/dyn.meshasset"), Vec::<bool>::new());
+    assert_eq!(shader_codes("m/mine.meshasset"), Vec::<bool>::new());
+    assert_eq!(shader_codes("m/static.meshasset"), [true]);
     // a texture of the project's files, of an asset, or with no game to ask is somebody's
     assert!(texture_known(&d.0, &index, &g, "mine\\own"));
     assert!(!texture_known(&d.0, &index, &g, "nobody\\has"));

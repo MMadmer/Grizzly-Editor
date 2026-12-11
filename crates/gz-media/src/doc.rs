@@ -38,7 +38,7 @@ const CODES: &str = "\
 | `M102` | error | The source cannot be read (the reader's sentence). |\n\
 | `M103` | error | Two assets of the kind publish one name (on both). |\n\
 | `M104` | warning | A texture nobody has: not a texture asset, not a file of the project, not the game's. |\n\
-| `M105` | warning | An engine shader the linked game does not have. |\n\
+| `M105` | warning, error | An engine shader the linked game does not have; a shader of the renderer's scripts on a static model, which the level build cannot compile (an error). |\n\
 | `M106` | warning | A compiler shader the linked game does not have. |\n\
 | `M107` | error | A surface's game material the linked game does not have: the level build refuses it (a bone's: a warning). |\n\
 | `M108` | note | A dynamic model whose source has no bones: it gets one bone, `root`. |\n\

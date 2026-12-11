@@ -6,7 +6,7 @@
 //! | `M102` | the source cannot be read (the reader's sentence) |
 //! | `M103` | two assets of a kind publish one name (on both) |
 //! | `M104` | a texture nobody has: no texture asset, no file of the project, not the game's (warning) |
-//! | `M105` `M106` | an engine shader, a compiler shader the linked game lacks (warning) |
+//! | `M105` `M106` | an engine shader, a compiler shader the linked game lacks (warning); a script shader on a static model (error) |
 //! | `M107` | a game material the linked game lacks (a surface's; a bone's is a warning) |
 //! | `M108` | a dynamic model without bones gets one (note) |
 //! | `M109` | a value outside what its key takes |
@@ -72,6 +72,17 @@ pub fn texture_known(root: &Path, index: &Index, game: &GameLists, name: &str) -
         || ["tga", "png", "dds"].iter().any(|e| under("rawdata", "textures", e))
         // without a game nothing says the texture is missing
         || !game.linked
+}
+
+/// Whether the module itself ships a script shader of this name (`gamedata\shaders\r3\<stem>.s`) that draws a
+/// surface: the game mounts it over its own.
+fn own_script_shader(root: &Path, name: &str) -> bool {
+    let file = root
+        .join("gamedata")
+        .join("shaders")
+        .join("r3")
+        .join(format!("{}.s", crate::service::script_stem(name)));
+    std::fs::read(file).is_ok_and(|b| crate::service::script_draws(&b))
 }
 
 /// The issues of a file's own values, and what only the project and the game can tell.
@@ -187,7 +198,22 @@ pub fn issues(
                     if !game.linked {
                         continue;
                     }
-                    if !s.shader.is_empty() && !game.shaders.contains(&s.shader.to_lowercase()) {
+                    let library = game.shaders.contains(&s.shader.to_lowercase());
+                    let script = !library
+                        && !s.shader.is_empty()
+                        && (game.has_script_shader(&s.shader) || own_script_shader(root, &s.shader));
+                    if script && !asset.dynamic {
+                        // a static model is compiled into the level, and the level build takes the library's shaders
+                        out.push(Issue::new(
+                            NO_SHADER,
+                            Severity::Error,
+                            at("shader"),
+                            format!(
+                                "'{}' is a shader of the renderer's scripts, which draws a model the game loads: a static model is compiled into the level, whose build takes only the shaders of `shaders.xr` - make the model `kind = \"dynamic\"` or name a level shader",
+                                s.shader
+                            ),
+                        ));
+                    } else if !s.shader.is_empty() && !library && !script {
                         out.push(warn(
                             NO_SHADER,
                             at("shader"),

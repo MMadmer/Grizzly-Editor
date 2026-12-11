@@ -30,6 +30,10 @@ pub struct GameLists {
     pub linked: bool,
     /// Lower case.
     pub shaders: FxHashSet<String>,
+    /// The renderer's script shaders that draw a surface, `shaders\r3\<name>.s`, by `<name>` in lower case: the
+    /// engine finds one for a shader whose name reads as `<name>` with every `\` taken as `_`
+    /// ([`GameLists::has_script_shader`]).
+    pub script_shaders: FxHashSet<String>,
     pub compiler_shaders: FxHashSet<String>,
     pub materials: FxHashSet<String>,
     /// The materials a moving body is made of (the dynamic ones): what a bone may take.
@@ -40,7 +44,43 @@ pub struct GameLists {
     pub files: Option<Arc<GameFiles>>,
 }
 
+/// The stem the engine looks a script shader up by: a leading `\` dropped, every `\` taken as `_`.
+#[must_use]
+pub fn script_stem(name: &str) -> String {
+    name.trim_start_matches(['\\', '/']).to_lowercase().replace(['\\', '/'], "_")
+}
+
+/// Whether a script shader's text draws a surface: the engine takes one only with a `normal` or an `l_special`
+/// element.
+#[must_use]
+pub fn script_draws(text: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(text);
+    ["normal", "l_special"].iter().any(|e| {
+        text.match_indices(e).any(|(at, _)| {
+            let before = text[..at].trim_end();
+            let after = text[at + e.len()..].trim_start();
+            (before.ends_with("function") && after.starts_with('('))
+                || (after.starts_with('=')
+                    && !after.starts_with("==")
+                    && after[1..].trim_start().starts_with("function"))
+        })
+    })
+}
+
 impl GameLists {
+    /// Whether the game has an engine shader of this name: a shader of `shaders.xr`, or a script shader of its
+    /// renderer, which the engine asks first.
+    #[must_use]
+    pub fn has_shader(&self, name: &str) -> bool {
+        self.shaders.contains(&name.to_lowercase()) || self.has_script_shader(name)
+    }
+
+    /// Whether a script shader of the game's renderer draws a surface that names this shader.
+    #[must_use]
+    pub fn has_script_shader(&self, name: &str) -> bool {
+        self.script_shaders.contains(&script_stem(name))
+    }
+
     /// Whether the game has a texture of this name.
     #[must_use]
     pub fn has_texture(&self, name: &str) -> bool {
@@ -252,11 +292,22 @@ impl Media {
             return l;
         }
         let f = files.clone();
-        let read = self
+        let (read, script_shaders) = self
             .exec
             .io(move || {
-                ["shaders.xr", "shaders_xrlc.xr", "gamemtl.xr", crate::sound::RIGHTS_FILE]
-                    .map(|n| f.read(n).ok())
+                let scripts: FxHashSet<String> = f
+                    .find("shaders/r3", "s")
+                    .iter()
+                    .filter(|s| f.read(s.path).is_ok_and(|b| script_draws(&b)))
+                    .filter_map(|s| s.path.strip_prefix("shaders/r3/")?.strip_suffix(".s"))
+                    .filter(|n| !n.contains('/'))
+                    .map(str::to_lowercase)
+                    .collect();
+                (
+                    ["shaders.xr", "shaders_xrlc.xr", "gamemtl.xr", crate::sound::RIGHTS_FILE]
+                        .map(|n| f.read(n).ok()),
+                    scripts,
+                )
             })
             .await;
         self.lists
@@ -272,6 +323,7 @@ impl Media {
                             .map(|s| s.blenders.iter().map(|b| b.name.to_string()).collect())
                             .unwrap_or_default(),
                     ),
+                    script_shaders,
                     compiler_shaders: lower(
                         xrlc.and_then(|b| gz_fmt_xr::ShadersXrlc::read(&b).ok())
                             .map(|s| s.shaders.iter().map(gz_fmt_xr::ShaderXrlc::name).collect())
