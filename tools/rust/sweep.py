@@ -35,8 +35,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2] / "Intermediate" / "cargo"
 KEEP_DAYS = 2
 CAP = float(os.environ.get("GRIZZLY_TARGET_CAP_GB", "60")) * (1 << 30)
-# deps, build and .fingerprint name a unit by 16 hex digits, incremental a crate by 13 base-32 ones
-UNIT = re.compile(r"^(?:lib)?(.+)-([0-9a-f]{16}|[0-9a-v]{13})(\..+)?$")
+# deps, build and .fingerprint name a unit by 16 hex digits, incremental a crate by 13 base-36 ones
+UNIT = re.compile(r"^(?:lib)?(.+)-([0-9a-f]{16}|[0-9a-z]{13})(\..+)?$")
 
 
 def size_of(p: Path) -> int:
