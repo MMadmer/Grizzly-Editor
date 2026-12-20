@@ -142,7 +142,7 @@ fn ground_objects<'a>(
     t: &Terrain,
 ) -> Vec<(&'a Arc<Object>, Arc<LibraryObject>)> {
     let rect = rect_xz(t);
-    let local = |r: &str| lib.cached(r).map(|x| x.bounds);
+    let local = |r: &str| lib.box_of(r);
     state
         .of_class(ObjClass::SceneObject)
         .filter_map(|o| is_ground(o, lib).map(|lo| (o, lo)))
@@ -695,7 +695,7 @@ pub fn ai_edits(state: &SceneState, lib: &Library) -> Vec<AiEdit> {
         return Vec::new();
     }
     let half_patch = map.header.params.patch_size * 0.5;
-    let local = |r: &str| lib.cached(r).map(|x| x.bounds);
+    let local = |r: &str| lib.box_of(r);
     let standing: Vec<Aabb> = state
         .of_class(ObjClass::SceneObject)
         .filter(|o| o.marks.authored)

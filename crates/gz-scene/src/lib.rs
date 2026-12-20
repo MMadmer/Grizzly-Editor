@@ -87,6 +87,7 @@ pub mod sense;
 mod service;
 pub mod summary;
 pub mod tools;
+pub mod voxels_cmd;
 
 pub use apply::{SceneCmd, SceneReply};
 pub use class::ObjClass;

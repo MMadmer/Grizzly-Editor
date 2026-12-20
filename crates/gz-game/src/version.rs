@@ -71,8 +71,12 @@ pub mod words {
     /// It reads a module's media descriptions (`*.texasset`, `*.sndasset`, `*.meshasset` under
     /// `gamedata\textures`, `sounds`, `meshes`) over the data beside them.
     pub const ASSET_DESCRIPTIONS: &str = "asset-descriptions";
+    /// It loads a level's voxel terrain (`level.voxels`) and a module's changes of one
+    /// (`levels\<level>\overlay.voxels`).
+    pub const VOXEL_TERRAIN: &str = "voxel-terrain";
     /// Every word the editor knows, in the order above.
-    pub const ALL: [&str; 6] = [IN_PLACE, LONG_PATHS, LEVEL_PIECES, LEVEL_CUTS, AI_EDITS, ASSET_DESCRIPTIONS];
+    pub const ALL: [&str; 7] =
+        [IN_PLACE, LONG_PATHS, LEVEL_PIECES, LEVEL_CUTS, AI_EDITS, ASSET_DESCRIPTIONS, VOXEL_TERRAIN];
 }
 
 /// What of a game folder is its program: the engines a folder is looked into for (the linked
@@ -166,7 +170,7 @@ mod tests {
         assert!(!game_states(&dir, &P, words::AI_EDITS));
         assert_eq!(game_version(&dir, &P).as_deref(), Some("1.7.3"));
         assert!(!game_states(&dir.join("none"), &P, words::ASSET_DESCRIPTIONS));
-        assert_eq!(words::ALL.len(), 6);
+        assert_eq!(words::ALL.len(), 7);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

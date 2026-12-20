@@ -249,6 +249,8 @@ pub enum SceneMode {
     Wallmarks,
     /// Draw sectors and portals by hand.
     Zones,
+    /// Shape the voxel terrain with a brush.
+    Sculpt,
 }
 
 impl SceneMode {
@@ -272,6 +274,7 @@ impl SceneMode {
             Self::Details => "details",
             Self::Wallmarks => "wallmarks",
             Self::Zones => "zones",
+            Self::Sculpt => "sculpt",
         }
     }
 }
@@ -313,6 +316,7 @@ impl ToolSettings {
     pub fn mode_kind(&self) -> ObjClass {
         self.mode.layer().unwrap_or(match self.mode {
             SceneMode::Zones => ObjClass::Sector,
+            SceneMode::Sculpt => ObjClass::Voxel,
             _ => self.placing,
         })
     }

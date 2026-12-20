@@ -81,6 +81,7 @@ mod targets;
 mod texture;
 mod thumbs;
 mod view;
+mod voxels;
 
 pub mod testing;
 
@@ -106,6 +107,7 @@ pub use targets::{bucket, target_extent};
 pub use texture::{TexelFormat, TextureData};
 pub use thumbs::ThumbnailCache;
 pub use view::{Grid, View, ViewFlags, ViewMode, ViewStyle};
+pub use voxels::{VOXEL_LOOKS, VOXEL_MAP_MIPS, VOXEL_PATCH, VoxelLook, VoxelPatch, VoxelSurface};
 
 /// The picture every read-back returns: RGBA8, rows top-down.
 pub use gz_fmt_tex::Image;

@@ -31,11 +31,16 @@ pub struct DetailScene {
     /// The level's bounding box.
     pub bounds: Aabb,
     pub header: DetailHeader,
+    /// The first triangle of the model that is the ground of a voxel terrain, and how far its
+    /// triangles may lie from the ground.
+    ground: u32,
+    slack: f32,
 }
 
 impl DetailScene {
     /// The scene of `build.cform`, the build's materials (`post_process_materials` done),
-    /// its textures (prepared for the details: flipped) and `build.lights`.
+    /// its textures (prepared for the details: flipped) and `build.lights`, over the `ground` of
+    /// a voxel terrain.
     pub fn new(
         form: &RcastForm,
         shaders: Shaders,
@@ -43,9 +48,12 @@ impl DetailScene {
         textures: Vec<BuildTexture>,
         lights: LightSet,
         header: DetailHeader,
+        ground: Option<&gz_fmt_level::BuildGround>,
     ) -> Result<Self> {
-        let model = form.ray_model(&shaders, &materials, &textures)?;
-        Ok(Self { lights, shaders, materials, textures, model, bounds: form.bounds, header })
+        let model = form.ray_model(&shaders, &materials, &textures, ground)?;
+        let slack = ground.map_or(0.0, |g| g.slack);
+        let ground = form.tris.len() as u32;
+        Ok(Self { lights, shaders, materials, textures, model, bounds: form.bounds, header, ground, slack })
     }
 
     /// `slot_min_x`.
@@ -133,6 +141,14 @@ pub fn slot_points(
     let query = Aabb { min: c - (d + Vec3::splat(0.01)), max: c + (d + Vec3::splat(0.01)) };
     found.clear();
     scene.model.query_box(&query, found);
+    // a voxel terrain's triangles stand for the ground and lie near it
+    if scene.slack > 0.0 {
+        let grow = Vec3::Y * scene.slack;
+        let mut near = Vec::new();
+        scene.model.query_box(&Aabb { min: query.min - grow, max: query.max + grow }, &mut near);
+        found.retain(|t| *t < scene.ground);
+        found.extend(near.into_iter().filter(|t| *t >= scene.ground));
+    }
     if found.is_empty() {
         return None;
     }
@@ -144,22 +160,26 @@ pub fn slot_points(
         let x_at = c.x + coeff * px as f32;
         for pz in -LIGHT_COUNT..=LIGHT_COUNT {
             let mut n = Vec3::Y;
-            let mut p = Vec3::new(x_at, bb.min.y - 5.0, c.z + coeff * pz as f32);
+            let mut p = Vec3::new(x_at, bb.min.y - 5.0 - scene.slack, c.z + coeff * pz as f32);
+            let mut on_ground = false;
             let dir = Vec3::NEG_Y;
-            let start = Vec3::new(p.x, bb.max.y + EPS, p.z);
+            let above = Vec3::new(p.x, bb.max.y + EPS, p.z);
             for &t in found.iter() {
                 let Some(tri) = scene.model.tri(t) else { continue };
+                let ground = t >= scene.ground;
+                let start = if ground { above + Vec3::Y * scene.slack } else { above };
                 if let Some(range) = test_ray_tri_cull(start, dir, tri)
                     && range >= 0.0
                 {
                     let y = start.y - range;
                     if y > p.y {
                         p.y = y + EPS;
+                        on_ground = ground;
                         n = mknormal(tri[0], tri[1], tri[2]);
                     }
                 }
             }
-            if p.y < bb.min.y {
+            if p.y < bb.min.y - if on_ground { scene.slack } else { 0.0 } {
                 continue;
             }
             out.push(Sample::new(p, n, 0, None));

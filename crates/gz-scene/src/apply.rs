@@ -137,6 +137,11 @@ pub enum SceneCmd {
     MarkAuthored(bool),
     /// Marks the selected spawns that are not authored as removed from the base; answers changed, skipped.
     MarkRemoved(bool),
+    /// A change of the voxel terrain's text: one undo step, or part of the one under `merge`.
+    Voxels {
+        change: Box<crate::objects::voxels::Change>,
+        merge: Option<SmolStr>,
+    },
     /// A stalker's standing order.
     SetOrder {
         id: ObjId,
@@ -241,13 +246,26 @@ fn set_position(o: &mut Object, p: Vec3) {
                 let _ = Arc::make_mut(e).set_position(p);
             }
         }
+        // the edits of a voxel terrain stand in the world: they go with it
+        ObjData::Voxel(v) => {
+            let by = p - o.xform.position;
+            for e in &mut v.edits {
+                *e = Arc::new(e.moved(by));
+            }
+            o.xform.position = p;
+        }
         _ => o.xform.position = p,
     }
 }
 
 fn set_rotation(o: &mut Object, r: Vec3) {
     // a terrain turns about the vertical alone: its mesh, its cut and the game read the heading
-    let r = if matches!(o.data, ObjData::Terrain(_)) { Vec3::new(0.0, r.y, 0.0) } else { r };
+    let r = match &o.data {
+        ObjData::Terrain(_) => Vec3::new(0.0, r.y, 0.0),
+        // the grid of a voxel terrain lies along the axes
+        ObjData::Voxel(_) => return,
+        _ => r,
+    };
     o.xform.rotation = r;
     if let ObjData::Spawn(s) = &mut o.data {
         if let Some(a) = &mut s.attached {
@@ -275,7 +293,7 @@ fn set_scale(o: &mut Object, v: Vec3) {
         }
         ObjData::Shape(sh) => o.xform.scale = sh.constrain_scale(v),
         // a terrain's size is its `size`
-        ObjData::Terrain(_) => {}
+        ObjData::Terrain(_) | ObjData::Voxel(_) => {}
         ObjData::Spawn(s) => {
             o.xform.scale = v;
             if let Some(a) = &mut s.attached {
@@ -413,8 +431,7 @@ impl SceneState {
                         && !o.marks.base
                         && o.flags.co & co::IN_GROUP == 0
                         && o.owner.is_none()
-                        && o.class != ObjClass::Sector
-                        && o.class != ObjClass::Group
+                        && !matches!(o.class, ObjClass::Sector | ObjClass::Group | ObjClass::Voxel)
                 })
             })
             .collect();
@@ -686,6 +703,9 @@ impl State for SceneState {
                 if !self.name_free(&obj.name) {
                     return Err(CmdError::invalid(format!("an object is named '{}' already", obj.name)));
                 }
+                if let Some(why) = self.refuses(obj.class) {
+                    return Err(CmdError::invalid(why));
+                }
                 if self.tools.part(obj.class).locked {
                     return Err(CmdError::new(
                         "refused",
@@ -944,6 +964,34 @@ impl State for SceneState {
                 self.bump();
                 cx.undoable(label);
                 Ok(SceneReply::Count(n))
+            }
+            SceneCmd::Voxels { change, merge } => {
+                use crate::objects::voxels::{self, Change};
+                if self.meta.base.is_set() {
+                    return Err(CmdError::invalid(self.refuses(ObjClass::Voxel).unwrap_or_default()));
+                }
+                let Some(o) = self.of_class(ObjClass::Voxel).next() else {
+                    return Err(CmdError::not_found("the scene has no voxel terrain"));
+                };
+                self.check_editable(o.id)?;
+                let mut o = (**o).clone();
+                let label = match &*change {
+                    Change::Add { .. } => "Sculpt Terrain",
+                    Change::Set { .. } => "Change Terrain Edit",
+                    Change::Remove(_) => "Remove Terrain Edits",
+                    Change::Move { .. } => "Reorder Terrain Edits",
+                    Change::Area { .. } => "Change Terrain Area",
+                    Change::Materials(_) => "Change Terrain Materials",
+                    Change::HeightMap { .. } => "Import Height Map",
+                };
+                voxels::change(&mut o, *change).map_err(CmdError::invalid)?;
+                self.replace(o);
+                self.bump();
+                match merge {
+                    Some(key) => cx.undoable_merged(label, key),
+                    None => cx.undoable(label),
+                }
+                Ok(SceneReply::None)
             }
             SceneCmd::SetWorld { level, tools, serial, label } => {
                 if serial != self.serial {

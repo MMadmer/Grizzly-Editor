@@ -212,10 +212,23 @@ impl Action {
         self
     }
 
-    /// The two share their keys on purpose: one takes them after the other.
+    /// The two share their keys on purpose: one takes them after the other, itself or through
+    /// those of `all` between them.
     #[must_use]
-    pub fn steps_with(&self, other: &Action) -> bool {
-        self.after == Some(other.id) || other.after == Some(self.id)
+    pub fn steps_with(&self, other: &Action, all: &[Action]) -> bool {
+        let comes_after = |a: &Action, b: &Action| {
+            let mut at = a.after;
+            // no chain is longer than the actions there are: one that closes on itself ends
+            for _ in 0..=all.len() {
+                match at {
+                    Some(id) if id == b.id => return true,
+                    Some(id) => at = all.iter().find(|x| x.id == id).and_then(|x| x.after),
+                    None => break,
+                }
+            }
+            false
+        };
+        comes_after(self, other) || comes_after(other, self)
     }
 
     /// One of the frame's own keys (see [`Action::frame`]).
@@ -360,7 +373,7 @@ impl ActionTable {
         let others: Vec<(&'static str, Scope)> = self
             .actions
             .iter()
-            .filter(|a| a.id != id && !a.steps_with(&me))
+            .filter(|a| a.id != id && !a.steps_with(&me, &self.actions))
             .map(|a| (a.id, a.scope))
             .collect();
         for (other, other_scope) in others {
@@ -401,7 +414,7 @@ impl ActionTable {
         let mine = self.keys_of(id);
         self.actions
             .iter()
-            .filter(|a| a.id != id && me.scope.overlaps(a.scope) && !a.steps_with(me))
+            .filter(|a| a.id != id && me.scope.overlaps(a.scope) && !a.steps_with(me, &self.actions))
             .filter(|a| self.keys_of(a.id).iter().any(|c| mine.contains(c)))
             .map(|a| a.id)
             .collect()

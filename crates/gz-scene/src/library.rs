@@ -74,6 +74,9 @@ impl SolidMesh {
     }
 }
 
+/// A voxel terrain's ground, or why it could not be made.
+pub type Ground = Result<Arc<gz_voxel::World>, gz_voxel::Missing>;
+
 /// A library object as the scene uses it: the model, its box and its picking tree.
 pub struct LibraryObject {
     pub name: SmolStr,
@@ -311,6 +314,8 @@ pub struct Library {
     disk: Mutex<FxHashMap<String, Disk>>,
     listing: Mutex<Option<Arc<Vec<String>>>>,
     rev: RevCounter,
+    /// The ground of the scene's voxel terrain (`crate::objects::voxels`), or why there is none.
+    ground: parking_lot::RwLock<Option<Ground>>,
     /// What tells a surface's use, and how many times it was set.
     use_rule: parking_lot::RwLock<(u64, Option<UseRule>)>,
 }
@@ -327,6 +332,7 @@ impl Library {
             disk: Mutex::new(FxHashMap::default()),
             listing: Mutex::new(None),
             rev: RevCounter::new(),
+            ground: parking_lot::RwLock::new(None),
             use_rule: parking_lot::RwLock::new((0, None)),
         }
     }
@@ -396,6 +402,7 @@ impl Library {
             disk: Mutex::new(self.disk.lock().clone()),
             listing: Mutex::new(self.listing.lock().clone()),
             rev: RevCounter::new(),
+            ground: parking_lot::RwLock::new(None),
             use_rule: parking_lot::RwLock::new(self.use_rule.read().clone()),
         }
     }
@@ -496,6 +503,48 @@ impl Library {
     #[must_use]
     pub fn roots(&self) -> &[PathBuf] {
         &self.roots
+    }
+
+    /// The ground of the scene's voxel terrain, as last made.
+    #[must_use]
+    pub fn ground(&self) -> Option<Arc<gz_voxel::World>> {
+        self.ground.read().as_ref().and_then(|g| g.as_ref().ok().cloned())
+    }
+
+    /// Why the voxel terrain of the scene has no ground; `None` while it has one, or while the
+    /// scene has no such terrain.
+    #[must_use]
+    pub fn ground_missing(&self) -> Option<gz_voxel::Missing> {
+        self.ground.read().as_ref().and_then(|g| g.as_ref().err().cloned())
+    }
+
+    /// Puts a ground in the place of the one there is; answers whether it is another one.
+    pub(crate) fn set_ground(&self, ground: Option<Ground>) -> bool {
+        let mut slot = self.ground.write();
+        let same = match (&*slot, &ground) {
+            (Some(Ok(a)), Some(Ok(b))) => {
+                a.stamp == b.stamp && a.refused == b.refused && a.field.of_one_library(&b.field)
+            }
+            (Some(Err(a)), Some(Err(b))) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return false;
+        }
+        *slot = ground;
+        drop(slot);
+        self.rev.bump();
+        true
+    }
+
+    /// The box of what a reference names, in its own space; the ground's in the world.
+    #[must_use]
+    pub fn box_of(&self, name: &str) -> Option<Aabb> {
+        if name == crate::objects::voxels::REFERENCE {
+            return self.ground().map(|w| crate::objects::voxels::bounds(&w));
+        }
+        self.cached(name).map(|o| o.bounds)
     }
 
     /// What is loaded, without touching a file.

@@ -38,6 +38,7 @@ pub fn known_files(step: Step) -> &'static [&'static str] {
             "level.fog_vol",
             "meshes\\brkbl#*.ogf",
         ],
+        Step::Voxels => &[crate::voxels::FILE, crate::voxels::GROUND_FILE],
         Step::AiMap => &["level.ai"],
         Step::GameGraph => &["level.graph"],
         Step::Geometry => &[

@@ -257,11 +257,14 @@ fn fs_unlit(in: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(surface(in).rgb, 1.0);
 }
 
+fn wire_of(inst: u32) -> vec4<f32> {
+    let selected = (instances[inst].flags & INST_SELECTED) != 0u && frame.mode.w != 0u;
+    return vec4<f32>(select(frame.wire.rgb, frame.selection.rgb, selected), 1.0);
+}
+
 @fragment
 fn fs_wire(in: VsOut) -> @location(0) vec4<f32> {
-    let inst = instances[in.inst];
-    let selected = (inst.flags & INST_SELECTED) != 0u && frame.mode.w != 0u;
-    return vec4<f32>(select(frame.wire.rgb, frame.selection.rgb, selected), 1.0);
+    return wire_of(in.inst);
 }
 
 // an instance flagged NO_ID still hides what is behind it, as nothing

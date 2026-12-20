@@ -43,6 +43,7 @@ const GROUP_KEYS: &[&str] = &[
     "portals",
     "groups",
     "terrains",
+    "voxels",
 ];
 
 /// The scene kind.
@@ -53,6 +54,7 @@ pub fn scene() -> KindOps {
         ext: ".scene",
         header: format::HEADER,
         version: format::VERSION,
+        plain: Some(format::PLAIN_VERSION),
         limits: Limits::scene(),
         migrations: format::MIGRATIONS,
         known: &[("", SCENE_KEYS)],
@@ -72,6 +74,7 @@ pub fn group() -> KindOps {
         ext: ".group",
         header: group::HEADER,
         version: group::VERSION,
+        plain: None,
         limits: Limits::scene(),
         migrations: group::MIGRATIONS,
         known: &[("", GROUP_KEYS)],
@@ -140,6 +143,7 @@ fn check_scene(ed: Arc<Editor>, file: Arc<AssetFile>) -> BoxFuture<'static, Vec<
                         own_level_names(&read, &main, &module, &game_levels, &mut more);
                         glow_shaders(&read, &folder, &mut more);
                         zones_over_a_level(&read, &folder, &mut more);
+                        voxel_sources(&read, &folder, &abs, names.as_deref(), &mut more);
                         details_over_a_level(&read, &main, &mut more);
                         read.problems.extend(more);
                         read.problems
@@ -244,6 +248,73 @@ fn picked_names(
                 Some((file, s)) => p.in_file(file).at(s.line, s.column, s.end_line, s.end_column),
                 None => p,
             });
+        }
+    }
+}
+
+/// What the voxel terrain takes from outside its text: a picture an edit reads that is not there
+/// or is no height map (`S231`), a texture neither the game nor the project has (`S220`), a game
+/// material the game lacks (`S232`: it knows no step, hit or mark of such ground).
+fn voxel_sources(
+    read: &format::Read,
+    folder: &gz_base::RelPath,
+    scene: &std::path::Path,
+    names: Option<&dyn crate::names::Names>,
+    out: &mut Vec<Problem>,
+) {
+    use gz_luadata::Seg;
+    let Some((o, spec)) = crate::objects::voxels::of(&read.state) else { return };
+    let Some((file, list)) = format::file_of(o.class) else { return };
+    let Some(doc) = read.files.docs.iter().find(|d| d.file == file) else { return };
+    let at = |p: Problem, more: &[Seg]| {
+        let mut path = vec![Seg::key(list), Seg::item("name", o.name.as_str())];
+        path.extend_from_slice(more);
+        let s = doc.doc.nearest_span(&path);
+        let Ok(rel) = folder.join(file) else { return p };
+        p.in_file(rel).at(s.line, s.column, s.end_line, s.end_column)
+    };
+    let dir = format::folder_of(scene);
+    for (i, e) in spec.edits.iter().enumerate() {
+        let Some(pic) = e.op.picture().filter(|_| spec.check_edit(e).is_ok()) else { continue };
+        if let Err(why) = gz_voxel::read_picture(&dir.join(&pic.file), pic.pixels) {
+            let text = format!(
+                "{} ({}) is left out of the ground: {} {why}",
+                crate::objects::voxels::called(i, e),
+                o.name,
+                pic.file
+            );
+            let path = [Seg::key("edits"), Seg::Index(i), Seg::key("file")];
+            out.push(at(Problem::error("S231", text), &path));
+        }
+    }
+    let Some(names) = names else { return };
+    for m in &spec.materials {
+        for (kind, key, value) in [("texture", "texture", &m.texture), ("material", "material", &m.material)]
+        {
+            if names.has(kind, value) != Some(false) {
+                continue;
+            }
+            let near = names.nearest(kind, value);
+            let hint = if near.is_empty() {
+                format!("`asset.find kind={kind}` lists what there is")
+            } else {
+                format!("nearest: {}", near.join(", "))
+            };
+            let path = [Seg::key("materials"), Seg::item("name", m.name.as_str()), Seg::key(key)];
+            let p = if kind == "texture" {
+                let text = format!(
+                    "the material '{}' wears the texture '{value}', which neither the game nor the project has: {hint}",
+                    m.name
+                );
+                Problem::warning("S220", text)
+            } else {
+                let text = format!(
+                    "the material '{}' is the game material '{value}', which the game has not: {hint}",
+                    m.name
+                );
+                Problem::error("S232", text)
+            };
+            out.push(at(p, &path));
         }
     }
 }

@@ -43,7 +43,7 @@ impl BulkPanels {
     /// `local_number_row`: a number of a grid row, shown as it is dragged or typed and sent once
     /// that ends.
     #[allow(clippy::too_many_arguments)]
-    fn local_number_row(
+    pub(crate) fn local_number_row(
         &mut self,
         g: &mut gz_ui::grid::Grid<'_>,
         key: &'static str,

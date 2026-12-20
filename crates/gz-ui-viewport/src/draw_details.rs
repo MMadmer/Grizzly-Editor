@@ -293,7 +293,7 @@ impl DetailCache {
             self.drop_base(p.assets);
             self.key = Some(key);
             // the details' ground: every static object, or the layer's own list
-            let local = |r: &str| p.lib.cached(r).map(|o| o.bounds);
+            let local = |r: &str| p.lib.box_of(r);
             self.ground = Arc::new(
                 gz_scene::bulk::cmd::details_ground_ids(p.state, p.lib)
                     .into_iter()

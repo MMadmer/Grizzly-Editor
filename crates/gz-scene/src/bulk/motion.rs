@@ -5,7 +5,7 @@
 
 use glam::Vec3;
 
-use super::collide::CollideModel;
+use super::collide::{CollideModel, Face};
 use super::xr::{self, EPS, EPS_L, EPS_S, dot, fsimilar, mad, magnitude, normalize_safe, ray_tri2};
 use crate::math::Aabb;
 
@@ -231,7 +231,8 @@ fn collide_with_world(cl: &mut Collision, tris: &[ClTri], mut position: Vec3, mu
 /// The buffers one move works in, kept between moves by a caller that makes many.
 #[derive(Default)]
 pub struct Scratch {
-    found: Vec<u32>,
+    near: Vec<u32>,
+    found: Vec<Face>,
     tris: Vec<ClTri>,
 }
 
@@ -262,8 +263,8 @@ pub fn simulate_in(
     let (b1, b2) = (mk(start), mk(end));
     let mut bb = Aabb::new(b1.min.min(b2.min), b1.max.max(b2.max));
     bb.grow(0.05);
-    let Scratch { found, tris } = scratch;
-    model.box_query_into(&bb, true, found, |_| true);
+    let Scratch { near, found, tris } = scratch;
+    model.box_query_into(&bb, true, near, found, |_, _| true);
 
     let xf = Vec3::new(1.0 / radius, 1.0 / half_height, 1.0 / radius);
     let mut lposition = start;
@@ -276,7 +277,7 @@ pub fn simulate_in(
 
     let mut cl = Collision { last_safe: lposition, ..Collision::default() };
     tris.clear();
-    tris.extend(found.iter().filter_map(|&i| model.tri(i)).map(|v| {
+    tris.extend(found.iter().map(|f| f.v).map(|v| {
         let p = [v[0] * xf, v[1] * xf, v[2] * xf];
         let n = xr::mknormal(p[0], p[1], p[2]);
         let d = -dot(n, p[0]);

@@ -122,6 +122,7 @@ pub fn class_fields(class: ObjClass) -> &'static [Field<Object>] {
         ObjClass::Portal => PORTAL,
         ObjClass::Group => GROUP,
         ObjClass::Terrain => super::terrain::TERRAIN,
+        ObjClass::Voxel => super::voxels::VOXEL,
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => &[],
     }
 }

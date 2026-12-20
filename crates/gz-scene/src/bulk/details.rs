@@ -14,9 +14,10 @@ use gz_fmt_level::{DETAIL_SLOT_SIZE, DetailHeader, DetailSlot, SceneDetails};
 use rayon::prelude::*;
 
 use super::xr::{self, CrtRand, EPS_L, Frustum, Plane, i_floor};
+use crate::class::ObjClass;
 use crate::library::{Library, LibraryObject};
 use crate::math::{Aabb, Mat4, xform_box};
-use crate::model::{ObjData, ObjId, SceneState};
+use crate::model::{ObjId, SceneState};
 
 const HALF: f32 = DETAIL_SLOT_SIZE * 0.5;
 /// `EPS_L_VAR`.
@@ -96,7 +97,7 @@ fn color_dist(c: &[f32; 4], src: &[f32; 4]) -> f32 {
 /// The snap objects' world boxes merged.
 #[must_use]
 pub fn objects_box(state: &SceneState, lib: &Library, ids: &[ObjId]) -> Option<Aabb> {
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     let mut b = Aabb::INVALID;
     let mut any = false;
     for id in ids {
@@ -148,6 +149,7 @@ const GROUND_CELL: f32 = 32.0;
 /// slot asking every object of a big level, and the library's lock for each, took minutes.
 struct Ground {
     items: Vec<GroundItem>,
+    voxels: Option<Arc<gz_voxel::World>>,
     origin: (f32, f32),
     nx: usize,
     nz: usize,
@@ -164,14 +166,17 @@ struct GroundItem {
 impl Ground {
     fn new(state: &SceneState, lib: &Library, ids: &[ObjId], bbox: &Aabb) -> Self {
         let mut items = Vec::with_capacity(ids.len());
+        let mut voxels = None;
         for id in ids {
             let Some(o) = state.get(*id) else { continue };
-            let ObjData::SceneObject(d) = &o.data else { continue };
-            let Some(lo) = lib.cached(&d.reference) else { continue };
+            if o.class == ObjClass::Voxel {
+                voxels = lib.ground();
+                continue;
+            }
+            let Some((lo, world)) = super::wallmark::model_of(state, lib, o) else { continue };
             if lo.bvh.is_none() {
                 continue;
             }
-            let world = o.world();
             let inv = Mat4::invert_43(&world);
             let mut bounds = xform_box(&lo.bounds, &world);
             bounds.grow(EPS_L);
@@ -179,8 +184,14 @@ impl Ground {
         }
         let span = |a: f32, b: f32| (((b - a) / GROUND_CELL).floor().max(0.0) as usize + 1).min(4096);
         let (nx, nz) = (span(bbox.min.x, bbox.max.x), span(bbox.min.z, bbox.max.z));
-        let mut g =
-            Self { items, origin: (bbox.min.x, bbox.min.z), nx, nz, cells: vec![Vec::new(); nx * nz] };
+        let mut g = Self {
+            items,
+            voxels,
+            origin: (bbox.min.x, bbox.min.z),
+            nx,
+            nz,
+            cells: vec![Vec::new(); nx * nz],
+        };
         for i in 0..g.items.len() {
             let b = g.items[i].bounds;
             let ((x0, z0), (x1, z1)) = (g.cell(b.min.x, b.min.z), g.cell(b.max.x, b.max.z));
@@ -233,6 +244,14 @@ impl Ground {
                     out.push(w);
                 }
             }
+        }
+        if let Some(w) = &self.voxels {
+            out.extend(
+                w.triangles(b.min, b.max)
+                    .iter()
+                    .map(crate::objects::voxels::tri_of)
+                    .filter(|t| xr::tri_box(c, e, t, true)),
+            );
         }
         out
     }

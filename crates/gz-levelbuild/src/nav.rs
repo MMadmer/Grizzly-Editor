@@ -6,9 +6,12 @@ use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
-use gz_fmt_level::{AiNode, LevelGraph, LevelGraphHeader, i_floor, pv_decompress};
+use gz_fmt_level::{
+    AiNode, LevelGraph, LevelGraphHeader, NodeLayout, XRAI_VERSION_MAX, i_floor, pv_decompress,
+};
+use rayon::prelude::*;
 
-/// `MAX_NODE_BIT_COUNT` of the node layout the editor writes.
+/// `MAX_NODE_BIT_COUNT` of the node layouts whose cell index takes three bytes.
 const MAX_NODE_BIT_COUNT: u32 = 24;
 /// The straight-line search's default range.
 pub const MAX_RANGE: f32 = 6000.0;
@@ -21,6 +24,9 @@ pub struct LevelNav {
     pub nodes: Arc<[AiNode]>,
     row: u32,
     column: u32,
+    /// The ground of the level changes while the game runs: a node without a link is a spare,
+    /// where nobody stands yet.
+    spares: bool,
 }
 
 impl LevelNav {
@@ -28,7 +34,8 @@ impl LevelNav {
     pub fn new(graph: &LevelGraph) -> Self {
         let row = graph.header.row_length().max(1);
         let column = graph.header.column_length().max(1);
-        Self { header: graph.header, nodes: graph.nodes.clone(), row, column }
+        let spares = graph.header.version == XRAI_VERSION_MAX;
+        Self { header: graph.header, nodes: graph.nodes.clone(), row, column, spares }
     }
 
     /// The side of an AI map cell.
@@ -49,6 +56,26 @@ impl LevelNav {
 
     fn node(&self, id: u32) -> Option<&AiNode> {
         self.nodes.get(id as usize)
+    }
+
+    /// Whether the level's ground changes while the game runs ([`Self::spare`]).
+    #[must_use]
+    pub fn has_spares(&self) -> bool {
+        self.spares
+    }
+
+    /// Whether a vertex is the node of a cell nobody can stand in yet.
+    #[must_use]
+    pub fn spare(&self, id: u32) -> bool {
+        self.spares && self.links(id).iter().all(|l| !self.valid_id(*l))
+    }
+
+    /// The vertices of a packed cell.
+    #[must_use]
+    pub fn at_cell(&self, xz: u32) -> std::ops::Range<u32> {
+        let first = self.nodes.partition_point(|n| n.xz < xz);
+        let count = self.nodes[first..].iter().take_while(|n| n.xz == xz).count();
+        first as u32..(first + count) as u32
     }
 
     /// The four links of a vertex.
@@ -106,7 +133,11 @@ impl LevelNav {
         if i_floor((p.x - h.aabb.min.x) / h.cell_size + 0.5) >= self.column as i32 {
             return false;
         }
-        (self.header.pack_position(p).0) < (1 << MAX_NODE_BIT_COUNT) - 1
+        let limit = match NodeLayout::of(h.version) {
+            Some(l) if l.wide_xz => l.invalid_link(),
+            _ => (1 << MAX_NODE_BIT_COUNT) - 1,
+        };
+        self.header.pack_position(p).0 < limit
     }
 
     /// `vertex_plane_y`: the height of the vertex's plane under `(x, z)`.
@@ -137,7 +168,10 @@ impl LevelNav {
     #[must_use]
     pub fn vertex_id(&self, p: Vec3) -> u32 {
         let want = self.header.pack_position(p).0;
-        let start = self.nodes.partition_point(|n| n.xz < want);
+        let mut start = self.nodes.partition_point(|n| n.xz < want);
+        while self.spares && self.xz(start as u32) == want && self.spare(start as u32) {
+            start += 1;
+        }
         if start >= self.nodes.len() || self.nodes[start].xz != want {
             return INVALID;
         }
@@ -148,6 +182,9 @@ impl LevelNav {
                 break;
             }
             let id = i as u32;
+            if self.spare(id) {
+                continue;
+            }
             let ny = self.plane_y(id, p.x, p.z);
             if y <= p.y {
                 if ny <= p.y && p.y - ny < p.y - y {
@@ -214,14 +251,22 @@ impl LevelNav {
     /// `vertex(position)`: the vertex whose contour is nearest, by a full search.
     #[must_use]
     pub fn vertex_full(&self, p: Vec3) -> u32 {
-        let mut best = (f32::MAX, INVALID);
-        for id in 0..self.count() {
-            let d = self.nearest(p, id).1;
-            if d < best.0 {
-                best = (d, id);
-            }
-        }
-        best.1
+        // the first of equally near ones, whatever the threads
+        (0..self.count())
+            .into_par_iter()
+            .with_min_len(1 << 14)
+            .filter(|id| !self.spare(*id))
+            .map(|id| (self.nearest(p, id).1, id))
+            .filter(|(d, _)| *d < f32::MAX)
+            .reduce(
+                || (f32::MAX, INVALID),
+                |a, b| match b.0.total_cmp(&a.0) {
+                    Ordering::Less => b,
+                    Ordering::Equal if b.1 < a.1 => b,
+                    _ => a,
+                },
+            )
+            .1
     }
 
     /// `vertex(current, position)`.

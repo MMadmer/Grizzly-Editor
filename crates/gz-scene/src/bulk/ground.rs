@@ -19,10 +19,11 @@ pub const SHAPE_AI_MAP_BOUNDS: u8 = 2;
 /// The section of the scene's reference (`docs/assets/SCENE.md`) on what the painted layers lie on.
 pub const REFERENCE: &str = "## The ground of the painted layers\n\n\
 The AI map, the detail objects and the wallmarks lie on **the ground**: every static scene object the collision \
-build takes (not in visual mode, its library object not dynamic, no sound occluder, no HOM). A layer narrows it \
+build takes (not in visual mode, its library object not dynamic, no sound occluder, no HOM), every terrain and \
+the voxel terrain. A layer narrows it \
 only by:\n\n\
 - an explicit list of object names - the AI map's and the details' own list, kept in their layer files (a list \
-that names every static object is the same as none);\n\
+that names every static object is the same as none; terrains are ground whatever it names);\n\
 - for the AI map, the **AI Map Bounds** volume: a shape of usage `ai_map_bounds` (2, beside `common` 0 and \
 `level_bound` 1). With one or more such shapes the map is generated inside their box, without one over the whole \
 ground.\n\n\
@@ -31,11 +32,14 @@ map it generated itself when the ground, the bounds or the parameters moved, and
 (`build.state` in the level folder says which). The detail objects are the game's 2 m slots, painted per mesh \
 (`scene.details`); the layer keeps its meshes with their density, scale range and waving.\n\n";
 
-/// Whether an object is ground: a scene object, not in visual mode, whose library object is
-/// static (not dynamic, no sound occluder, no HOM) - what the collision build takes.
+/// Whether an object is ground: a terrain of either kind, or a scene object, not in visual mode,
+/// whose library object is static (not dynamic, no sound occluder, no HOM) - what the collision
+/// build takes.
 #[must_use]
 pub fn is_ground(o: &Object, lib: &Library) -> bool {
-    let ObjData::SceneObject(d) = &o.data else { return false };
+    let ObjData::SceneObject(d) = &o.data else {
+        return matches!(o.class, ObjClass::Terrain | ObjClass::Voxel);
+    };
     if d.visual_mode() {
         return false;
     }
@@ -74,8 +78,8 @@ pub fn ai_bounds(state: &SceneState) -> Option<Aabb> {
     any.then_some(b)
 }
 
-/// The ground objects, in scene order: every static scene object, or those `names` lists, and of
-/// those only the ones whose box meets `within`.
+/// The ground objects, in scene order: every static scene object, or those `names` lists, then
+/// the terrains, which are ground whatever the list says; and of those only the ones whose box meets `within`.
 #[must_use]
 pub fn objects(
     state: &SceneState,
@@ -85,10 +89,12 @@ pub fn objects(
 ) -> Vec<ObjId> {
     let listed: Option<rustc_hash::FxHashSet<String>> =
         names.map(|n| n.iter().map(|x| x.to_lowercase()).collect());
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     state
         .of_class(ObjClass::SceneObject)
         .filter(|o| listed.as_ref().is_none_or(|l| l.contains(&o.name.to_lowercase())))
+        .chain(state.of_class(ObjClass::Terrain))
+        .chain(crate::objects::voxels::of(state).map(|(o, _)| o))
         .filter(|o| is_ground(o, lib))
         .filter(|o| {
             within.is_none_or(|v| {

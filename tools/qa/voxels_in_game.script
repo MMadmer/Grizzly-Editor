@@ -1,0 +1,126 @@
+-- What test_play_game.py --scene voxels asks of the running game: the ground of the level it built, digging, the
+-- AI map under it, a save and its load. It stands in a module beside the level, which raises the ground at `mound` too;
+-- every line it says starts with "[qa] voxels".
+local frames, t0, stage = 0, 0, nil
+local crater = { 30, -30 }
+local tower = { -30, 40 }
+local mound = { -60, -90 }
+local later = { 80, 60 }
+local node, node_y, ground_y, far_before, npc
+
+local function say(...) printf("[qa] voxels " .. string.format(...)) get_console():execute("flush") end
+local function at(x, y, z) return vector():set(x, y, z) end
+local function h(x, z) return xms.terrain.height(x, z) or -999 end
+local function on_ground(x, z) return at(x, h(x, z), z) end
+local function saved() return getFS():exist("$game_saves$", "qa_voxels.scop") ~= nil end
+
+-- how far from the west of the tower the AI map leads straight east
+local function across()
+	local from = on_ground(tower[1] - 9, tower[2])
+	local id = level.vertex_id(from)
+	return level.vertex_position(level.vertex_in_direction(id, at(1, 0, 0), 18)).x - from.x
+end
+
+local stages = {}
+
+function stages.start(now)
+	local a = db.actor:position()
+	say("level %s, terrain %s, materials %s", level.name(), tostring(xms.terrain.exists()), table.concat(xms.terrain.materials(), " "))
+	say("actor over_ground %.2f", a.y - h(a.x, a.z))
+	node = level.vertex_id(on_ground(crater[1], crater[2]))
+	node_y, ground_y = level.vertex_position(node).y, h(crater[1], crater[2])
+	say("node over_ground %.2f", node_y - ground_y)
+	local top = level.vertex_id(on_ground(mound[1], mound[2]))
+	say("mound %.2f, its node over_ground %.2f", h(mound[1], mound[2]), level.vertex_position(top).y - h(mound[1], mound[2]))
+	if saved() then return "loaded" end
+	far_before = across()
+	say("across before %.1f", far_before)
+	if system_ini():section_exist("sim_default_stalker_1") then
+		local p = on_ground(a.x + 5, a.z + 3)
+		npc = alife():create("sim_default_stalker_1", p, level.vertex_id(p), db.actor:game_vertex_id())
+	end
+	return "dig"
+end
+
+function stages.dig(now)
+	local r = xms.terrain.dig(on_ground(crater[1], crater[2]), 5)
+	say("dug %.1f m3, ground %.2f lower", r.removed, ground_y - h(crater[1], crater[2]))
+	-- the tower goes, whole: its walls were no ground to walk on
+	local y = h(tower[1] - 9, tower[2])
+	local f = xms.terrain.edit({ { op = "flatten", at = { tower[1], tower[2] }, size = { 9, 9 }, falloff = 3, height = y } })
+	say("flattened %.1f m3", f.removed)
+	return "wait_nodes"
+end
+
+function stages.wait_nodes(now)
+	local low = node_y - level.vertex_position(node).y
+	local far = across()
+	if (low > 4 and far > far_before + 5) or now - t0 > 15000 then
+		say("nodes %.2f lower, across after %.1f, in %.1f s", low, far, (now - t0) / 1000)
+		return "person"
+	end
+end
+
+function stages.person(now)
+	local o = npc and level.object_by_id(npc.id)
+	if (o and now - t0 > 4000) or now - t0 > 15000 then
+		local p = o and o:position()
+		say("person %s over_ground %.2f", o and (o:alive() and "alive" or "dead") or "offline", p and p.y - h(p.x, p.z) or -999)
+		get_console():execute("save qa_voxels")
+		return "saving"
+	end
+end
+
+function stages.saving(now)
+	if saved() and now - t0 > 4000 then
+		say("saved, ground %.3f, beside %.3f", h(crater[1], crater[2]), h(later[1], later[2]))
+		-- what is dug after the save is not in it
+		xms.terrain.dig(on_ground(later[1], later[2]), 3)
+		say("dug after the save, beside %.3f", h(later[1], later[2]))
+		get_console():execute("load qa_voxels")
+		return "over"
+	end
+end
+
+function stages.loaded(now)
+	if now - t0 < 3000 then return end
+	local y = h(crater[1], crater[2])
+	say("loaded, ground %.3f, beside %.3f, node over_ground %.2f, across %.1f", y, h(later[1], later[2]),
+		level.vertex_position(node).y - y, across())
+	get_console():execute("hud_draw off")
+	get_console():execute("r__screenshot_every 1")
+	return "shot"
+end
+
+function stages.shot(now)
+	level.set_cam_custom_position_direction(at(crater[1] - 45, ground_y + 26, crater[2] - 30), at(math.rad(-55), math.rad(-22), 0), 0, false, false)
+	if now - t0 > 1500 then get_console():execute("r__screenshot_every 0") end
+	if now - t0 < 3500 then return end
+	get_console():execute("r__gpu_log 100")
+	return "cost"
+end
+
+function stages.cost(now)
+	if now - t0 < 6000 then return end
+	get_console():execute("r__gpu_log 0")
+	say("done")
+	return "over"
+end
+
+function stages.over() end
+
+local function on_update()
+	if not db.actor then return end
+	device():pause(false)
+	frames = frames + 1
+	if frames < 120 then return end
+	local now = time_global()
+	if not stage then
+		get_console():execute("g_god on")
+		stage, t0 = "start", now
+	end
+	local go = stages[stage](now)
+	if go then stage, t0 = go, now end
+end
+
+function on_game_start() RegisterScriptCallback("actor_on_update", on_update) end

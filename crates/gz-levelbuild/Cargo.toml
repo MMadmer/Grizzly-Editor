@@ -36,6 +36,8 @@ gz-mod.workspace = true
 gz-lc.workspace = true
 gz-media.workspace = true
 gz-terrain.workspace = true
+gz-voxel.workspace = true
+rayon.workspace = true
 gz-lc-light.workspace = true
 gz-lc-gpu.workspace = true
 glam.workspace = true
@@ -47,6 +49,7 @@ time.workspace = true
 tokio.workspace = true
 parking_lot.workspace = true
 thiserror.workspace = true
+futures.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

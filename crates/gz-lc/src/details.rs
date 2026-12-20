@@ -2,7 +2,7 @@
 //! processed and its light taken from `build.cform` and `build.lights` with the build's
 //! materials and textures.
 
-use gz_fmt_level::{BuildProject, LevelDetails};
+use gz_fmt_level::{BuildGround, BuildProject, LevelDetails};
 use gz_lc_light::{
     BuildTexture, Ctl, DetailScene, LightSet, Lighter, RcastForm, Shaders, light_details,
     post_process_materials,
@@ -18,7 +18,8 @@ fn scene_of<'a>(
     Ok(lighter.scene(&scene.model, &scene.textures)?)
 }
 
-/// The detail light in memory: answers `level.details`.
+/// The detail light in memory: answers `level.details`. `ground` is a voxel terrain's
+/// (`build.ground`): the slots on it stand on it, and it shadows every slot.
 #[allow(clippy::too_many_arguments)]
 pub fn compile_details_in_memory(
     prj: &BuildProject,
@@ -27,6 +28,7 @@ pub fn compile_details_in_memory(
     build_details: &[u8],
     build_cform: &[u8],
     build_lights: &[u8],
+    ground: Option<&BuildGround>,
     lighter: &dyn Lighter,
     ctl: &Ctl<'_>,
     log: &mut Log,
@@ -49,7 +51,7 @@ pub fn compile_details_in_memory(
             gz_fmt_level::DETAIL_VERSION
         )));
     }
-    let scene = DetailScene::new(&form, shaders, materials, textures, lights, details.header)?;
+    let scene = DetailScene::new(&form, shaders, materials, textures, lights, details.header, ground)?;
     log.msg(format!("* Level CFORM: {} faces", form.tris.len()));
     let mut slots = details.slots.to_vec();
     let lit = scene_of(lighter, &scene)?;

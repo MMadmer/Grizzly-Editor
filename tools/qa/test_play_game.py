@@ -76,7 +76,7 @@ from qa import check, cmd
 
 GAME = r"D:\Games\Dead Air"
 LAUNCHER = os.path.join(GAME, "DeadAir-x64", "tools", "qa", "Start-DetachedHiddenDesktopProcess.ps1")
-GAME_LIMIT = 180.0
+GAME_LIMIT = float(os.environ.get("GRIZZLY_PLAY_LIMIT") or 180)
 MP_SPAWNS = ("tdm_blue_0001,tdm_green_0001,ah_cta_blue_0001,ah_cta_green_0001,ah_artefact_0001,cta_artefakt_blue,"
              "cta_artefakt_green,spectator_0001,dm_0000,ah_cta_green_base_box,ah_cta_blue_base_box,tdm_weapons_0001,"
              "tdm_weapons_0000,cta_wpn_toz34,cta_medkit,cta_ammo_12x76_zhekan,cta_ammo_12x76_zhekan_0000,"
@@ -129,11 +129,20 @@ SCENES["mp_close_combat_cells"] = {**SCENES["mp_close_combat"], "scene": "mp_clo
 # a module that changes the game and has no scene (a gameplay mod): the project file names none, Play builds the
 # module and starts a new game where the game starts it, with nothing of a level built or staged
 SCENES["none"] = {"stock": True, "noscene": True, "level": "qa_no_level"}
+# a level of the module's own on a voxel terrain from a height map, sculpted, with a house on it; in the game a script
+# digs into it, wants the AI map to follow, saves and loads
+SCENES["voxels"] = {"voxels": True, "level": "qa_voxels", "done": "[qa] voxels done"}
 SCENE = "mp_test"
 # the settings the game's own QA forces (Run-NqQa.ps1, Update-QaUserLtx): a window, no sound, no pause
 USER_LTX = {"renderer": "renderer_r4", "vid_mode": "1024x768", "vid_window_mode": "st_opt_windowed",
             "rs_fullscreen": "off", "rs_v_sync": "off", "rs_fps_limit": "60", "g_pause_in_background": "0",
-            "snd_volume_music": "0", "snd_volume_eff": "0"}
+            # the player's own "off" would undo the command line's, and a window nobody looks at would stand paused
+            "rs_always_active": "on",
+            "snd_volume_music": "0", "snd_volume_eff": "0",
+            # generated frames are no part of it, and the unlocker of their number writes files of its own beside itself
+            "r__framegen": "st_fg_off"}
+# the voxel terrain is drawn by the Vulkan renderer alone: the player's own renderer, size and quality
+KEEP_LTX = {"voxels": ("renderer", "vid_mode", "rs_fps_limit")}
 # what the game's log says once the level is in: the new game made of editor.spawn, the level's own files read
 LOADED = {
     "the new game is created": "New game is successfully created!",
@@ -182,12 +191,13 @@ def dumps(root: str) -> list[str]:
     return [n for n in os.listdir(logs) if n.lower().endswith((".mdmp", ".dmp"))] if os.path.isdir(logs) else []
 
 
-def user_ltx(root: str) -> None:
+def user_ltx(root: str, keep: tuple[str, ...] = ()) -> None:
     """The root's own settings before Play makes the root: the player's, with the QA's knobs."""
     src = os.path.join(GAME, "appdata", "user.ltx")
     lines = open(src, encoding="cp1251").read().splitlines() if os.path.isfile(src) else []
-    lines = [l for l in lines if l.split(" ", 1)[0] not in USER_LTX]
-    lines += [f"{k} {v}" for k, v in USER_LTX.items()]
+    said = {k: v for k, v in USER_LTX.items() if k not in keep}
+    lines = [l for l in lines if l.split(" ", 1)[0] not in said]
+    lines += [f"{k} {v}" for k, v in said.items()]
     os.makedirs(os.path.join(root, "appdata"), exist_ok=True)
     with open(os.path.join(root, "appdata", "user.ltx"), "w", encoding="cp1251", newline="\r\n") as f:
         f.write("\n".join(lines) + "\n")
@@ -365,6 +375,21 @@ def run_scene(project: str, root: str, scene: str, keep_log: str | None) -> None
         # the level the game starts on is the game's: what is said of a level is said of any
         loaded = {k: v for k, v in loaded.items() if "<level>" not in LOADED[k]}
         play_in_place(root, level, loaded, keep_log, stock=True)
+        return
+    if cfg.get("voxels"):
+        loaded["the script's checks ended"] = cfg["done"]
+        if build_voxels(project, level):
+            import test_voxels as tv
+            VOXELS["mound"] = tv.ground([VOXELS["at"]])[0]
+            delta = ("return {\n  voxels = 1,\n  edits = {\n    { op = \"raise\", at = { %g, %g }, radius = 6, falloff = 4, "
+                     "amount = 3 },\n  },\n}\n" % VOXELS["at"])
+            manifest = "[module]\nid = qa_play\nname = QA\nversion = 1.0.0\napi = 1\nmode = *\ntarget = any\n"
+            play_in_place(root, level, loaded, keep_log, wants=voxel_lines, keep=KEEP_LTX["voxels"],
+                          params="-nogameintro", module={
+                              "mod.ltx": manifest,
+                              "levels/%s/overlay.voxels" % level: delta,
+                              "gamedata/scripts/qa_voxels.script": qa.read(os.path.join(qa.REPO, "tools", "qa",
+                                                                               "voxels_in_game.script"))})
         return
     src = cfg.get("scene", scene)
     os.makedirs(os.path.join(project, "rawdata", "levels"), exist_ok=True)
@@ -576,6 +601,68 @@ def terrain_lines(lines: list[str], level: str) -> None:
     check(not said, "no '!' line about the module's cut, AI edits or assets", "; ".join(said[:5]))
 
 
+# where another module's delta raises the ground by 3 m, and how high the level's own is there
+VOXELS = {"at": (-60.0, -90.0), "mound": 0.0}
+
+
+def build_voxels(project: str, level: str) -> bool:
+    """The level of test_voxels.py - a height map, edits, a cave, a house -, with a tower nobody can walk over."""
+    import test_voxels as tv
+    tv.CTX.project, tv.CTX.work = project, os.path.dirname(project)
+    if not tv.new_scene():
+        return False
+    picture = os.path.join(tv.CTX.work, "valley.png")
+    tv.png16(picture)
+    made = [cmd("scene.voxels", action="import", file=picture, low=tv.LOW, high=tv.HIGH, cell=1.0)]
+    y = tv.ground([(60.0, 0.0), (-30.0, 40.0), (20.0, 10.0)])
+    if None in y:
+        return check(False, "the height map is the ground", qa.short(made))
+    made.append(cmd("scene.voxels", action="add", edits=[
+        {"op": "raise", "at": [60, 0], "radius": 10, "falloff": 8, "amount": 6},
+        {"op": "ramp", "path": [[-100, 4, -60], [0, 6, -70], [100, 5, -60]], "radius": 4, "falloff": 6},
+        {"op": "dig", "path": [[40, y[0] - 2, 0], [80, y[0] - 2, 0]], "radius": 2.5},
+        {"op": "fill", "at": [-30, y[1] + 4, 40], "size": [6, 12, 6], "material": "rock"}]))
+    made.append(cmd("scene.place", kind="object", ref=tv.box_asset(), name="qa_house", position=[20, y[2], 10]))
+    if not check(all(m.get("ok") for m in made), "a height map, a hill, a road, a cave, a tower and a house",
+                 qa.short(made)):
+        return False
+    if not tv.stations(level) or not cmd("scene.save").get("ok"):
+        return False
+    return "voxels" in tv.build("the level is built")
+
+
+def voxel_lines(lines: list[str], level: str) -> None:
+    """What the game's script (voxels_in_game.script) said of the ground."""
+    said = [l.split("[qa] voxels ", 1)[1].strip() for l in lines if "[qa] voxels " in l]
+    print("\n".join("GAME " + l for l in said), flush=True)
+
+    def number(start: str, pattern: str, last: bool = False) -> float:
+        found = [m for l in said if l.startswith(start) for m in [re.search(pattern, l)] if m]
+        return float((found[-1] if last else found[0]).group(1)) if found else 1e9
+    check(any(l.startswith("level %s, terrain true" % level) for l in said), "the game stands on the terrain")
+    check(abs(number("actor", r"over_ground (\S+)")) < 0.5, "the player stands on it")
+    check(abs(number("node", r"over_ground (\S+)")) < 0.3, "the AI map's node lies on it")
+    check(abs(number("mound", r"mound (\S+),") - VOXELS["mound"] - 3) < 0.15,
+          "another module's delta raised it by 3 m beside (%.2f m there before)" % VOXELS["mound"])
+    check(abs(number("mound", r"over_ground (\S+)")) < 0.3, "and the AI map lies on the raised ground")
+    check(4 < number("dug", r"ground (\S+) lower") < 6, "a crater of 5 m is dug")
+    check(4 < number("nodes", r"nodes (\S+) lower") < 6, "the AI map's node went down with it")
+    before, after = number("across before", r"before (\S+)"), number("nodes", r"after (\S+),")
+    check(before < 8 and 14 < after < 20, "no way led over the tower; with it gone one does (%.1f m, then %.1f m)"
+          % (before, after))
+    check(abs(number("person", r"over_ground (\S+)")) < 0.5 and any(l.startswith("person alive") for l in said),
+          "a person stands on the ground")
+    saved, again = number("saved", r"ground ([-\d.]+)"), number("loaded", r"ground ([-\d.]+)")
+    check(abs(saved - again) < 0.01, "loaded, the crater is there to the centimetre (%.3f, %.3f)" % (saved, again))
+    at_save, dug, back = (number(w, r"beside ([-\d.]+)") for w in ("saved", "dug after", "loaded"))
+    check(at_save - dug > 2 and abs(at_save - back) < 0.01,
+          "and what was dug after the save is not (%.3f, %.3f, %.3f)" % (at_save, dug, back))
+    check(abs(number("loaded", r"node over_ground (\S+),")) < 0.3 and number("loaded", r"across (\S+)") > 14,
+          "and the AI map with it")
+    bad = [l.strip() for l in lines if "[voxel terrain]" in l and l.lstrip().startswith("!")]
+    check(not bad, "no '!' line about the terrain", "; ".join(bad[:4]))
+
+
 def cells_of(project: str, level: str) -> list[str]:
     """The streaming cells the build wrote for the level: the pieces of the module's levels\\<level>\\pieces."""
     folder = os.path.join(project, "levels", level, "pieces")
@@ -596,7 +683,8 @@ def no_way_named(answer: dict) -> list[str]:
 
 
 def play_in_place(root: str, level: str, loaded: dict[str, str], keep_log: str | None, stock: bool = False,
-                  pieces: list[str] | None = None, wants=None) -> bool:
+                  pieces: list[str] | None = None, wants=None, keep: tuple[str, ...] = (),
+                  module: dict[str, str] | None = None, params: str = "") -> bool:
     """Play's root made, Play started on it - the installed engine where it is -, the level loaded, the game
     stopped. False when Play did not start the game."""
     # Play makes its root only in an empty folder (play_root.txt marks it its own): made first, then the root's own
@@ -617,10 +705,15 @@ def play_in_place(root: str, level: str, loaded: dict[str, str], keep_log: str |
     arch = next((l for l in fsgame.splitlines() if l.startswith("$arch_dir$")), "")
     check(("%s\\|" % GAME).lower() in arch.lower(),
           "the root's fsgame.ltx names the installed archives: " + arch.strip())
-    user_ltx(root)
+    user_ltx(root, keep)
+    # another module of the root's: Play leaves what it did not write
+    for name, text in (module or {}).items():
+        path = os.path.join(root, "modules", "qa_play", *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        qa.write(path, text)
     t0, play_wall = time.monotonic(), time.time()
-    play = cmd("level.play", action="start", root=root, params="-i -always_active -silent_error_mode -force_flushlog",
-               timeout=280)
+    params = " ".join(filter(None, ["-i -always_active -silent_error_mode -force_flushlog", params]))
+    play = cmd("level.play", action="start", root=root, params=params, timeout=280)
     if not check(play.get("ok") and play.get("started") and play.get("exe", "").lower() == engine.lower(),
                  "Play starts the installed engine in place on its root", qa.short(play)):
         return False
@@ -795,7 +888,10 @@ def run(ctx: qa.Run) -> None:
             check(not os.path.exists(root) and len(os.listdir(os.path.join(GAME, "database"))) == archives,
                   "the root is gone and the installed database keeps its %d entries" % archives)
     after = listing(GAME)
-    differ = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    # a frame generation unlocker of the player's own (MFGUnlocker.dll beside the engine) keeps its state beside itself
+    # whatever the settings say: neither the editor nor the game writes it
+    unlocker = ("RTX40MFG-UI.ini", "RTXMFG-Universal.status.json")
+    differ = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k) and k not in unlocker)
     check(not differ, "nothing of the installed game changed (%d entries listed before and after)" % len(before),
           ", ".join(differ[:10]))
 

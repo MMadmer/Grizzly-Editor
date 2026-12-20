@@ -21,7 +21,7 @@ use gz_fmt_level::{
 };
 use rayon::prelude::*;
 
-use super::collide::CollideModel;
+use super::collide::{CollideModel, Face};
 use super::motion;
 use super::xr::{self, EPS_L, M43, Plane, deg2rad, dist_sqr, dot, fsimilar, i_floor, similar, snapto};
 use crate::math::Aabb;
@@ -253,7 +253,8 @@ fn nearest_down(
 /// The buffers a worker keeps between the sides it works out.
 #[derive(Default)]
 pub struct Scratch {
-    cand: Vec<u32>,
+    near: Vec<u32>,
+    cand: Vec<Face>,
     tris: Vec<DownTri>,
     motion: motion::Scratch,
 }
@@ -279,17 +280,12 @@ impl Gen<'_> {
         let model = self.model;
         // an ignored material is left out of the node's ground, which leaves a hole in the map;
         // so is a face that does not look up
-        let Scratch { cand, tris, .. } = scratch;
-        model.box_query_into(&bb, true, cand, |i| {
-            let m = model.material.get(i as usize).copied().unwrap_or(0);
-            !self.ignored.get(usize::from(m)).copied().unwrap_or(false)
-                && model.normals.get(i as usize).is_some_and(|n| n.y > 0.0)
+        let Scratch { near, cand, tris, .. } = scratch;
+        model.box_query_into(&bb, true, near, cand, |m, n| {
+            !self.ignored.get(usize::from(m)).copied().unwrap_or(false) && n.y > 0.0
         });
         tris.clear();
-        tris.extend(cand.iter().filter_map(|&i| {
-            let t = model.tri(i)?;
-            DownTri::new(t, *model.normals.get(i as usize)?)
-        }));
+        tris.extend(cand.iter().filter_map(|f| DownTri::new(&f.v, f.n)));
         if tris.is_empty() {
             return None;
         }
@@ -677,7 +673,7 @@ impl AiWork {
     pub fn brush(&mut self, g: &Gen<'_>, pos: Vec3, sz: u32, bic: bool) -> Result<usize, &'static str> {
         let mut p = snap_xz(pos, self.ps());
         p.y += 1.0;
-        let Some((_, range)) = g.model.ray_nearest(p, Vec3::NEG_Y, 3.0) else {
+        let Some(range) = g.model.ray_nearest(p, Vec3::NEG_Y, 3.0) else {
             return Err("Can't align position.");
         };
         p.y -= range;
@@ -1257,7 +1253,7 @@ pub fn seeds(model: &CollideModel, spawns: &[Vec3], within: &Aabb) -> Vec<Vec3> 
     let depth = within.max.y - within.min.y + 2.0;
     let probe = |x: f32, z: f32| {
         let start = Vec3::new(x, top, z);
-        model.ray_nearest(start, Vec3::NEG_Y, depth).map(|(_, r)| Vec3::new(x, top - r, z))
+        model.ray_nearest(start, Vec3::NEG_Y, depth).map(|r| Vec3::new(x, top - r, z))
     };
     let c = (within.min + within.max) * 0.5;
     if let Some(p) = probe(c.x, c.z) {
@@ -1349,6 +1345,31 @@ pub struct MapStats {
     pub off_ground: usize,
 }
 
+/// The patches, of those not in `counted`, over which the voxel terrain has ground to stand on.
+fn voxel_cells(m: &CollideModel, ps: f32, counted: &rustc_hash::FxHashSet<(i64, i64)>) -> usize {
+    let Some(w) = m.ground() else { return 0 };
+    let b = crate::objects::voxels::bounds(w);
+    let walkable = deg2rad(60.0).cos();
+    let (x0, x1) = ((b.min.x / ps).ceil() as i64, (b.max.x / ps).floor() as i64);
+    let (z0, z1) = ((b.min.z / ps).ceil() as i64, (b.max.z / ps).floor() as i64);
+    let (top, depth) = (b.max.y + 1.0, b.max.y - b.min.y + 2.0);
+    (x0..=x1)
+        .into_par_iter()
+        .map(|x| {
+            (z0..=z1)
+                .filter(|z| !counted.contains(&(x, *z)))
+                .filter(|z| {
+                    let from = Vec3::new(x as f32 * ps, top, *z as f32 * ps);
+                    w.ray(from, Vec3::NEG_Y, depth).is_some_and(|h| {
+                        let [a, b, c] = crate::objects::voxels::tri_of(&h);
+                        xr::mknormal(a, b, c).y >= walkable
+                    })
+                })
+                .count()
+        })
+        .sum()
+}
+
 /// [`MapStats`] of a map's nodes over the model it was made on.
 #[must_use]
 pub fn stats(nodes: &[AiMapNode], ps: f32, model: Option<&CollideModel>) -> MapStats {
@@ -1392,7 +1413,7 @@ pub fn stats(nodes: &[AiMapNode], ps: f32, model: Option<&CollideModel>) -> MapS
             })
         })
         .collect();
-    out.ground_cells = ground.len();
+    out.ground_cells = ground.len() + voxel_cells(m, ps, &ground);
     let half = Vec3::new(ps / 2.0, 1.0, ps / 2.0);
     out.off_ground = nodes
         .par_iter()
@@ -1711,7 +1732,7 @@ mod tests {
             .into_iter()
             .filter_map(|p| {
                 let start = Vec3::new(p.x, p.y + 1.0, p.z);
-                model.ray_nearest(start, Vec3::NEG_Y, 4.0).map(|(_, r)| Vec3::new(p.x, p.y + 1.0 - r, p.z))
+                model.ray_nearest(start, Vec3::NEG_Y, 4.0).map(|r| Vec3::new(p.x, p.y + 1.0 - r, p.z))
             })
             .collect();
         (model, spawns)
@@ -1811,7 +1832,7 @@ mod tests {
         let made = pool.install(|| fast.brush(&g, at, 14, false)).expect("the brush finds the ground");
         let mut p = snap_xz(at, plain.ps());
         p.y += 1.0;
-        let (_, range) = m.ray_nearest(p, Vec3::NEG_Y, 3.0).expect("ground under the brush");
+        let range = m.ray_nearest(p, Vec3::NEG_Y, 3.0).expect("ground under the brush");
         p.y -= range;
         let start = plain.build_node(&g, p, p, false, false).expect("the brush's first node");
         let centre = plain.nodes.get(start as usize).map_or(p, |n| n.pos);
@@ -1890,7 +1911,7 @@ mod tests {
             .iter()
             .filter(|&&i| !g.ignored.get(usize::from(g.model.material[i as usize])).copied().unwrap_or(false))
             .filter_map(|&i| {
-                let t = g.model.tri(i)?;
+                let t = g.model.tris.get(i as usize)?;
                 let n = xr::mknormal(t[0], t[1], t[2]);
                 (n.y > 0.0).then_some((i as usize, n))
             })
@@ -1902,7 +1923,7 @@ mod tests {
             let mut best: Option<(usize, f32)> = None;
             let mut min = f32::MAX;
             for (k, (i, _)) in tris.iter().enumerate() {
-                if let Some(range) = xr::ray_tri(p, Vec3::NEG_Y, g.model.tri(*i as u32)?, false)
+                if let Some(range) = xr::ray_tri(p, Vec3::NEG_Y, g.model.tris.get(*i)?, false)
                     && range < min
                 {
                     min = range;
@@ -2021,7 +2042,7 @@ mod tests {
                     Vec3::new(rng.unit() * 30.0 - 15.0, rng.unit() * 3.0 - 1.5, rng.unit() * 30.0 - 15.0)
                         + offset;
                 let bb = Aabb::new(v_at - Vec3::new(0.4, 1.0, 0.4), v_at + Vec3::new(0.4, 1.0, 0.4));
-                let plain: Vec<u32> = (0..m.tris.len() as u32)
+                let plain: Vec<[Vec3; 3]> = (0..m.tris.len() as u32)
                     .filter(|&i| {
                         let c = Vec3::new(
                             (bb.min.x + bb.max.x) * 0.5,
@@ -2035,8 +2056,10 @@ mod tests {
                         );
                         xr::tri_box(c, e, &m.tris[i as usize], true)
                     })
+                    .map(|i| m.tris[i as usize])
                     .collect();
-                assert_eq!(m.box_query(&bb, true), plain);
+                let found: Vec<[Vec3; 3]> = m.box_query(&bb, true).iter().map(|f| f.v).collect();
+                assert_eq!(found, plain);
                 for bic in [false, true] {
                     tried += 1;
                     let fast = g.create_node_in(&mut s, v_at, bic);
@@ -2104,7 +2127,7 @@ mod tests {
             let mut a = at;
             a.y = from.y;
             let bb = Aabb::new(a - Vec3::new(0.35, 1.0, 0.35), a + Vec3::new(0.35, 1.0, 0.35));
-            m.box_query_into(&bb, true, &mut s.cand, |_| true);
+            m.box_query_into(&bb, true, &mut s.near, &mut s.cand, |_, _| true);
             boxes += s.cand.len();
         }
         let t_box = t.elapsed();

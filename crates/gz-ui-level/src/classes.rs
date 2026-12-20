@@ -27,6 +27,7 @@ pub fn icon(class: ObjClass) -> Icon {
         ObjClass::Wallmark => Icon::Wallmark,
         ObjClass::FogVolume => Icon::FogVolume,
         ObjClass::Terrain => Icon::Area,
+        ObjClass::Voxel => Icon::Sculpt,
     }
 }
 

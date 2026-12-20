@@ -213,7 +213,7 @@ pub fn extra_refs(p: &QueryParams) -> Vec<String> {
 /// An object's world box, its library object as far as it is loaded.
 #[must_use]
 pub fn world_bounds(state: &SceneState, lib: &Library, o: &Object) -> Option<Aabb> {
-    objects::world_box(state, o, &|r: &str| lib.cached(r).map(|x| x.bounds)).filter(Aabb::is_valid)
+    objects::world_box(state, o, &|r: &str| lib.box_of(r)).filter(Aabb::is_valid)
 }
 
 /// A box as answers write it: `{min, max}`.
@@ -287,6 +287,13 @@ pub(crate) fn slope_of(n: Vec3) -> f32 {
 /// The surface of a hit as answers write it: `{name, texture, material}`, `null` without one.
 pub(crate) fn surface_json(sc: &Scene<'_>, hit: &PickHit) -> Value {
     let Some(o) = sc.state.get(hit.id) else { return Value::Null };
+    if o.class == ObjClass::Voxel {
+        let made = sc.lib.ground();
+        let m = hit.surface.and_then(|i| made.as_ref()?.materials.get(i as usize));
+        return m.map_or(Value::Null, |m| {
+            json!({ "name": m.name.as_str(), "texture": m.texture.as_str(), "material": m.material.as_str() })
+        });
+    }
     let Some(lo) = model_of_object(sc, o) else { return Value::Null };
     // a face of an object's own collision (a level of the game) names the material it is of
     if let Some(tri) = hit.solid {
@@ -319,7 +326,7 @@ pub(crate) fn opt_r4(v: Option<f32>) -> Value {
 /// Whether a kind is a solid thing the ground queries stand on: a scene object or a terrain.
 #[must_use]
 pub fn is_solid(o: &Object) -> bool {
-    matches!(o.class, ObjClass::SceneObject | ObjClass::Terrain)
+    matches!(o.class, ObjClass::SceneObject | ObjClass::Terrain | ObjClass::Voxel)
         || (o.class == ObjClass::SpawnPoint && objects::visual_ref(o).is_some())
 }
 

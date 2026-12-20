@@ -514,6 +514,31 @@ A change of plan is a change of its document first.
   again. A game that does not state `level-cuts` refuses such a build by name; without `ai-edits` it is warned.
   On a level of the module's own a terrain is level geometry like any static object.
 
+## Voxel terrain (gz-voxel; the game's `VOXEL_TERRAIN.md`, `docs/assets/SCENE.md`)
+
+- **A level of the module's own may stand on ground of matter**: hills, caves, overhangs, dug while the game runs. A
+  level of the game never gets one (`S234`): it keeps its ground, and a Terrain changes it in places.
+- **The terrain is text** (`voxels.lua`, one object a scene): the area, the voxel's side, the materials by name and the
+  list of edits in order (`raise`, `flatten`, `smooth`, `noise`, `ramp`, `paint`, `dig`, `fill`, `coat`, `soften`,
+  `heightmap`), in world metres. A brush stroke is ONE edit and one undo step. No sidecar holds sculpted matter: what
+  an edit makes is derived, and an agent changes the ground by changing a line.
+- **One implementation, the game's**: `xrVoxel.dll` of the linked game makes the ground in the editor's process
+  (`gz-win`'s `voxel.rs`, by its C interface and its `VOX_ABI`), and the same library reads the built file in the game.
+  The editor never grows a second one. No game, or one without `voxel-terrain` among its abilities: the scene opens and
+  saves its text, says why there is no ground, and a build refuses.
+- **The words are shared**: `voxels.lua`, a module's `overlay.voxels` (what it changes of another module's level) and the
+  game's `xms.terrain.edit` take the same edits (a height map is the editor's
+  alone: a picture does not ship). A new edit is a new word on both sides with a version; a word a game
+  does not know is left out with its reason, never a stop.
+- **A height map is a picture of the project** (a 16-bit PNG, a TIFF, `.r16` / `.r32` / `.raw`), copied beside the scene
+  by `scene.voxels action=import` and laid by a `heightmap` edit with its low and high; changed, it makes the ground
+  again by itself. It does not ship, like every file of a scene.
+- **The scene's header says version 3 only when the scene has a voxel terrain**: every other scene stays readable by the
+  released editors (`PLAIN_VERSION`).
+- **The build** writes `level.voxels` and the light's ground (`build.ground`), compiles `level.details` on it and gives
+  `level.ai` (version 13) a node in every cell, spares without links where nobody can stand yet: digging changes links
+  and heights, never ids. The ground is no part of `build.prj`, so a stroke never makes the geometry stale.
+
 ## Mod philosophy
 
 - **The editor describes what has to happen, the game does it.** An asset or a manifest key is the description; what it means lives in the game. When a build would have
@@ -755,7 +780,7 @@ A change of plan is a change of its document first.
 - **One selection, no edit target.** A click selects whatever is under it, of any kind; selection, deletion,
   hiding, locking and the marquee take any kinds together, and the gizmo offers what every selected object can do.
   What the viewport's clicks do is the **mode** (`scene.mode`): Select, Place (what is armed in the Place panel),
-  Paint (a layer: AI Map, Foliage, Decals) and Zones. A mode never filters what the Outliner or a command selects.
+  Paint (a layer: AI Map, Foliage, Decals), Zones and Sculpt (the voxel terrain). A mode never filters what the Outliner or a command selects.
 - **Place is one panel with one search over everything placeable** - objects, lights, spawn points, shapes and
   volumes, sounds, particles, way paths, groups, with Recent - dragged into the viewport or armed and clicked
   (`level.view`, `scene.place`). A category whose list is still being read shows a spinner, never a count of 0. Way points are sub-objects of their way; a volume's job is its `usage` (a shape
@@ -764,9 +789,10 @@ A change of plan is a change of its document first.
   default, several objects showing the rows they share. Every row has a stable key, a Title Case label, a unit and
   words instead of numbers (`gz-scene`'s `props.rs`; a test fails on a key without a label). A value from a list is
   picked in the chooser (`dlg.choose`: search, pictures, a preview), never typed.
-- **Terrain** is placed from the Place panel or written into `terrain.lua` (above, "Terrain").
+- **Terrain** is placed from the Place panel or written into `terrain.lua` (above, "Terrain"); the **voxel terrain** is
+  sculpted in Sculpt mode or written into `voxels.lua` (above, "Voxel terrain").
 - **Building a level is one command and one job**, `level.build` (`gz-levelbuild`): the steps `game`,
-  `spawn_layer`, `ai_map`, `game_graph`, `spawn`, `geometry`, `details`, `light`, `detail_light`, `piece`, each fresh,
+  `spawn_layer`, `voxels`, `ai_map`, `game_graph`, `spawn`, `geometry`, `details`, `light`, `detail_light`, `piece`, each fresh,
   stale (with why: "12 objects moved"), never built, failed or not needed - judged by fingerprints of what the step
   reads, kept in `gamedata\levels\<level>\build.state`. A build first checks in seconds what a later step would
   refuse (no actor or graph point for the spawn, a scene that fails its checks, an input no step makes) and refuses
@@ -1028,6 +1054,8 @@ A change of plan is a change of its document first.
     `releases\`, preview.png, the scratch folders; `AGENTS.md`);
   - the level build's own files in `gamedata\levels\<level>\` (`is_level_build_file`: `build.prj`, `build.state`,
     the other `build.*`, `level_stat.*`) - what the compiler reads, never what the game does;
+  - **the scenes and what lies in their folders** (`gz-levelbuild`'s `sources.rs`: the `.scene` file, its data files, its
+    painted layers, its height maps): what a level is built from, read by no game and refused by the catalog;
   - **media assets and their sources** where they lie (`*.meshasset`, `*.texasset`, `*.sndasset` and the files they
     name): the build publishes what they bake to instead, with the asset's text, under the game's place for the
     asset's `name` (above, "Media assets");

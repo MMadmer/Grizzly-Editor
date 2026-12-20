@@ -212,6 +212,7 @@ impl FrameResources {
             .position(|m| *m == placeholder_handle)
             .and_then(|i| self.meshes.get(i).cloned().flatten());
         let fallback_bind = assets.fallback_bind_group();
+        let voxels = assets.voxel_bind();
 
         let (Some(bind), Some(placeholder), Some(fallback_bind)) =
             (self.bind.as_ref(), placeholder, fallback_bind)
@@ -236,6 +237,7 @@ impl FrameResources {
             materials: &self.materials,
             placeholder: &placeholder,
             fallback_bind: &fallback_bind,
+            voxels: voxels.as_ref(),
             helpers: &self.helpers.buffer,
             dynamic: &self.dynamic.buffer,
             helper_at,
@@ -423,6 +425,8 @@ struct Ctx<'a> {
     materials: &'a [Arc<wgpu::BindGroup>],
     placeholder: &'a Arc<GpuMesh>,
     fallback_bind: &'a Arc<wgpu::BindGroup>,
+    /// What the chunks of a voxel terrain are bound with in a material's place.
+    voxels: Option<&'a Arc<wgpu::BindGroup>>,
     helpers: &'a wgpu::Buffer,
     dynamic: &'a wgpu::Buffer,
     helper_at: [u32; 4],
@@ -648,6 +652,8 @@ fn draw_meshes(ctx: &Ctx<'_>, pass: &mut wgpu::RenderPass<'_>, draws: &[Draw], i
         }
         let (mesh, sub) = match ctx.meshes.get(d.mesh as usize) {
             Some(Some(m)) => (m, d.submesh as usize),
+            // a chunk of the ground that went meanwhile is drawn by the next picture
+            _ if d.pipe.is_voxel() => continue,
             _ => (ctx.placeholder, 0),
         };
         let Some(pieces) = mesh.parts.get(sub) else { continue };
@@ -657,6 +663,10 @@ fn draw_meshes(ctx: &Ctx<'_>, pass: &mut wgpu::RenderPass<'_>, draws: &[Draw], i
         } else {
             (d.pipe, None)
         };
+        let voxel = d.pipe.is_voxel();
+        if voxel && ctx.voxels.is_none() {
+            continue;
+        }
         let wire = !ids && d.pipe.is_wire();
         let run = |p: &crate::paging::Piece| if wire { p.wire.clone() } else { p.indices.clone() };
         if d.instances.is_empty() || pieces.iter().all(|p| run(p).is_empty()) {
@@ -669,10 +679,12 @@ fn draw_meshes(ctx: &Ctx<'_>, pass: &mut wgpu::RenderPass<'_>, draws: &[Draw], i
             }
             last_pipe = Some(pipe);
         }
-        if d.material as usize != last_material {
-            let bg = ctx.materials.get(d.material as usize).unwrap_or(ctx.fallback_bind);
-            pass.set_bind_group(1, bg.as_ref(), &[]);
-            last_material = d.material as usize;
+        // the ground has one group for all its chunks, of a layout of its own
+        let material = if voxel { usize::MAX - 1 } else { d.material as usize };
+        if material != last_material {
+            let own = ctx.materials.get(d.material as usize).unwrap_or(ctx.fallback_bind);
+            pass.set_bind_group(1, ctx.voxels.filter(|_| voxel).unwrap_or(own).as_ref(), &[]);
+            last_material = material;
         }
         // a part is one piece of the mesh's only buffer, or a piece of every page it reaches into
         for piece in pieces {

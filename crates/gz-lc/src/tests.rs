@@ -621,3 +621,38 @@ fn the_structure_does_not_follow_the_light() {
     assert!(log.lines.iter().any(|l| l.contains("lightmap pages,")), "{:?}", log.lines);
     assert!(log.lines.iter().any(|l| l.contains("The light was baked on the CPU:")), "{:?}", log.lines);
 }
+
+#[test]
+fn a_level_that_is_a_voxel_terrain_alone_is_a_level_with_one_empty_sector() {
+    let (mut prj, shaders, textures) = project();
+    prj.verts = Vec::new().into();
+    prj.faces = Vec::new().into();
+    prj.smooth_groups = Vec::new().into();
+    prj.mu_models.clear();
+    prj.mu_refs.clear();
+    prj.portals.clear();
+    prj.lods.clear();
+    let quad = [Vec3::new(-32.0, 4.0, -32.0), Vec3::new(-32.0, 4.0, 32.0), Vec3::new(32.0, 6.0, 32.0)];
+    let ground = gz_fmt_level::BuildGround::of([quad], 0.5);
+    for opts in [Options::default(), Options { cells: 32, ..Options::default() }] {
+        let mut log = Log::default();
+        let cpu = CpuLighter::default();
+        let out = crate::compile_project_over(
+            &prj,
+            Some(&ground),
+            shaders.clone(),
+            textures.clone(),
+            &opts,
+            &cpu,
+            &Ctl::quiet(),
+            &mut log,
+        )
+        .unwrap();
+        let file = |n: &str| out.files.iter().find(|f| f.0 == n).map(|f| f.1.as_slice()).unwrap();
+        let level = gz_fmt_level::CompiledLevel::read(file("level")).unwrap();
+        assert_eq!(level.sectors.len(), 1);
+        assert_eq!(level.visuals.len(), 1);
+        let cform = gz_fmt_level::CForm::read(file("level.cform")).unwrap();
+        assert!(cform.tris.is_empty());
+    }
+}

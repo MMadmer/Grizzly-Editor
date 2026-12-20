@@ -1,6 +1,6 @@
 [package]
 name = "gz-scene"
-description = "The level scene: the model of the sixteen object classes, the scene files, undo, selection, the object library, picking and the scene's commands."
+description = "The level scene: the model of the object classes, the scene files, undo, selection, the object library, picking and the scene's commands."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -30,6 +30,7 @@ gz-mod.workspace = true
 gz-luadata.workspace = true
 gz-asset.workspace = true
 gz-terrain.workspace = true
+gz-voxel.workspace = true
 glam.workspace = true
 imbl.workspace = true
 rayon.workspace = true

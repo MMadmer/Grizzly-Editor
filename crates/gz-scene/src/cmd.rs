@@ -123,6 +123,7 @@ pub fn register(reg: &mut Registry) {
     crate::cmd_edit::register(reg);
     crate::objtools::cmd::register(reg);
     crate::bulk::cmd::register(reg);
+    crate::voxels_cmd::register(reg);
 }
 
 /// Hooks the scene into the project's life, the library lists (`file.list source=library`) and

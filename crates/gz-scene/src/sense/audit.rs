@@ -33,7 +33,7 @@ pub const OFF_MAP: f32 = 1.0;
 const GROUND_SIDE: f32 = 20.0;
 
 /// The checks: code, word, what it finds.
-pub const CHECKS: [(&str, &str, &str); 19] = [
+pub const CHECKS: [(&str, &str, &str); 21] = [
     ("S201", "floating", "an object more than 0.25 m above whatever is under it, touching nothing"),
     ("S202", "buried", "an object more than half under the ground"),
     ("S203", "overlap", "two objects standing in each other"),
@@ -57,6 +57,8 @@ pub const CHECKS: [(&str, &str, &str); 19] = [
     ("S217", "on_ghost", "an object standing on faces that are drawn and stop nothing"),
     ("S218", "stash_no_case", "a stash whose model has no unseen case: it opens by the inventory box's own"),
     ("S219", "stash_scaled", "a stash that is scaled: its case is not"),
+    ("S230", "voxels_no_ground", "a voxel terrain without its ground"),
+    ("S231", "voxels_edit", "an edit of the voxel terrain that is left out of the ground"),
 ];
 
 /// `scene.audit`'s parameters.
@@ -74,7 +76,8 @@ pub struct AuditParams {
     /// Only these checks, by code (`S201`) or word (`floating`, `buried`, `overlap`, `duplicate`,
     /// `unsupported`, `off_ai_map`, `underground`, `way_off_ai_map`, `light_underground`,
     /// `not_authored`, `terrain_border`, `terrain_unmade`, `terrain_bare`, `radio_playlist`,
-    /// `in_geometry`, `ghost`, `on_ghost`, `stash_no_case`, `stash_scaled`). Left out: all of them.
+    /// `in_geometry`, `ghost`, `on_ghost`, `stash_no_case`, `stash_scaled`,
+    /// `voxels_no_ground`, `voxels_edit`). Left out: all of them.
     #[serde(default)]
     pub checks: Option<Vec<String>>,
     /// At most this many problems in the answer (200); `total` counts them all.
@@ -147,7 +150,7 @@ fn subjects(sc: &Scene<'_>, p: &AuditParams) -> Result<Vec<ObjId>, CmdError> {
                 .state
                 .objects
                 .values()
-                .filter(|o| o.marks.authored || o.class == ObjClass::Terrain)
+                .filter(|o| o.marks.authored || matches!(o.class, ObjClass::Terrain | ObjClass::Voxel))
                 .map(|o| o.id)
                 .collect();
             // over a level of the game the level's own is never the subject, even while the
@@ -366,7 +369,7 @@ fn overlaps(
         let Some(other) = sc.world_box(partner) else { continue };
         // what stands on the ground is not in it by its box: a terrain and a level are asked
         // whether their faces pass through the object's middle
-        if partner.class == ObjClass::Terrain || is_ground(&other) {
+        if matches!(partner.class, ObjClass::Terrain | ObjClass::Voxel) || is_ground(&other) {
             if want.contains("S215") {
                 out.extend(in_geometry(sc, s, partner));
             }
@@ -676,6 +679,24 @@ pub fn audit_with(
                     });
                 }
             }
+            ObjData::Voxel(d) => {
+                let of = |code: &'static str, text: String| Finding { code, object: o.id, text };
+                if let Some(why) = sc.lib.ground_missing() {
+                    if want.contains("S230") {
+                        f.push(of("S230", format!("{} has no ground: {why}", o.name)));
+                    }
+                } else if want.contains("S231")
+                    && let Some(w) = sc.lib.ground()
+                {
+                    for (i, why) in &w.refused {
+                        let called = d
+                            .edits
+                            .get(*i)
+                            .map_or_else(|| "an edit".to_owned(), |e| crate::objects::voxels::called(*i, e));
+                        f.push(of("S231", format!("{}: {called} is left out of the ground: {why}", o.name)));
+                    }
+                }
+            }
             ObjData::Light(_) => {
                 if want.contains("S209")
                     && let Some(above) = under_the_ground(sc, o.position())
@@ -722,7 +743,7 @@ pub fn audit_with(
             && !sc.state.meta.base.is_set()
             && !o.marks.authored
             // a terrain is the module's own and ships with its piece, marked or not
-            && !matches!(o.class, ObjClass::Sector | ObjClass::Portal | ObjClass::Group | ObjClass::Terrain)
+            && !matches!(o.class, ObjClass::Sector | ObjClass::Portal | ObjClass::Group | ObjClass::Terrain | ObjClass::Voxel)
             && o.owner.is_none()
             && !base.contains(&o.name.to_lowercase())
         {

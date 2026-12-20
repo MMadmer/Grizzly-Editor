@@ -920,7 +920,30 @@ pub fn level_box(scene: &SceneState, lib: Lookup<'_>) -> Option<Aabb> {
         }
     }
     terrains_box(scene, lib, &mut b);
+    // a level that is a voxel terrain alone has no static face to box
+    if !b.is_valid()
+        && let Some(middle) = crate::voxels::middle(scene)
+    {
+        b.modify(middle);
+    }
     b.is_valid().then_some(b)
+}
+
+/// The boxes of the static objects and the terrains: what gets baked light.
+#[must_use]
+pub fn static_boxes(scene: &SceneState, lib: Lookup<'_>) -> Vec<Aabb> {
+    let mut out: Vec<Aabb> = scene
+        .of_class(ObjClass::SceneObject)
+        .filter_map(|o| {
+            let lo = reference(o).and_then(lib)?;
+            (is_static(&lo.object) || is_mu_static(&lo.object)).then(|| xform_box(&lo.bounds, &o.world()))
+        })
+        .collect();
+    let mut terrains = Aabb::INVALID;
+    terrains_box(scene, lib, &mut terrains);
+    out.push(terrains);
+    out.retain(Aabb::is_valid);
+    out
 }
 
 /// The static geometry of the whole scene. `lods` gives a LOD picture by texture name.

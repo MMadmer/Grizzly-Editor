@@ -286,6 +286,7 @@ pub fn delete(editor: &Arc<Editor>, svc: &Arc<SceneService>) {
         SceneMode::Wallmarks => run(editor, "scene.wallmarks", args(&[("action", Value::from("remove"))])),
         // the foliage has no selection of its own
         SceneMode::Details => {}
+        SceneMode::Sculpt => crate::tools_sculpt::delete(editor, svc),
         _ => svc.store.post(SceneCmd::RemoveSelection { label: "Delete".into() }, editor.ui_origin()),
     }
 }

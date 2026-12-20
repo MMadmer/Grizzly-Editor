@@ -9,9 +9,12 @@ use std::sync::Arc;
 
 use glam::Vec3;
 use gz_chunk::{Reader, Writer};
+use rayon::prelude::*;
 use smol_str::SmolStr;
 
-use crate::ai_map::{AiNode, LevelGraph, LevelGraphHeader, NodeLayout, XRAI_VERSION_COP, XRAI_VERSION_SOC};
+use crate::ai_map::{
+    AiNode, LevelGraph, LevelGraphHeader, NodeLayout, XRAI_VERSION_COP, XRAI_VERSION_MAX, XRAI_VERSION_SOC,
+};
 use crate::bytes::{aabb_at, f32_at, fits, i16_at, u16_at, u32_at};
 use crate::math::{EPS_L, dot, i_floor, normalize, pv_compress, pv_decompress};
 use crate::{Aabb, LevelError, Result};
@@ -467,6 +470,105 @@ pub fn export_level_graph(
     Ok(LevelGraph { header, nodes: packed.into() })
 }
 
+/// The ground of a level that changes while the game runs, as its AI map asks for it.
+#[derive(Clone, Copy)]
+pub struct ChangingGround<'a> {
+    /// What the ground may ever fill.
+    pub room: Aabb,
+    /// Where the ground is under (or at) a place of the rectangle, seen from above.
+    pub height: &'a (dyn Fn(f32, f32) -> f32 + Sync),
+    /// Whether a place lies on the ground, and not on something over it.
+    pub on_ground: &'a (dyn Fn(Vec3) -> bool + Sync),
+}
+
+impl std::fmt::Debug for ChangingGround<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChangingGround").field("room", &self.room).finish_non_exhaustive()
+    }
+}
+
+/// [`export_level_graph`] for a level whose ground changes while the game runs: the newest layout
+/// of the file, its box over all the room the ground has, and a node for every cell of it. A cell
+/// with no node on the ground gets a spare, a node without links, which the game moves and links
+/// once one can stand there; the ids of the nodes never change.
+pub fn export_changing_graph(
+    nodes: &[AiMapNode],
+    params: &AiParams,
+    guid: [u8; 16],
+    ground: &ChangingGround<'_>,
+) -> Result<LevelGraph> {
+    let version = XRAI_VERSION_MAX;
+    let layout =
+        NodeLayout::of(version).ok_or(LevelError::Version { what: "AI map export", found: version })?;
+    if nodes.is_empty() {
+        return Err(LevelError::Invalid("The AI map is empty.".into()));
+    }
+    let step = params.patch_size;
+    // the cells whose middle the room holds
+    let first = |v: f32| (v / step - EPS_L).ceil() as i32;
+    let last = |v: f32| (v / step + EPS_L).floor() as i32;
+    let (x0, x1) = (first(ground.room.min.x), last(ground.room.max.x));
+    let (z0, z1) = (first(ground.room.min.z), last(ground.room.max.z));
+    let mut aabb = nodes_bbox(nodes);
+    if x0 <= x1 && z0 <= z1 {
+        aabb.modify(Vec3::new(x0 as f32 * step, ground.room.min.y, z0 as f32 * step));
+        aabb.modify(Vec3::new(x1 as f32 * step, ground.room.max.y, z1 as f32 * step));
+    }
+    let header =
+        LevelGraphHeader { version, cell_size: step, factor_y: aabb.max.y - aabb.min.y + EPS_L, aabb, guid };
+    let (row, column) = (header.row_length(), header.column_length());
+    let cells = u64::from(row) * u64::from(column);
+    if cells + nodes.len() as u64 >= u64::from(layout.invalid_link()) {
+        return Err(LevelError::Invalid(format!(
+            "The AI map would hold {cells} cells, more than the game can number: make the terrain smaller."
+        )));
+    }
+    let made = |pos: Vec3, plane: Vec3, links: [u32; 4]| {
+        let (xz, y) = header.compress_position(pos, step);
+        AiNode {
+            links,
+            high_cover: [EDITOR_HIGH_COVER; 4],
+            low_cover: [EDITOR_LOW_COVER; 4],
+            plane: pv_compress(plane),
+            xz,
+            y,
+            spare: 0,
+        }
+    };
+    let mut packed: Vec<AiNode> = nodes
+        .par_iter()
+        .map(|n| made(n.pos, n.normal, n.links.map(|l| l.unwrap_or(layout.invalid_link()))))
+        .collect();
+    let mut held = vec![false; cells as usize];
+    let on: Vec<u32> = packed
+        .par_iter()
+        .filter(|n| (ground.on_ground)(header.unpack_position(n.xz, n.y)))
+        .map(|n| n.xz)
+        .collect();
+    for xz in on {
+        if let Some(h) = held.get_mut(xz as usize) {
+            *h = true;
+        }
+    }
+    let no_links = [layout.invalid_link(); 4];
+    let spares: Vec<AiNode> = (x0..=x1)
+        .into_par_iter()
+        .flat_map_iter(|x| {
+            let held = &held;
+            let made = &made;
+            (z0..=z1).filter_map(move |z| {
+                let (wx, wz) = (x as f32 * step, z as f32 * step);
+                let (xz, _) = header.compress_position(Vec3::new(wx, aabb.min.y, wz), step);
+                let free = !held.get(xz as usize).copied().unwrap_or(true);
+                free.then(|| made(Vec3::new(wx, (ground.height)(wx, wz), wz), Vec3::Y, no_links))
+            })
+        })
+        .collect();
+    packed.extend(spares);
+    renumber(&mut packed);
+    Ok(LevelGraph { header, nodes: packed.into() })
+}
+
 /// Sorts the nodes by cell (stable) and rewrites the links to match.
 pub fn renumber(nodes: &mut [AiNode]) {
     let n = nodes.len() as u32;
@@ -524,6 +626,44 @@ mod tests {
         };
         map.encode_nodes(&nodes);
         map
+    }
+
+    #[test]
+    fn a_changing_ground_has_a_node_in_every_cell() {
+        let nodes = grid();
+        let params = AiParams::default();
+        let step = params.patch_size;
+        let room = Aabb::new(Vec3::new(-2.0, -10.0, -1.0), Vec3::new(3.0, 30.0, 2.0));
+        let ground = ChangingGround {
+            room,
+            height: &|_, _| 5.0,
+            // the node of the cell (1, 1) stands on a floor over the ground
+            on_ground: &|p| p.x < 0.5 || p.z < 0.5,
+        };
+        let g = export_changing_graph(&nodes, &params, [7; 16], &ground).unwrap();
+        assert_eq!(g.header.version, XRAI_VERSION_MAX);
+        let invalid = NodeLayout::of(g.header.version).unwrap().invalid_link();
+        let (columns, rows) = (2 + 1 + 4, 1 + 1 + 2);
+        assert_eq!((g.header.column_length(), g.header.row_length()), (columns, rows));
+        assert_eq!(g.nodes.len() as u32, columns * rows + 1);
+        assert!(g.nodes.windows(2).all(|w| w[0].xz <= w[1].xz));
+        let spares: Vec<&AiNode> = g.nodes.iter().filter(|n| n.links == [invalid; 4]).collect();
+        assert_eq!(spares.len() as u32, columns * rows - 3);
+        for s in &spares {
+            let p = g.position(s);
+            assert!((p.y - 5.0).abs() < 0.01, "{p}");
+            assert!((p.x / step - (p.x / step).round()).abs() < 1e-3);
+        }
+        // the links are the same nodes' as before
+        for n in g.nodes.iter().filter(|n| n.links != [invalid; 4]) {
+            let right = n.links[2];
+            if right != invalid {
+                let to = g.position(&g.nodes[right as usize]) - g.position(n);
+                assert!((to.x - step).abs() < 1e-3 && to.z.abs() < 1e-3);
+            }
+        }
+        let read = LevelGraph::read(&g.write().unwrap()).unwrap();
+        assert_eq!(read, g);
     }
 
     #[test]

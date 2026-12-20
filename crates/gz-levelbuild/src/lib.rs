@@ -81,11 +81,13 @@ pub mod prj;
 pub mod process;
 pub mod report;
 pub mod service;
+pub mod sources;
 pub mod spawn;
 pub mod state;
 pub mod steps;
 pub mod stock;
 pub mod validate;
+pub mod voxels;
 pub mod wallmarks;
 
 pub use cmd::{JOB_BUILD, JOB_PLAY_MODULE, JOB_RUN, register};
@@ -93,10 +95,12 @@ pub use service::{LevelBuild, LevelProblem, Running, Status, StepState, StepStat
 pub use steps::{Quality, Step};
 
 /// What the level build plugs into the module build once the editor exists: the module's piece
-/// of a level of the game built first when it is due (`gz_build::PrepareHook`).
+/// of a level of the game built first when it is due (`gz_build::PrepareHook`), and the scenes as
+/// what a level is made from ([`sources`]).
 pub fn install(editor: &gz_editor::Editor) {
-    gz_build::BuildChecks::of(editor)
-        .add_prepare(|ed, session, ctx, flat| Box::pin(cmd::before_module_build(ed, session, ctx, flat)));
+    let checks = gz_build::BuildChecks::of(editor);
+    checks.add_publisher(std::sync::Arc::new(sources::SceneSources));
+    checks.add_prepare(|ed, session, ctx, flat| Box::pin(cmd::before_module_build(ed, session, ctx, flat)));
 }
 
 /// Why a build step stopped: a sentence for the author.

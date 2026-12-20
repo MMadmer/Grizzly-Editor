@@ -38,12 +38,13 @@ pub const DRAWERS: [(&str, &str); 2] =
     [("content", "Content Drawer###drawer.content"), ("log", "Output Log###drawer.log")];
 
 /// The dialogs `ui.dialog` opens and closes: the MCP id and the window's name.
-pub const DIALOGS: [(&str, &str); 8] = [
+pub const DIALOGS: [(&str, &str); 9] = [
     ("package_release", "Package Release###dlg.package_release"),
     ("publish_release", "Publish Release###dlg.publish_release"),
     ("build_to_folder", "Build to Folder###dlg.build_to_folder"),
     ("export_flat", "Export Flat Gamedata###dlg.export_flat"),
     ("import_base_scene", "Import Base Scene###dlg.import_base_scene"),
+    ("heightmap", "Import Height Map###dlg.heightmap"),
     ("submit", "Submit to Mod Browser###dlg.catalog_submit"),
     ("update", "Update###dlg.update"),
     ("feedback", "Send Feedback###dlg.feedback"),

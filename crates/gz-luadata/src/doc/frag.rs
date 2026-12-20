@@ -2,7 +2,9 @@
 //! goes into, with the file's own indent unit and line ends.
 
 use crate::value::Value;
-use crate::write::{WIDTH, format_number, key, long_string_into, quote_into, wants_long_bracket};
+use crate::write::{
+    WIDTH, format_number, holds_steps, key, long_string_into, quote_into, wants_long_bracket,
+};
 
 /// How a file lays itself out: the indent unit (a tab or n spaces) and its line end.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,7 +128,7 @@ fn pretty_into(out: &mut String, v: &Value, ind: &str, used: usize, lay: &Layout
         return;
     };
     let mut one = String::new();
-    if inline_into(&mut one, v) && used + one.chars().count() <= WIDTH {
+    if !holds_steps(v) && inline_into(&mut one, v) && used + one.chars().count() <= WIDTH {
         out.push_str(&one);
         return;
     }

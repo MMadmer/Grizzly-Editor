@@ -47,7 +47,8 @@ pub struct StepRecord {
     /// The compiler's flags it was built with (`-noise`); empty for none.
     pub flags: String,
     /// The models the scene's objects were made from when it was built
-    /// (`fingerprint::library_stamp`); 0 for a step that reads none.
+    /// (`fingerprint::library_stamp`), for the light the voxel terrain near them; 0 for a step
+    /// that reads none.
     pub library: u64,
     /// The sentence the step failed with; a failed step is never fresh.
     pub failed: Option<String>,

@@ -50,7 +50,7 @@ pub struct TextureData {
     pub width: u32,
     pub height: u32,
     pub format: TexelFormat,
-    /// 1, or 6 for a cube map (+X, -X, +Y, -Y, +Z, -Z).
+    /// 1, 6 for a cube map (+X, -X, +Y, -Y, +Z, -Z), or the pictures of an array.
     pub layers: u32,
     pub levels: Vec<Vec<u8>>,
 }
@@ -182,7 +182,7 @@ impl TextureData {
         if self.width == 0 || self.height == 0 || self.levels.is_empty() {
             return Err(invalid("the texture has no pixels"));
         }
-        if !matches!(self.layers, 1 | 6) || !(self.levels.len() as u32).is_multiple_of(self.layers) {
+        if self.layers == 0 || !(self.levels.len() as u32).is_multiple_of(self.layers) {
             return Err(invalid(format!(
                 "a texture of {} layers cannot hold {} levels",
                 self.layers,

@@ -45,7 +45,7 @@ mod tests_pieces;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use gz_fmt_level::BuildProject;
+use gz_fmt_level::{BuildGround, BuildProject};
 use gz_lc_light::{Ctl, LcError, LcGlobalData, LightChoice, Lighter, Shaders, Smoothing, TextureUse};
 use rayon::prelude::*;
 
@@ -419,6 +419,27 @@ pub fn compile_project(
     ctl: &Ctl<'_>,
     log: &mut Log,
 ) -> Result<Output> {
+    compile_project_over(prj, None, shaders, textures, opts, lighter, ctl, log)
+}
+
+/// A level that is a voxel terrain alone: no visual of its own for a sector to hold.
+fn on_ground_alone(tree: &tree::Tree, ground: Option<&BuildGround>) -> bool {
+    ground.is_some() && tree.nodes.is_empty()
+}
+
+/// [`compile_project`] over the ground of a voxel terrain (`build.ground`): it casts its shadows
+/// on the level and is nothing else of it - the game draws and collides it by itself.
+#[allow(clippy::too_many_arguments)]
+pub fn compile_project_over(
+    prj: &BuildProject,
+    ground: Option<&BuildGround>,
+    shaders: Shaders,
+    textures: Vec<gz_lc_light::BuildTexture>,
+    opts: &Options,
+    lighter: &dyn Lighter,
+    ctl: &Ctl<'_>,
+    log: &mut Log,
+) -> Result<Output> {
     let layout = Layout::of(opts);
     if layout != Layout::Piece && !prj.occluders.is_empty() {
         return Err(Error::Invalid(
@@ -427,6 +448,10 @@ pub fn compile_project(
     }
     log.phase(PHASES[0]);
     let (mut g, mut extra) = load::load(prj, shaders, textures, !opts.nosmg)?;
+    if let Some(ground) = ground {
+        g.occluders.extend(ground.faces().map(gz_lc_light::Occluder::solid));
+        log.msg(format!("* Voxel terrain: {} triangles cast shadows", ground.tris.len()));
+    }
     g.nosun = opts.nosun;
     g.linear = opts.linear;
     let smoothing = if opts.nosmg { Smoothing::Angle } else { Smoothing::EdgeFlags };
@@ -620,14 +645,22 @@ pub fn compile_project(
 
     log.phase(PHASES[18]);
     let mut rng = sphere::MsvcRand::min_sphere();
-    let parts = match layout {
+    let mut parts = match layout {
         Layout::Whole => {
-            let sectors = tree::build_sectors(&mut extra, &mut tree, log)?;
+            let sectors = if on_ground_alone(&tree, ground) {
+                Vec::new()
+            } else {
+                tree::build_sectors(&mut extra, &mut tree, log)?
+            };
             tree::take_bounds(&mut tree, &mut rng);
             Parts { sectors, cells: Vec::new(), piece: Vec::new() }
         }
         Layout::Cells(_) => {
-            let (sectors, cells) = tree::build_sectors_cells(&mut extra, &mut tree, log)?;
+            let (sectors, cells) = if on_ground_alone(&tree, ground) {
+                (Vec::new(), Vec::new())
+            } else {
+                tree::build_sectors_cells(&mut extra, &mut tree, log)?
+            };
             tree::take_bounds(&mut tree, &mut rng);
             tree::bound_empty_roots(&mut tree, &sectors, &cells);
             log.msg(format!("{} streaming cells.", cells.len()));
@@ -640,6 +673,9 @@ pub fn compile_project(
             Parts { sectors: Vec::new(), cells: Vec::new(), piece }
         }
     };
+    if let Some(ground) = ground.filter(|_| layout != Layout::Piece && parts.sectors.is_empty()) {
+        parts.sectors.push(tree::ground_sector(&mut tree, ground));
+    }
     out.structure = structure_digest(&tree, &parts, layout != Layout::Whole, &out);
     ctl.check().map_err(adapt)?;
 
@@ -759,6 +795,15 @@ fn read(path: &Path) -> Result<Vec<u8>> {
         std::io::ErrorKind::NotFound => Error::Io(format!("{} is not there.", path.display())),
         _ => Error::Io(format!("{} could not be read: {e}", path.display())),
     })
+}
+
+/// The voxel terrain's ground of a level folder (`build.ground`); `None` for a level without one.
+pub fn ground_beside(level: &Path) -> Result<Option<BuildGround>> {
+    let path = level.join("build.ground");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    Ok(Some(BuildGround::read(&read(&path)?)?))
 }
 
 /// A file of chunks is whole: its chunks end to end, the last one ending with the file. The chunk
@@ -1068,7 +1113,8 @@ pub fn compile(
     log.status("Processing the textures".into());
     let textures = input.sources.textures(&prj.textures, TextureUse::Level { radiosity: false })?;
     ctl.check().map_err(adapt)?;
-    let out = match compile_project(&prj, shaders, textures, opts, lighter, ctl, log) {
+    let ground = ground_beside(&input.level)?;
+    let out = match compile_project_over(&prj, ground.as_ref(), shaders, textures, opts, lighter, ctl, log) {
         Ok(out) => out,
         Err(e) if e.cancelled() => {
             clean_stage(&input.level);
@@ -1119,9 +1165,20 @@ pub fn compile_details(input: &Input, lighter: &dyn Lighter, ctl: &Ctl<'_>, log:
     let lights = read(&dir.join("build.lights"))?;
     ctl.check().map_err(adapt)?;
     log.phase(DETAIL_PHASES[1]);
-    let bytes =
-        compile_details_in_memory(&prj, shaders, textures, &details, &cform, &lights, lighter, ctl, log)
-            .inspect_err(|_| clean_stage(dir))?;
+    let ground = ground_beside(dir)?;
+    let bytes = compile_details_in_memory(
+        &prj,
+        shaders,
+        textures,
+        &details,
+        &cform,
+        &lights,
+        ground.as_ref(),
+        lighter,
+        ctl,
+        log,
+    )
+    .inspect_err(|_| clean_stage(dir))?;
     ctl.check().map_err(adapt)?;
     let mut out = Output::default();
     out.put("level.details", bytes);

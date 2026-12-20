@@ -433,6 +433,7 @@ fn builtin() -> Vec<Item> {
         Item::own(C::Shapes, "Fog Volume", "", Icon::FogVolume, What::of(Kind::Fog, None)),
         Item::own(C::Shapes, "Sound Environment", "", Icon::SoundEnv, What::of(Kind::SoundEnv, None)),
         Item::own(C::Shapes, "Terrain", "", Icon::Area, What::of(Kind::Terrain, None)),
+        Item::own(C::Shapes, "Voxel Terrain", "", Icon::Sculpt, What::of(Kind::Voxels, None)),
         Item::own(C::Ways, "Way Path", "", Icon::Way, What::of(Kind::Way, None)),
     ]
 }

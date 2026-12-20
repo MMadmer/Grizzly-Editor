@@ -137,6 +137,7 @@ fn compile(a: &Args, prj: &BuildProject, opts: &Options, lighter: &dyn Lighter) 
     let shaders = sources.shaders().map_err(|e| e.to_string())?;
     let textures =
         sources.textures(&prj.textures, TextureUse::Level { radiosity: false }).map_err(|e| e.to_string())?;
+    let ground = gz_lc::ground_beside(&a.folder).map_err(|e| e.to_string())?;
     let cancel = Cancel::new();
     let (stop, stopper) = (a.stop_after.clone(), cancel.clone());
     let echo = move |line: &str| {
@@ -149,7 +150,8 @@ fn compile(a: &Args, prj: &BuildProject, opts: &Options, lighter: &dyn Lighter) 
     let mut log = Log::with_echo(Box::new(echo));
     let ctl = Ctl::with_cancel(&cancel);
     let t = Instant::now();
-    let made = gz_lc::compile_project(prj, shaders, textures, opts, lighter, &ctl, &mut log);
+    let made =
+        gz_lc::compile_project_over(prj, ground.as_ref(), shaders, textures, opts, lighter, &ctl, &mut log);
     let seconds = t.elapsed().as_secs_f64();
     phases(&log);
     steps(&log);
@@ -211,6 +213,7 @@ fn details(a: &Args, prj: &BuildProject, lighter: &dyn Lighter) -> Result<(), St
     };
     let slots = read(&a.folder.join("build.details"))?;
     let (cform, lights) = (read(&beside("build.cform"))?, read(&beside("build.lights"))?);
+    let ground = gz_lc::ground_beside(&a.folder).map_err(|e| e.to_string())?;
     let mut log = Log::default();
     let t = Instant::now();
     let bytes = gz_lc::compile_details_in_memory(
@@ -220,6 +223,7 @@ fn details(a: &Args, prj: &BuildProject, lighter: &dyn Lighter) -> Result<(), St
         &slots,
         &cform,
         &lights,
+        ground.as_ref(),
         lighter,
         &Ctl::quiet(),
         &mut log,

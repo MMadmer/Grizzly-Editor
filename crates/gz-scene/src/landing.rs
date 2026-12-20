@@ -30,12 +30,13 @@ pub fn drop_to_ground(
     align: bool,
     line: bool,
 ) -> Vec<Landing> {
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     // what a thing can stand on: objects and terrains (the ground a terrain cuts is read as
     // its cut model, so nothing lands on ground that is no longer there)
     let candidates: Vec<(ObjId, Aabb)> = state
         .of_class(ObjClass::SceneObject)
         .chain(state.of_class(ObjClass::Terrain))
+        .chain(state.of_class(ObjClass::Voxel))
         .filter(|o| o.flags.visible && !batch.contains(&o.id))
         .filter_map(|o| objects::world_box(state, o, &local).map(|b| (o.id, b)))
         .collect();

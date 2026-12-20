@@ -10,6 +10,7 @@ pub(crate) const ID_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 
 const COMMON: &str = include_str!("shaders/common.wgsl");
 const MESH: &str = include_str!("shaders/mesh.wgsl");
+const VOXEL: &str = include_str!("shaders/voxel.wgsl");
 const MISC: &str = include_str!("shaders/misc.wgsl");
 
 /// How a mesh draw is drawn.
@@ -34,10 +35,13 @@ pub(crate) enum MeshPipe {
     AlphaAdd,
     Mul,
     Mul2x,
+    /// The ground of a voxel terrain: a bind group and a vertex stage of its own.
+    Voxel,
+    VoxelWire,
 }
 
 impl MeshPipe {
-    const ALL: [MeshPipe; 19] = [
+    const ALL: [MeshPipe; 21] = [
         Self::Opaque,
         Self::Opaque2s,
         Self::Alpha,
@@ -57,12 +61,14 @@ impl MeshPipe {
         Self::AlphaAdd,
         Self::Mul,
         Self::Mul2x,
+        Self::Voxel,
+        Self::VoxelWire,
     ];
 
     /// The pipeline of a material; every surface's edges in the wireframe view.
     pub fn of(kind: EditorMaterial, two_sided: bool, wireframe: bool) -> Self {
         if wireframe && kind != EditorMaterial::Sky {
-            return Self::Wire;
+            return if kind == EditorMaterial::Voxel { Self::VoxelWire } else { Self::Wire };
         }
         match (kind, two_sided) {
             (EditorMaterial::Opaque, false) => Self::Opaque,
@@ -82,6 +88,7 @@ impl MeshPipe {
             (EditorMaterial::AlphaAdd, _) => Self::AlphaAdd,
             (EditorMaterial::Multiply, _) => Self::Mul,
             (EditorMaterial::Multiply2x, _) => Self::Mul2x,
+            (EditorMaterial::Voxel, _) => Self::Voxel,
             (EditorMaterial::UnlitColor | EditorMaterial::SelectionOutline, false) => Self::Unlit,
             (EditorMaterial::UnlitColor | EditorMaterial::SelectionOutline, true) => Self::Unlit2s,
             (EditorMaterial::Wireframe, _) => Self::Wire,
@@ -103,12 +110,17 @@ impl MeshPipe {
             | Self::AlphaAdd
             | Self::Mul
             | Self::Mul2x => IdPipe::Blend2s,
+            Self::Voxel | Self::VoxelWire => IdPipe::Voxel,
             Self::Sky => return None,
         })
     }
 
     pub fn is_wire(self) -> bool {
-        self == Self::Wire
+        matches!(self, Self::Wire | Self::VoxelWire)
+    }
+
+    pub fn is_voxel(self) -> bool {
+        matches!(self, Self::Voxel | Self::VoxelWire)
     }
 
     fn spec(self) -> (&'static str, &'static str, Option<wgpu::Face>, Blend, bool) {
@@ -133,6 +145,8 @@ impl MeshPipe {
             Self::AlphaAdd => ("vs_main", "fs_particle", None, Blend::AlphaAdd, false),
             Self::Mul => ("vs_main", "fs_mul", None, Blend::Mul, false),
             Self::Mul2x => ("vs_main", "fs_mul", None, Blend::Mul2x, false),
+            Self::Voxel => ("vs_voxel", "fs_voxel", back, Blend::None, true),
+            Self::VoxelWire => ("vs_voxel", "fs_voxel_wire", None, Blend::None, true),
         }
     }
 }
@@ -146,11 +160,12 @@ pub(crate) enum IdPipe {
     /// Something see-through hides nothing in the id target: it is there only when selected.
     Blend,
     Blend2s,
+    Voxel,
 }
 
 impl IdPipe {
-    const ALL: [IdPipe; 6] =
-        [Self::Opaque, Self::Opaque2s, Self::Alpha, Self::Alpha2s, Self::Blend, Self::Blend2s];
+    const ALL: [IdPipe; 7] =
+        [Self::Opaque, Self::Opaque2s, Self::Alpha, Self::Alpha2s, Self::Blend, Self::Blend2s, Self::Voxel];
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -230,9 +245,10 @@ pub(crate) struct Gpu {
     pub max_side: u32,
     pub frame_layout: wgpu::BindGroupLayout,
     pub material_layout: wgpu::BindGroupLayout,
+    pub voxel_layout: wgpu::BindGroupLayout,
     pub id_layout: wgpu::BindGroupLayout,
-    mesh: [wgpu::RenderPipeline; 19],
-    id: [wgpu::RenderPipeline; 6],
+    mesh: [wgpu::RenderPipeline; 21],
+    id: [wgpu::RenderPipeline; 7],
     pub line: wgpu::RenderPipeline,
     pub line_overlay: wgpu::RenderPipeline,
     pub tri: wgpu::RenderPipeline,
@@ -240,6 +256,8 @@ pub(crate) struct Gpu {
     pub outline: wgpu::RenderPipeline,
     pub label: wgpu::RenderPipeline,
     pub sampler: wgpu::Sampler,
+    /// The same filters without repeating: the maps of a voxel terrain.
+    pub clamp: wgpu::Sampler,
     pub roof_dummy: wgpu::TextureView,
 }
 
@@ -375,6 +393,10 @@ impl Gpu {
                 entry(5, cube()),
             ],
         });
+        let voxel_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("gz-render voxel terrain"),
+            entries: &crate::voxels::layout_entries().map(|(i, ty)| entry(i, ty)),
+        });
         let id_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("gz-render id target"),
             entries: &[entry(0, texture(wgpu::TextureSampleType::Uint))],
@@ -383,6 +405,11 @@ impl Gpu {
         let mesh_layout_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("gz-render mesh"),
             bind_group_layouts: &[Some(&frame_layout), Some(&material_layout)],
+            immediate_size: 0,
+        });
+        let voxel_layout_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("gz-render voxel terrain"),
+            bind_group_layouts: &[Some(&frame_layout), Some(&voxel_layout)],
             immediate_size: 0,
         });
         let line_layout_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -402,7 +429,7 @@ impl Gpu {
                 source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!("{COMMON}\n{body}"))),
             })
         };
-        let mesh_module = module("gz-render mesh.wgsl", MESH);
+        let mesh_module = module("gz-render mesh.wgsl", &format!("{MESH}\n{VOXEL}"));
         let misc_module = module("gz-render misc.wgsl", MISC);
 
         let mesh_buffers = [Some(mesh_layout())];
@@ -412,7 +439,7 @@ impl Gpu {
                 &device,
                 &PipeDesc {
                     label: fs,
-                    layout: &mesh_layout_pl,
+                    layout: if p.is_voxel() { &voxel_layout_pl } else { &mesh_layout_pl },
                     module: &mesh_module,
                     vs,
                     fs,
@@ -440,14 +467,15 @@ impl Gpu {
                 IdPipe::Alpha2s => ("fs_id_alpha", None),
                 IdPipe::Blend => ("fs_id_blend", Some(wgpu::Face::Back)),
                 IdPipe::Blend2s => ("fs_id_blend", None),
+                IdPipe::Voxel => ("fs_voxel_id", Some(wgpu::Face::Back)),
             };
             pipeline(
                 &device,
                 &PipeDesc {
                     label: fs,
-                    layout: &mesh_layout_pl,
+                    layout: if p == IdPipe::Voxel { &voxel_layout_pl } else { &mesh_layout_pl },
                     module: &mesh_module,
-                    vs: "vs_main",
+                    vs: if p == IdPipe::Voxel { "vs_voxel" } else { "vs_main" },
                     fs,
                     buffers: &mesh_buffers,
                     topology: wgpu::PrimitiveTopology::TriangleList,
@@ -533,7 +561,7 @@ impl Gpu {
             },
         );
 
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        let surfaces = wgpu::SamplerDescriptor {
             label: Some("gz-render surfaces"),
             address_mode_u: wgpu::AddressMode::Repeat,
             address_mode_v: wgpu::AddressMode::Repeat,
@@ -546,6 +574,13 @@ impl Gpu {
             compare: None,
             anisotropy_clamp: 8,
             border_color: None,
+        };
+        let sampler = device.create_sampler(&surfaces);
+        let clamp = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("gz-render maps"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            ..surfaces
         });
         let roof = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("gz-render no roof map"),
@@ -574,6 +609,7 @@ impl Gpu {
             max_side,
             frame_layout,
             material_layout,
+            voxel_layout,
             id_layout,
             mesh,
             id,
@@ -584,6 +620,7 @@ impl Gpu {
             outline,
             label,
             sampler,
+            clamp,
             roof_dummy,
         }
     }
@@ -607,6 +644,7 @@ mod tests {
         assert_eq!(MeshPipe::of(EditorMaterial::Opaque, true, false), MeshPipe::Opaque2s);
         assert_eq!(MeshPipe::of(EditorMaterial::Tree, false, false), MeshPipe::Alpha2s);
         assert_eq!(MeshPipe::of(EditorMaterial::Blended, false, true), MeshPipe::Wire);
+        assert_eq!(MeshPipe::of(EditorMaterial::Voxel, false, true), MeshPipe::VoxelWire);
         assert_eq!(MeshPipe::of(EditorMaterial::Sky, false, true), MeshPipe::Sky);
         assert_eq!(MeshPipe::Sky.id_pipe(), None);
         assert_eq!(MeshPipe::Blend.id_pipe(), Some(IdPipe::Blend));
@@ -622,7 +660,7 @@ mod tests {
     #[test]
     fn the_shaders_parse() {
         // naga's front end, as the device would run it: catches a typo without a GPU
-        for body in [MESH, MISC] {
+        for body in [&format!("{MESH}\n{VOXEL}"), MISC] {
             let src = format!("{COMMON}\n{body}");
             let module = naga_parse(&src);
             assert!(module.is_ok(), "{module:?}");

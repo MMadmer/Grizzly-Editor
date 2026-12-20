@@ -163,11 +163,16 @@ pub async fn ai_model(ed: &Arc<Editor>, svc: &Arc<SceneService>) -> Result<Arc<C
     let model = ed
         .exec
         .cpu(move || {
-            let names = ground::names(&snap, &ai_ground_ids(&snap, &lib));
-            (!names.is_empty()).then(|| cache.get(&snap, &lib, &names, sh.as_deref()))
+            let ids = ai_ground_ids(&snap, &lib);
+            let names = ground::names(&snap, &ids);
+            (!ids.is_empty()).then(|| cache.get(&snap, &lib, &names, sh.as_deref()))
         })
         .await;
-    model.ok_or_else(|| CmdError::invalid("The scene has no static objects for the AI map to lie on."))
+    model.ok_or_else(|| {
+        CmdError::invalid(
+            "The scene has no ground for the AI map to lie on: no static object and no terrain.",
+        )
+    })
 }
 
 fn ai_info(s: &SceneState, lib: &Library) -> Value {
@@ -487,7 +492,7 @@ pub async fn ai_generate(
                 match generate_map(&snap, &lib, &model, &keep_going) {
                     Some(g) if g.nodes > 0 => Ok((g.part, g.nodes, g.stopped, g.seeds, snap.serial)),
                     Some(_) => Err("No node could be made: the spawn points and the middle of the ground are on nothing an NPC can stand on. Place a graph point on the ground."),
-                    None => Err("The scene has no static objects for the AI map to lie on."),
+                    None => Err("The scene has no ground for the AI map to lie on: no static object and no terrain."),
                 }
             })
             .await

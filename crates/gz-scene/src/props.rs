@@ -617,6 +617,7 @@ fn table_rows(state: &SceneState, o: &Object, f: &Field<Object>, cx: &PropCx<'_>
             }
         }
         (ObjData::Terrain(d), _) => terrain_rows(d, f, out),
+        (ObjData::Voxel(d), _) => voxel_rows(d, f, out),
         (ObjData::Light(d), "fuzzy") => {
             let g = "Fuzzy";
             out.push(
@@ -1644,6 +1645,7 @@ pub fn set_object(
         }
         ObjData::Particles(_) if k == "particles.controls" => return Ok(Effect::Nothing),
         ObjData::Terrain(d) => set_terrain(d, k, p)?,
+        ObjData::Voxel(d) => set_voxels(d, k, p)?,
         ObjData::Way(w) => {
             let rest = k.strip_prefix("points.").ok_or("is no row of this object")?;
             let (pname, field) = rest.rsplit_once('.').ok_or("is no row of this object")?;
@@ -1976,6 +1978,135 @@ fn set_terrain(d: &mut gz_terrain::Spec, k: &str, p: &Parsed) -> Result<(), Stri
             }
         }
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- the voxel terrain
+
+/// The rows of a voxel terrain's tables: its area as two lengths, every material with its keys,
+/// the edits as a count (the Sculpt mode lists and makes them).
+fn voxel_rows(d: &gz_voxel::Spec, f: &Field<Object>, out: &mut Vec<Row>) {
+    let g = f.group;
+    match f.key {
+        "size" => {
+            let most = gz_voxel::MAX_COLUMNS as f32 * d.voxel;
+            for (key, label, v) in [("size.x", "Along X", d.size.x), ("size.z", "Along Z", d.size.y)] {
+                out.push(
+                    Row::new(
+                        key,
+                        g,
+                        label,
+                        Kind::Float { min: 8.0, max: most, dec: 1 },
+                        Val::Num(f64::from(v)),
+                    )
+                    .unit("m")
+                    .help(f.help),
+                );
+            }
+        }
+        "materials" => {
+            let names: Vec<Opt> =
+                std::iter::once(Opt { value: String::new(), label: "None".to_owned(), data: false })
+                    .chain(d.materials.iter().map(|m| Opt {
+                        value: m.name.clone(),
+                        label: m.name.clone(),
+                        data: true,
+                    }))
+                    .collect();
+            for (i, m) in d.materials.iter().enumerate() {
+                let g = format!("{g}\\Material {}", i + 1);
+                let key = |k: &str| format!("material.{i}.{k}");
+                let pick = |k: &str, label: &str, list: &str, v: &str| {
+                    Row::new(key(k), &g, label, Kind::Choose(Choice::of(list)), Val::Text(v.to_owned()))
+                };
+                out.push(
+                    Row::new(key("name"), &g, "Name", Kind::Text, Val::Text(m.name.clone()))
+                        .help("The word the edits name it by: a rename goes into them."),
+                );
+                out.push(pick("texture", "Texture", "texture", &m.texture));
+                out.push(
+                    pick("material", "Game Material", "game_material", &m.material)
+                        .help("What it is to the game: steps, hits, marks."),
+                );
+                out.push(
+                    Row::new(
+                        key("tile"),
+                        &g,
+                        "Tile",
+                        Kind::Float { min: 0.05, max: 1000.0, dec: 2 },
+                        Val::Num(f64::from(m.tile)),
+                    )
+                    .unit("m")
+                    .help("The texture is laid once every this many metres."),
+                );
+                for (k, label, v, help) in [
+                    (
+                        "under",
+                        "Below It",
+                        &m.under,
+                        "The material under its surface, where the ground is dug.",
+                    ),
+                    ("steep", "On Slopes", &m.steep, "The material a steep slope of it shows."),
+                ] {
+                    out.push(
+                        Row::new(
+                            key(k),
+                            &g,
+                            label,
+                            Kind::Options(names.clone()),
+                            Val::Text(v.clone().unwrap_or_default()),
+                        )
+                        .help(help),
+                    );
+                }
+                out.push(
+                    Row::new(key("grass"), &g, "Grass Grows", Kind::Bool, Val::Bool(m.grass))
+                        .help("The level's grass grows on it."),
+                );
+                out.push(
+                    Row::new(key("fixed"), &g, "Cannot Be Dug", Kind::Bool, Val::Bool(m.fixed))
+                        .help("What digs in the running game leaves it as it is."),
+                );
+            }
+        }
+        "edits" => out.push(caption("edits", g, f.label, &d.edits.len().to_string()).help(f.help).disabled()),
+        _ => {}
+    }
+}
+
+/// Sets a row of a voxel terrain's tables.
+fn set_voxels(d: &mut gz_voxel::Spec, k: &str, p: &Parsed) -> Result<(), String> {
+    let mut d2 = d.clone();
+    match k {
+        "size.x" => d2.size.x = num(p) as f32,
+        "size.z" => d2.size.y = num(p) as f32,
+        _ => {
+            let (i, field) = k
+                .strip_prefix("material.")
+                .and_then(|r| r.split_once('.'))
+                .and_then(|(i, f)| Some((i.parse::<usize>().ok()?, f)))
+                .filter(|(i, _)| *i < d2.materials.len())
+                .ok_or("is no row of this object")?;
+            if field == "name" {
+                d2.rename_material(i, text_of(p).trim());
+            } else {
+                let m = &mut d2.materials[i];
+                let named = || Some(text_of(p)).filter(|t| !t.is_empty());
+                match field {
+                    "texture" => m.texture = text_of(p),
+                    "material" => m.material = text_of(p),
+                    "tile" => m.tile = num(p) as f32,
+                    "under" => m.under = named(),
+                    "steep" => m.steep = named(),
+                    "grass" => m.grass = on(p),
+                    "fixed" => m.fixed = on(p),
+                    _ => return Err("is no row of this object".into()),
+                }
+            }
+        }
+    }
+    d2.check()?;
+    *d = d2;
     Ok(())
 }
 

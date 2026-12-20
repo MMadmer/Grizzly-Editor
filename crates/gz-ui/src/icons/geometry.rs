@@ -1609,6 +1609,11 @@ fn build(icon: Icon, b: &mut B<'_>) {
             b.dashed(true).z(&[2.0, 5.0, 6.5, 2.0, 14.0, 3.5, 13.5, 12.5, 5.0, 14.0, 2.0, 10.5]);
             b.dashed(false).d(8.0, 8.0, 1.5);
         }
+        // a hill of the ground, and what pulls it up
+        Icon::Sculpt => {
+            b.l(&[1.5, 13.5, 4.0, 12.5, 6.0, 9.5, 8.0, 8.0, 10.0, 9.5, 12.0, 12.5, 14.5, 13.5]);
+            b.arrow(8.0, 6.0, 8.0, 1.75, 2.75);
+        }
         // a level changer: through a door
         Icon::Transition => {
             b.m_at(10.0, 2.0)

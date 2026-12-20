@@ -241,6 +241,20 @@ What the suites hold, beyond what their names say:
   second Setup over it deletes the file an older manifest named, drops a staged download and keeps `_projects.ini`,
   the uninstaller leaves only the author's files; the portable archive unpacked anywhere answers `help`; the notes
   reader keeps the window's language however a body names it and never hides a line for being out of place.
+- **The voxel terrain** (`test_voxels`, `test_play_game --scene voxels`; `gz-voxel`'s, `gz-scene`'s, `gz-levelbuild`'s
+  and `gz-ui-viewport`'s tests; 20.12.2026): a scene whose ground is text alone opens, draws, answers rays and heights
+  and is saved line by line; a 16-bit picture imported by the dialog and by the command is the ground, and changed on
+  the disk makes it again; a second picture of the whole ground takes the place of the first in one undo step, and
+  neither an import that is refused nor Save As writes over a picture that is there; a stroke is one edit and one undo
+  step, and one dropped leaves nothing; a scene of the format before opens and stays of it;
+  without a game that has the library the text opens and saves and the build refuses in a sentence. A level of the
+  terrain, a house, a cave and a road is built: a node of the AI map in every cell, nothing stale after it, a stroke far
+  from the house leaves geometry and light fresh, one beside it makes the light stale, and a level built again without its terrain keeps no file of it. In the game (a hidden desktop,
+  the author's own settings): the collision, the AI map and the person made there lie on the ground; a crater of 257 m3
+  and a tower cut away change both within 0.2 s, and the way over the tower's place opens; the save brings the crater
+  back to the centimetre and leaves out what was dug after it; another module's `overlay.voxels` raises the ground and
+  the AI map with it; a level of the terrain alone loads; `level.voxels` of a module the level does not belong to is
+  left out by name. The picture costs 1.0 ms of the graphics card and 0.04 ms of the processor a frame at 2560 x 1440.
 
 ## 2. Not proven by a run
 
@@ -474,6 +488,12 @@ What the suites hold, beyond what their names say:
 - `scene.way`, `scene.shape` and `scene.fog_group` are commands of their own: they change several objects or
   sub-objects at once, which `scene.set` (one object's keys) cannot say.
 - The detail objects' drawing is switched on by the strokes that lay them, not by a step the author has to find.
+- A voxel terrain is the list of its edits and nothing else: no painted volume is stored, so a terrain of a thousand
+  strokes is a thousand lines an agent reads, moves and deletes, and what a later library makes of them is held to a
+  frozen hash by the game's own test. The price is making the ground at the open (about 0.1 s for 1024 x 1024 m).
+- One voxel terrain a scene: two would meet in a seam nobody can walk, and one reaches 32 km.
+- The ground of a voxel terrain is made by the linked game's own library in the editor's process, never ported: what
+  the editor shows is what the game stands on.
 - A light has no "lights the viewport" switch: the viewport's light is the view mode's.
 
 ### The level build
@@ -484,6 +504,10 @@ What the suites hold, beyond what their names say:
   the compile stale.
 - The module's overlays and the cut are exports, not steps: they take the objects the author names. The spawn layer
   covers the whole scene and is a step.
+- A voxel terrain has a step of its own (`voxels`) and is no part of the compiler's project: the compiler reads its
+  ground as a shadow caster near what it lights, so the light goes stale by that ground alone and the geometry never.
+- The AI map of a level on a voxel terrain holds a node for every cell of it, those nobody can stand on yet as spares
+  without links: the running game moves and links them as the ground changes, and no vertex id a save keeps moves.
 - A step's fingerprint covers the objects of the classes it reads, its layers and settings, the request (quality,
   the compiler's switches, the linked game) and the models the scene's objects are made from, by their files'
   contents: a model edited outside makes geometry stale, and the status says so.
@@ -514,7 +538,7 @@ What the suites hold, beyond what their names say:
   files: ..."), fixed by `level.clean`, which removes what the build wrote: the files its record lists, or, for a
   record older than the list, the names the steps make.
 - What a level folder holds for the build alone never ships: `build.prj`, `build.state`, `build.lights`,
-  `build.cform`, `build.details`, `build.err`, `level_stat.tga` / `.txt` (`gz-project`'s `rules.rs`,
+  `build.cform`, `build.details`, `build.ground`, `build.err`, `level_stat.tga` / `.txt` (`gz-project`'s `rules.rs`,
   `is_level_build_file`) and the compiler's stage folders (dot names).
 - Play on a stock level runs no step: the module is built the way a module build builds it, into the root's
   `modules\<id>` (the marker names it, `module = <id>`, before it is written; a later Play removes a module its

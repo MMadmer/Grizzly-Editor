@@ -227,6 +227,12 @@ impl Camera {
         }
     }
 
+    /// Pixels a metre `distance` metres from the eye in a picture of `height` pixels.
+    #[must_use]
+    pub fn px_at(&self, distance: f32, height: u32) -> f32 {
+        self.scale(distance.max(self.near), height)
+    }
+
     /// Pixels a metre of a flat camera; `None` for one that sees as an eye does.
     #[must_use]
     pub fn px_per_m(&self) -> Option<f32> {

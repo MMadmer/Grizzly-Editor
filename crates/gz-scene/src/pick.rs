@@ -14,7 +14,7 @@ use crate::objects::{self, PSOBJECT_SIZE, VIS_RADIUS};
 
 /// A hit: the object, the distance along the ray, the point, the surface normal when the hit
 /// was a triangle, and then the triangle's surface (an index into the library object's
-/// `object.surfaces`) when it has one.
+/// `object.surfaces`; of a voxel terrain its material) when it has one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PickHit {
     pub id: ObjId,
@@ -57,12 +57,13 @@ impl RayFilter<'_> {
         let kind = match self.kinds {
             // the models of the scene, and those the spawn points' entities wear
             RayKinds::Meshes | RayKinds::Solid => {
-                matches!(o.class, ObjClass::SceneObject | ObjClass::Terrain)
+                matches!(o.class, ObjClass::SceneObject | ObjClass::Terrain | ObjClass::Voxel)
                     || (o.class == ObjClass::SpawnPoint && objects::visual_ref(o).is_some())
             }
             RayKinds::Geometry => match &o.data {
                 ObjData::SceneObject(_)
                 | ObjData::Terrain(_)
+                | ObjData::Voxel(_)
                 | ObjData::Shape(_)
                 | ObjData::SoundEnv(_)
                 | ObjData::FogVolume(_) => true,
@@ -95,7 +96,7 @@ impl ScenePick {
     /// The boxes of every object (library objects as far as they are loaded).
     #[must_use]
     pub fn build(state: &SceneState, lib: &Library) -> Self {
-        let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+        let local = |r: &str| lib.box_of(r);
         let mut items: Vec<(ObjId, Aabb)> = state
             .objects
             .values()
@@ -419,6 +420,15 @@ pub fn ray_object_of(
             let uses = solid.then(|| lib.uses(&lo));
             ray_library_at(&lo, o, &gz_fmt_object::Mat4::IDENTITY, start, dir, range, uses.as_deref())
         }
+        ObjData::Voxel(_) => {
+            let h = lib.ground()?.ray(start, dir, range)?;
+            let [a, b, c] = objects::voxels::tri_of(&h);
+            Some(PickHit {
+                normal: (b - a).cross(c - a).try_normalize(),
+                surface: Some(h.material),
+                ..at(h.range)
+            })
+        }
         _ if solid => None,
         ObjData::Light(_) | ObjData::SoundSrc(_) => {
             ray_point(start, dir, p, VIS_RADIUS).filter(|t| *t < range).map(at)
@@ -438,7 +448,7 @@ pub fn ray_object_of(
                     _ => None,
                 };
             }
-            let b = objects::world_box(state, o, &|r: &str| lib.cached(r).map(|x| x.bounds))?;
+            let b = objects::world_box(state, o, &|r: &str| lib.box_of(r))?;
             let (c, r) = (b.center(), (b.max - b.min).length() * 0.5);
             ray_point(start, dir, c, r)?;
             match ray_box(start, dir, &b) {
@@ -525,6 +535,13 @@ pub fn ray_visual(
     ray_library_at(&lo, o, &o.world(), start, dir, range, uses.as_deref())
 }
 
+/// The triangles of the voxel terrain's ground that may meet a box.
+fn ground_triangles(lib: &Library, b: &Aabb, out: &mut Vec<[Vec3; 3]>) {
+    if let Some(w) = lib.ground() {
+        out.extend(w.triangles(b.min, b.max).iter().map(objects::voxels::tri_of));
+    }
+}
+
 /// The world triangles that stop a body, of these objects, that may meet a box: an object's own
 /// collision faces where it has them (a level of the game), else the faces of its model whose
 /// surfaces collide; a spawn point as the model its entity wears.
@@ -533,6 +550,10 @@ pub fn solid_triangles(state: &SceneState, lib: &Library, ids: &[ObjId], b: &Aab
     let mut out = Vec::new();
     for id in ids {
         let Some(o) = state.get(*id) else { continue };
+        if o.class == ObjClass::Voxel {
+            ground_triangles(lib, b, &mut out);
+            continue;
+        }
         let lo = if o.class == ObjClass::SpawnPoint {
             visual_of(lib, o)
         } else {
@@ -585,6 +606,10 @@ pub fn box_triangles(state: &SceneState, lib: &Library, ids: &[ObjId], b: &Aabb)
     let mut out = Vec::new();
     for id in ids {
         let Some(o) = state.get(*id) else { continue };
+        if o.class == ObjClass::Voxel {
+            ground_triangles(lib, b, &mut out);
+            continue;
+        }
         let Some(lo) = objects::terrain::mesh_of(state, lib, o) else { continue };
         let Some(bvh) = &lo.bvh else { continue };
         let world = if o.class == ObjClass::Terrain { gz_fmt_object::Mat4::IDENTITY } else { o.world() };

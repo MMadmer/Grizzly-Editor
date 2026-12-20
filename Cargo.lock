@@ -1720,6 +1720,7 @@ dependencies = [
  "gz-scene",
  "gz-task",
  "gz-vfs",
+ "gz-voxel",
  "parking_lot 0.13.0",
  "rayon",
  "rustc-hash 2.1.3",
@@ -1847,6 +1848,7 @@ dependencies = [
 name = "gz-levelbuild"
 version = "0.7.1"
 dependencies = [
+ "futures",
  "glam",
  "gz-base",
  "gz-build",
@@ -1873,9 +1875,11 @@ dependencies = [
  "gz-store",
  "gz-task",
  "gz-terrain",
+ "gz-voxel",
  "gz-win",
  "gz-world",
  "parking_lot 0.13.0",
+ "rayon",
  "rustc-hash 2.1.3",
  "schemars",
  "serde",
@@ -2174,6 +2178,7 @@ dependencies = [
  "gz-fmt-tex",
  "gz-task",
  "gz-win",
+ "half",
  "parking_lot 0.13.0",
  "png",
  "rayon",
@@ -2211,6 +2216,7 @@ dependencies = [
  "gz-task",
  "gz-terrain",
  "gz-vfs",
+ "gz-voxel",
  "imbl",
  "parking_lot 0.13.0",
  "rayon",
@@ -2432,6 +2438,7 @@ dependencies = [
  "gz-ui-previews",
  "gz-ui-viewport",
  "gz-vfs",
+ "gz-voxel",
  "parking_lot 0.13.0",
  "rustc-hash 2.1.3",
  "schemars",
@@ -2617,6 +2624,7 @@ dependencies = [
  "gz-task",
  "gz-ui",
  "gz-vfs",
+ "gz-voxel",
  "parking_lot 0.13.0",
  "rayon",
  "rustc-hash 2.1.3",
@@ -2693,6 +2701,20 @@ dependencies = [
  "rayon",
  "rustc-hash 2.1.3",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "gz-voxel"
+version = "0.7.1"
+dependencies = [
+ "glam",
+ "gz-base",
+ "gz-corpus",
+ "gz-win",
+ "parking_lot 0.13.0",
+ "png",
+ "tempfile",
+ "tiff",
 ]
 
 [[package]]

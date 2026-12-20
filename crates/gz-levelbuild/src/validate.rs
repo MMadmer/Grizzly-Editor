@@ -278,7 +278,7 @@ pub fn validate(
     if snap.count(ObjClass::Light) == 0 {
         log.warn("The level has no light: its lightmaps stay dark.");
     }
-    if snap.count(ObjClass::SceneObject) == 0 {
+    if snap.count(ObjClass::SceneObject) == 0 && snap.count(ObjClass::Voxel) == 0 {
         log.error("The level has no scene object.");
         ok = false;
     }
@@ -338,7 +338,7 @@ pub fn validate(
             log.error("The scene has shaders that do not fit each other (see the lines above).");
             ok = false;
         }
-        if statics == 0 {
+        if statics == 0 && snap.count(ObjClass::Voxel) == 0 {
             log.error("The level has no static geometry.");
             ok = false;
         }

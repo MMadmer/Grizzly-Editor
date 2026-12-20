@@ -7,6 +7,7 @@ mod simple;
 mod spawn;
 pub mod stash;
 pub mod terrain;
+pub mod voxels;
 mod way;
 
 use gz_base::{Blob, SmolStr};
@@ -77,6 +78,7 @@ pub fn default_data(class: ObjClass) -> ObjData {
         ObjClass::Particles => ObjData::Particles(ParticlesData::default()),
         ObjClass::FogVolume => ObjData::FogVolume(FogData::default()),
         ObjClass::Terrain => ObjData::Terrain(Box::default()),
+        ObjClass::Voxel => ObjData::Voxel(Box::default()),
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => {
             ObjData::Kept(KeptObject::Stream { why: "not an object class".into(), body: Blob::from(&[][..]) })
         }
@@ -111,6 +113,7 @@ pub fn world_box(state: &SceneState, obj: &Object, local_ref: &dyn Fn(&str) -> O
         ObjData::SoundEnv(d) => d.shape.world_box(&obj.xform),
         ObjData::FogVolume(d) => d.shape.world_box(&obj.xform),
         ObjData::Terrain(d) => Some(terrain::world_box(obj, d, local_ref)),
+        ObjData::Voxel(d) => Some(voxels::world_box(obj, d, local_ref)),
         ObjData::SoundSrc(d) => Some(point_box(p, d.max_distance)),
         ObjData::Spawn(d) => {
             let mut b = match d.kind {

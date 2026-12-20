@@ -50,6 +50,7 @@ pub mod detail_objects;
 pub mod details;
 pub mod doc;
 pub mod dock;
+mod heightmap;
 pub mod import;
 pub mod layout;
 pub mod level_cmds;
@@ -67,6 +68,7 @@ pub mod toolbar;
 pub mod tools;
 mod tools_bulk;
 mod tools_objects;
+mod tools_sculpt;
 mod view_cmd;
 
 use gz_app::{PanelDesc, ShellBuilder};
@@ -109,6 +111,7 @@ pub fn install(b: &mut ShellBuilder) {
     status::install(b);
     recovery::install(b);
     import::install(b);
+    heightmap::install(b);
     b.translation(RU);
     b.translation(DOMAIN_RU);
     b.reset_layout(|all, cx| doc::post_to_level(cx.editor, doc::Act::ResetLayout(all)));

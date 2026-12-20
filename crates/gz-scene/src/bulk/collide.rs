@@ -1,10 +1,11 @@
 //! The collision model the AI map is generated over (the faces of the snap
-//! objects - a scene object a terrain cuts as its cut model - and of every terrain): every face of a surface whose compiler shader collides, a two-sided one twice
+//! objects - a scene object a terrain cuts as its cut model -, of every terrain and of the voxel terrain): every face of a surface whose compiler shader collides, a two-sided one twice
 //! (the second time turned round), in the snap list's order; and the queries the generation asks
 //! of it - a full box test and a nearest-hit ray test with culling.
 //!
 //! A uniform grid over XZ finds the candidates; a query answers the triangles in the order they
-//! were added, which is the collector's order.
+//! were added, which is the collector's order. A voxel terrain's are not in the grid - they would
+//! be millions -: its library answers them for the box or the ray asked, after the others.
 
 use std::sync::Arc;
 
@@ -37,6 +38,8 @@ pub struct CollideModel {
     /// The game materials of the surfaces, by name.
     pub materials: Vec<SmolStr>,
     pub bounds: Aabb,
+    /// The voxel terrain's ground, and the model's material of each of its own.
+    voxels: Option<(Arc<gz_voxel::World>, Vec<u16>)>,
     /// Surfaces whose compiler shader is not in the library (counted as colliding).
     pub unknown_shaders: usize,
     min: [f32; 2],
@@ -46,6 +49,16 @@ pub struct CollideModel {
     /// `offsets[c]..offsets[c + 1]` into `items` are the triangles of cell `c`.
     offsets: Vec<u32>,
     items: Vec<u32>,
+}
+
+/// A face a query answers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Face {
+    pub v: [Vec3; 3],
+    /// `xr::mknormal` of the corners.
+    pub n: Vec3,
+    /// An index into [`CollideModel::materials`].
+    pub material: u16,
 }
 
 fn collides(shaders: Option<&ShadersXrlc>, name: &str, unknown: &mut usize) -> bool {
@@ -126,8 +139,25 @@ impl CollideModel {
                 }
             }
         }
-        let mut out = Self { tris, material, materials, unknown_shaders: unknown, ..Self::default() };
+        let voxels = crate::objects::voxels::of(state).and_then(|_| lib.ground()).map(|w| {
+            let of = w
+                .materials
+                .iter()
+                .map(|m| {
+                    let next = materials.len() as u16;
+                    *mtl_index.entry(m.material.to_lowercase()).or_insert_with(|| {
+                        materials.push(SmolStr::new(&m.material));
+                        next
+                    })
+                })
+                .collect();
+            (w, of)
+        });
+        let mut out = Self { tris, material, materials, voxels, unknown_shaders: unknown, ..Self::default() };
         out.index();
+        if let Some((w, _)) = &out.voxels {
+            out.bounds.merge(&crate::objects::voxels::bounds(w));
+        }
         Some(out)
     }
 
@@ -249,50 +279,71 @@ impl CollideModel {
         z1 > z0 || x1 > x0
     }
 
-    /// The triangles meeting the box (`full`: the exact test, not the boxes alone), in model order.
+    /// The faces meeting the box (`full`: the exact test, not the boxes alone), in model order.
     #[must_use]
-    pub fn box_query(&self, bb: &Aabb, full: bool) -> Vec<u32> {
+    pub fn box_query(&self, bb: &Aabb, full: bool) -> Vec<Face> {
         let mut out = Vec::new();
-        self.box_query_into(bb, full, &mut out, |_| true);
+        self.box_query_into(bb, full, &mut Vec::new(), &mut out, |_, _| true);
         out
     }
 
-    /// [`Self::box_query`] into a buffer of the caller's, keeping only the triangles `keep` takes
-    /// (asked before the exact test, which is the dear one).
-    pub fn box_query_into(&self, bb: &Aabb, full: bool, out: &mut Vec<u32>, keep: impl Fn(u32) -> bool) {
-        let multi = self.gather(bb.min, bb.max, out);
+    /// [`Self::box_query`] into buffers of the caller's, keeping only the faces `keep` takes by
+    /// their material and normal (asked before the exact test, which is the dear one).
+    pub fn box_query_into(
+        &self,
+        bb: &Aabb,
+        full: bool,
+        near: &mut Vec<u32>,
+        out: &mut Vec<Face>,
+        keep: impl Fn(u16, Vec3) -> bool,
+    ) {
+        out.clear();
+        let multi = self.gather(bb.min, bb.max, near);
         // Most of a cell's triangles are far from the box: the boxes of the triangles drop them
         // before they are ordered and tested exactly. The margin covers the rounding of the exact
         // test's own arithmetic, so a triangle it would take is never dropped here.
         let reach = bb.min.abs().max(bb.max.abs()).max_element();
         let m = 0.01 + 1e-6 * reach;
         let (lo, hi) = (bb.min - Vec3::splat(m), bb.max + Vec3::splat(m));
-        out.retain(|&i| {
-            keep(i)
-                && self.tri_bounds.get(i as usize).is_none_or(|b| {
-                    !(b[3] < lo.x || b[0] > hi.x || b[4] < lo.y || b[1] > hi.y || b[5] < lo.z || b[2] > hi.z)
-                })
+        near.retain(|&i| {
+            self.tri_bounds.get(i as usize).is_none_or(|b| {
+                !(b[3] < lo.x || b[0] > hi.x || b[4] < lo.y || b[1] > hi.y || b[5] < lo.z || b[2] > hi.z)
+            })
         });
         if multi {
-            out.sort_unstable();
-            out.dedup();
+            near.sort_unstable();
+            near.dedup();
         }
         // `getcenter` and `getradius`
         let c =
             Vec3::new((bb.min.x + bb.max.x) * 0.5, (bb.min.y + bb.max.y) * 0.5, (bb.min.z + bb.max.z) * 0.5);
         let e =
             Vec3::new((bb.max.x - bb.min.x) * 0.5, (bb.max.y - bb.min.y) * 0.5, (bb.max.z - bb.min.z) * 0.5);
-        out.retain(|&i| keep(i) && self.tris.get(i as usize).is_some_and(|t| tri_box(c, e, t, full)));
+        for &i in near.iter() {
+            let Some(f) = self.face(i) else { continue };
+            if keep(f.material, f.n) && tri_box(c, e, &f.v, full) {
+                out.push(f);
+            }
+        }
+        if let Some((w, of)) = &self.voxels {
+            for h in w.triangles(lo, hi) {
+                let v = crate::objects::voxels::tri_of(&h);
+                let n = xr::mknormal(v[0], v[1], v[2]);
+                let material = of.get(h.material as usize).copied().unwrap_or(0);
+                if keep(material, n) && tri_box(c, e, &v, full) {
+                    out.push(Face { v, n, material });
+                }
+            }
+        }
     }
 
-    /// The nearest front face within `range` (strictly
-    /// ahead), and its range.
+    /// The range of the nearest front face within `range` (strictly ahead).
     #[must_use]
-    pub fn ray_nearest(&self, start: Vec3, dir: Vec3, range: f32) -> Option<(u32, f32)> {
+    pub fn ray_nearest(&self, start: Vec3, dir: Vec3, range: f32) -> Option<f32> {
         let end = xr::mad(start, dir, range);
         let mut cand = Vec::new();
         self.candidates(start.min(end), start.max(end), &mut cand);
-        let mut best: Option<(u32, f32)> = None;
+        let mut best: Option<f32> = None;
         let mut reach = range;
         for i in cand {
             let Some(t) = self.tris.get(i as usize) else { continue };
@@ -300,17 +351,31 @@ impl CollideModel {
             if r <= 0.0 || r > reach {
                 continue;
             }
-            if best.is_none_or(|(_, b)| r < b) {
-                best = Some((i, r));
+            if best.is_none_or(|b| r < b) {
+                best = Some(r);
                 reach = r;
             }
         }
-        best
+        let ground = self.voxels.as_ref().and_then(|(w, _)| w.ray(start, dir, reach)).map(|h| h.range);
+        ground.filter(|r| *r > 0.0).or(best)
     }
 
+    /// A face of the triangles the model holds (the voxel terrain's are no part of them).
+    fn face(&self, i: u32) -> Option<Face> {
+        let at = i as usize;
+        Some(Face { v: *self.tris.get(at)?, n: *self.normals.get(at)?, material: *self.material.get(at)? })
+    }
+
+    /// The ground of the voxel terrain in the model.
     #[must_use]
-    pub fn tri(&self, i: u32) -> Option<&[Vec3; 3]> {
-        self.tris.get(i as usize)
+    pub fn ground(&self) -> Option<&gz_voxel::World> {
+        self.voxels.as_ref().map(|(w, _)| &**w)
+    }
+
+    /// Whether there is nothing to lie on.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.tris.is_empty() && self.voxels.is_none()
     }
 
     /// Per material: whether its name is in `ignored` (case-insensitive).
@@ -325,6 +390,8 @@ impl CollideModel {
 pub struct ModelKey {
     pub objects: Vec<(SmolStr, [u32; 16])>,
     pub library: u64,
+    /// The stamp of the voxel terrain's ground.
+    pub ground: u64,
     pub shaders: usize,
 }
 
@@ -345,7 +412,8 @@ impl ModelKey {
                 (SmolStr::new(o.ref_name().unwrap_or_default()), bits)
             })
             .collect();
-        Self { objects, library: lib.rev().0, shaders: shaders.map_or(0, |s| s.shaders.len() + 1) }
+        let ground = crate::objects::voxels::of(state).and_then(|_| lib.ground()).map_or(0, |w| w.stamp);
+        Self { objects, library: lib.rev().0, ground, shaders: shaders.map_or(0, |s| s.shaders.len() + 1) }
     }
 }
 
@@ -399,7 +467,7 @@ mod tests {
         assert!(
             m.box_query(&Aabb::new(Vec3::new(-0.5, 1.0, -0.5), Vec3::new(0.5, 2.0, 0.5)), true).is_empty()
         );
-        let (_, r) = m.ray_nearest(Vec3::new(0.3, 1.0, 0.3), Vec3::NEG_Y, 3.0).unwrap();
+        let r = m.ray_nearest(Vec3::new(0.3, 1.0, 0.3), Vec3::NEG_Y, 3.0).unwrap();
         assert!((r - 1.0).abs() < 1e-5);
         assert!(m.ray_nearest(Vec3::new(0.3, -1.0, 0.3), Vec3::Y, 3.0).is_none());
     }

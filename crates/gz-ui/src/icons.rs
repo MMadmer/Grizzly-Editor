@@ -200,6 +200,7 @@ pub enum Icon {
     Money,
     Kit,
     Area,
+    Sculpt,
     Transition,
     PlayerStart,
     Mode,
@@ -401,6 +402,7 @@ impl Icon {
         Icon::Money,
         Icon::Kit,
         Icon::Area,
+        Icon::Sculpt,
         Icon::Transition,
         Icon::PlayerStart,
         Icon::Mode,
@@ -604,6 +606,7 @@ impl Icon {
             Icon::Money => "money",
             Icon::Kit => "kit",
             Icon::Area => "area",
+            Icon::Sculpt => "sculpt",
             Icon::Transition => "transition",
             Icon::PlayerStart => "player_start",
             Icon::Mode => "mode",
@@ -739,7 +742,7 @@ mod tests {
             assert!(seen.insert(icon.name()), "{} twice", icon.name());
             assert_eq!(Icon::from_name(icon.name()), Some(icon));
         }
-        assert_eq!(Icon::ALL.len(), 196);
+        assert_eq!(Icon::ALL.len(), 197);
         assert!(!Icon::ALL.contains(&Icon::None));
         assert_eq!(Icon::from_name("no_such_icon"), None);
     }

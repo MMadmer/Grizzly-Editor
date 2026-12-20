@@ -48,6 +48,9 @@ pub struct Instance {
     pub bounds: Option<Aabb>,
     /// Skinning matrices (model space at rest to model space in the pose), one per bone.
     pub pose: Option<Arc<[Mat4]>>,
+    /// Of a voxel terrain's chunk: the distance its vertices begin to slide onto the next level's
+    /// surface at, one over the metres that takes, the square of the eye's height over the ground.
+    pub morph: [f32; 3],
 }
 
 impl Instance {
@@ -62,6 +65,7 @@ impl Instance {
             tint: Color::WHITE,
             bounds: None,
             pose: None,
+            morph: [0.0; 3],
         }
     }
 

@@ -433,7 +433,7 @@ pub(crate) async fn shot_viewport(ed: Arc<Editor>, p: ShotParams, _o: Origin) ->
     };
     let bounds = |o: &gz_scene::Object| -> Option<Aabb> {
         let lib = lib.as_ref()?;
-        gz_scene::objects::world_box(state, o, &|r| lib.cached(r).map(|lo| lo.bounds))
+        gz_scene::objects::world_box(state, o, &|r| lib.box_of(r))
     };
 
     let (image, pending, camera, view) = if own {

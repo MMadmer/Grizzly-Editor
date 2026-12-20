@@ -35,6 +35,8 @@ pub enum EditorMaterial {
     Multiply2x,
     /// A distortion the R1 renderer the editor uses does not draw: nothing.
     Distort,
+    /// The ground of a voxel terrain ([`crate::VoxelSurface`]).
+    Voxel,
 }
 
 /// When a material is drawn.
@@ -48,7 +50,7 @@ pub enum Pass {
     Overlay,
 }
 
-const NAMES: [(EditorMaterial, &str); 17] = [
+const NAMES: [(EditorMaterial, &str); 18] = [
     (EditorMaterial::Opaque, "opaque"),
     (EditorMaterial::AlphaTest, "alpha_test"),
     (EditorMaterial::Blended, "blended"),
@@ -66,6 +68,7 @@ const NAMES: [(EditorMaterial, &str); 17] = [
     (EditorMaterial::Multiply, "multiply"),
     (EditorMaterial::Multiply2x, "multiply_2x"),
     (EditorMaterial::Distort, "distort"),
+    (EditorMaterial::Voxel, "voxel"),
 ];
 
 impl EditorMaterial {
@@ -82,7 +85,12 @@ impl EditorMaterial {
     #[must_use]
     pub fn pass(self) -> Pass {
         match self {
-            Self::Opaque | Self::SelfLit | Self::Terrain | Self::UnlitColor | Self::Wireframe => Pass::Opaque,
+            Self::Opaque
+            | Self::SelfLit
+            | Self::Terrain
+            | Self::UnlitColor
+            | Self::Wireframe
+            | Self::Voxel => Pass::Opaque,
             Self::AlphaTest | Self::Tree => Pass::AlphaTest,
             Self::Sky => Pass::Sky,
             Self::Blended

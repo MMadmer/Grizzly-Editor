@@ -19,7 +19,7 @@ use crate::SceneError;
 use crate::class::ObjClass;
 use crate::library::Library;
 use crate::math::Aabb;
-use crate::model::{ObjData, ObjId, SceneState};
+use crate::model::{ObjId, SceneState};
 
 /// `WM_VERSION`.
 pub const WM_VERSION: u16 = 4;
@@ -518,7 +518,18 @@ pub fn build_mark(hit: [Vec3; 3], contact: Vec3, around: &[[Vec3; 3]], lay: &Lay
     })
 }
 
-/// A ray over scene objects: the nearest front face, its range
+/// The model of a ground object - a scene object a terrain cuts as its cut model, a terrain - and
+/// where it stands: a terrain's is in the world already.
+pub(super) fn model_of(
+    state: &SceneState,
+    lib: &Library,
+    o: &crate::model::Object,
+) -> Option<(std::sync::Arc<crate::library::LibraryObject>, gz_fmt_object::Mat4)> {
+    let world = if o.class == ObjClass::Terrain { gz_fmt_object::Mat4::IDENTITY } else { o.world() };
+    crate::objects::terrain::mesh_of(state, lib, o).map(|lo| (lo, world))
+}
+
+/// A ray over the ground's objects: the nearest front face, its range
 /// and its world triangle.
 #[must_use]
 pub fn ray_triangle(
@@ -531,13 +542,17 @@ pub fn ray_triangle(
 ) -> Option<(f32, [Vec3; 3])> {
     let mut best: Option<(f32, [Vec3; 3])> = None;
     for id in ids {
-        let Some(o) = state.get(*id).filter(|o| o.class == ObjClass::SceneObject) else { continue };
-        let ObjData::SceneObject(d) = &o.data else { continue };
-        let Some(lo) = lib.cached(&d.reference) else { continue };
-        let Some(bvh) = &lo.bvh else { continue };
-        let world = o.world();
-        let inv = gz_fmt_object::Mat4::invert_43(&world);
+        let Some(o) = state.get(*id) else { continue };
         let reach = best.map_or(range, |b| b.0);
+        if o.class == ObjClass::Voxel {
+            if let Some(h) = lib.ground().and_then(|w| w.ray(start, dir, reach)) {
+                best = Some((h.range, crate::objects::voxels::tri_of(&h)));
+            }
+            continue;
+        }
+        let Some((lo, world)) = model_of(state, lib, o) else { continue };
+        let Some(bvh) = &lo.bvh else { continue };
+        let inv = gz_fmt_object::Mat4::invert_43(&world);
         let mut ray = gz_fmt_level::Ray::new(inv.transform_tiny(start), inv.transform_dir(dir), reach);
         ray.cull_back = true;
         let Some(hit) = bvh.ray_nearest(&ray) else { continue };
@@ -553,7 +568,7 @@ pub fn ray_triangle(
     best
 }
 
-/// A box over scene objects: the world triangles meeting it, object by
+/// A box over the ground's objects: the world triangles meeting it, object by
 /// object in the list's order, each object's in its own order.
 #[must_use]
 pub fn box_triangles(state: &SceneState, lib: &Library, ids: &[ObjId], b: &Aabb) -> Vec<[Vec3; 3]> {
@@ -561,10 +576,18 @@ pub fn box_triangles(state: &SceneState, lib: &Library, ids: &[ObjId], b: &Aabb)
     let (c, e) = (b.center(), (b.max - b.min) * 0.5);
     for id in ids {
         let Some(o) = state.get(*id) else { continue };
-        let ObjData::SceneObject(d) = &o.data else { continue };
-        let Some(lo) = lib.cached(&d.reference) else { continue };
+        if o.class == ObjClass::Voxel {
+            out.extend(
+                lib.ground()
+                    .iter()
+                    .flat_map(|w| w.triangles(b.min, b.max))
+                    .map(|h| crate::objects::voxels::tri_of(&h))
+                    .filter(|t| xr::tri_box(c, e, t, true)),
+            );
+            continue;
+        }
+        let Some((lo, world)) = model_of(state, lib, o) else { continue };
         let Some(bvh) = &lo.bvh else { continue };
-        let world = o.world();
         let inv = gz_fmt_object::Mat4::invert_43(&world);
         let local = crate::math::xform_box(b, &inv);
         let mut found = Vec::new();

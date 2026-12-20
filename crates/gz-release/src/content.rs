@@ -132,6 +132,8 @@ const ALLOWED: &[&str] = &[
     "sectors",
     "wallmarks",
     "lanims",
+    "things",
+    "voxels",
 ];
 
 /// MOD_CATALOG 8 for a path (module-relative, `/`): `Err` says why not.

@@ -23,6 +23,7 @@ use crate::math::Aabb;
 use crate::mesh::MeshData;
 use crate::paging::{PageData, Piece, page_by_page};
 use crate::texture::{TextureData, level_layout};
+use crate::voxels::{VoxelGpu, VoxelPatch, VoxelSurface};
 use crate::{Result, invalid};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -159,7 +160,7 @@ pub(crate) struct GpuMesh {
 }
 
 pub(crate) struct GpuTexture {
-    _texture: wgpu::Texture,
+    pub texture: wgpu::Texture,
     /// The picture, or a cube map's first face.
     pub view: wgpu::TextureView,
     /// A cube map's view as a cube.
@@ -178,7 +179,9 @@ pub(crate) struct AssetGpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub material_layout: wgpu::BindGroupLayout,
+    pub voxel_layout: wgpu::BindGroupLayout,
     pub sampler: wgpu::Sampler,
+    pub clamp: wgpu::Sampler,
     pub white: Arc<GpuTexture>,
     pub checker: Arc<GpuTexture>,
     /// What a material without a cube map binds where a sky would sample one.
@@ -259,6 +262,8 @@ pub struct Assets {
     gpu: Option<AssetGpu>,
     exec: Option<Executors>,
     loader: RwLock<Option<Arc<dyn AssetLoader>>>,
+    /// The ground of the scene's voxel terrain.
+    voxels: Mutex<Option<VoxelGpu>>,
     table: RwLock<Arc<MaterialTable>>,
     budgets: Budgets,
     generation: AtomicU64,
@@ -304,6 +309,7 @@ impl Assets {
                 gpu,
                 exec,
                 loader: RwLock::new(None),
+                voxels: Mutex::new(None),
                 table: RwLock::new(Arc::new(table)),
                 budgets,
                 generation: AtomicU64::new(1),
@@ -353,6 +359,47 @@ impl Assets {
             inner.loading = 0;
         }
         self.changed();
+    }
+
+    /// The ground the chunks of a voxel terrain are coloured by ([`EditorMaterial::Voxel`]), with
+    /// what changed of its maps; `None` takes it away. Blocking while the textures go to the
+    /// device: for a pool.
+    pub fn set_voxels(&self, surface: Option<&VoxelSurface>, patches: &[VoxelPatch]) -> Result<()> {
+        let Some(gpu) = &self.gpu else { return Ok(()) };
+        let mut slot = self.voxels.lock();
+        match surface {
+            None => *slot = None,
+            Some(s) => {
+                let made = VoxelGpu::new(gpu, s, slot.as_ref())?;
+                for p in patches {
+                    made.write(gpu, p);
+                }
+                *slot = Some(made);
+            }
+        }
+        drop(slot);
+        self.changed();
+        Ok(())
+    }
+
+    pub(crate) fn voxel_bind(&self) -> Option<Arc<wgpu::BindGroup>> {
+        self.voxels.lock().as_ref().map(|v| v.bind.clone())
+    }
+
+    /// Moves when every texture has to be read again: another project or another game.
+    #[must_use]
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::Acquire)
+    }
+
+    /// The textures of a voxel terrain's materials as the layers of one, all of one size. A
+    /// texture that is not there is the checker any other surface would wear. Blocking: on the
+    /// CPU pool.
+    #[must_use]
+    pub fn palette(&self, names: &[String]) -> TextureData {
+        let bc = self.gpu.as_ref().is_some_and(|g| g.bc);
+        let loader = self.loader.read().clone();
+        crate::voxels::palette(names, loader.as_deref(), bc)
     }
 
     /// Replaces the shader-to-material table; meshes loaded with the old one load again.
@@ -420,18 +467,7 @@ impl Assets {
     /// under the same name replaces it.
     pub fn add_mesh(&self, name: &str, data: MeshData) -> MeshHandle {
         let uploaded = self.gpu.as_ref().map(|g| upload_mesh(g, &data));
-        let mut inner = self.inner.lock();
-        let h = mesh_slot(&mut inner, MeshKey::Named(name.into()));
-        let ready = finish_mesh_info(&mut inner, &data, uploaded);
-        if let Some(slot) = inner.meshes.get_mut(h.0 as usize) {
-            let old = slot.bytes;
-            slot.state = State::Ready(ready);
-            slot.bytes = data.bytes();
-            slot.pinned = true;
-            slot.version += 1;
-            inner.mesh_bytes = inner.mesh_bytes - old + data.bytes();
-        }
-        drop(inner);
+        let h = put_mesh(&mut self.inner.lock(), name, &data, uploaded);
         if h != self.placeholder {
             self.changed();
         }
@@ -451,20 +487,8 @@ impl Assets {
             })
             .collect();
         let mut inner = self.inner.lock();
-        let mut out = Vec::with_capacity(uploaded.len());
-        for (name, data, up) in uploaded {
-            let h = mesh_slot(&mut inner, MeshKey::Named(name.into()));
-            let ready = finish_mesh_info(&mut inner, &data, up);
-            if let Some(slot) = inner.meshes.get_mut(h.0 as usize) {
-                let old = slot.bytes;
-                slot.state = State::Ready(ready);
-                slot.bytes = data.bytes();
-                slot.pinned = true;
-                slot.version += 1;
-                inner.mesh_bytes = inner.mesh_bytes - old + data.bytes();
-            }
-            out.push(h);
-        }
+        let out: Vec<MeshHandle> =
+            uploaded.into_iter().map(|(name, data, up)| put_mesh(&mut inner, &name, &data, up)).collect();
         drop(inner);
         if !out.is_empty() {
             self.changed();
@@ -482,14 +506,35 @@ impl Assets {
             if id == self.placeholder.0 || id == self.skybox.0 {
                 return;
             }
-            let Some(slot) = inner.meshes.get_mut(id as usize) else { return };
-            inner.mesh_bytes = inner.mesh_bytes.saturating_sub(slot.bytes);
-            slot.bytes = 0;
-            slot.state = State::Failed("removed".into());
-            slot.pinned = false;
-            slot.version += 1;
+            take_mesh(inner, id);
         }
         self.changed();
+    }
+
+    /// Puts meshes in and takes others away, announced once. On the caller's thread, unlike
+    /// [`Assets::add_meshes`]: for a caller that holds a lock a task of the pool may ask for.
+    pub fn swap_meshes(&self, add: Vec<(String, MeshData)>, remove: &[String]) -> Vec<MeshHandle> {
+        let ready: Vec<_> = add
+            .into_iter()
+            .map(|(name, data)| {
+                let up = self.gpu.as_ref().map(|g| upload_mesh(g, &data));
+                (name, data, up)
+            })
+            .collect();
+        if ready.is_empty() && remove.is_empty() {
+            return Vec::new();
+        }
+        let mut guard = self.inner.lock();
+        let inner = &mut *guard;
+        for name in remove {
+            if let Some(&id) = inner.mesh_ids.get(&MeshKey::Named(name.as_str().into())) {
+                take_mesh(inner, id);
+            }
+        }
+        let out = ready.into_iter().map(|(name, data, up)| put_mesh(inner, &name, &data, up)).collect();
+        drop(guard);
+        self.changed();
+        out
     }
 
     /// The handle of a texture by its game name; nothing loads until it is drawn.
@@ -911,6 +956,30 @@ fn finish_mesh_info(inner: &mut Inner, data: &MeshData, uploaded: Option<Uploade
     MeshReady { info, gpu }
 }
 
+/// Puts a mesh into its slot, never evicted; the one there was is replaced.
+fn put_mesh(inner: &mut Inner, name: &str, data: &MeshData, uploaded: Option<Uploaded>) -> MeshHandle {
+    let h = mesh_slot(inner, MeshKey::Named(name.into()));
+    let ready = finish_mesh_info(inner, data, uploaded);
+    if let Some(slot) = inner.meshes.get_mut(h.0 as usize) {
+        let old = slot.bytes;
+        slot.state = State::Ready(ready);
+        slot.bytes = data.bytes();
+        slot.pinned = true;
+        slot.version += 1;
+        inner.mesh_bytes = inner.mesh_bytes - old + data.bytes();
+    }
+    h
+}
+
+fn take_mesh(inner: &mut Inner, id: u32) {
+    let Some(slot) = inner.meshes.get_mut(id as usize) else { return };
+    inner.mesh_bytes = inner.mesh_bytes.saturating_sub(slot.bytes);
+    slot.bytes = 0;
+    slot.state = State::Failed("removed".into());
+    slot.pinned = false;
+    slot.version += 1;
+}
+
 /// One buffer of indices, edges and vertices, in that order.
 fn upload_page(
     gpu: &AssetGpu,
@@ -975,6 +1044,11 @@ fn upload_mesh(gpu: &AssetGpu, data: &MeshData) -> Uploaded {
 
 fn upload_texture(gpu: &AssetGpu, data: &TextureData, label: &str) -> Result<Arc<GpuTexture>> {
     upload_texture_to(&gpu.device, &gpu.queue, gpu.bc, gpu.max_side, data, label)
+}
+
+/// A texture whose layers are read together.
+pub(crate) fn upload_array(gpu: &AssetGpu, data: &TextureData, label: &str) -> Result<wgpu::Texture> {
+    Ok(upload_texture(gpu, data, label)?.texture.clone())
 }
 
 /// Creates a texture and queues its levels.
@@ -1068,7 +1142,7 @@ pub(crate) fn upload_texture_to(
             ..wgpu::TextureViewDescriptor::default()
         })
     });
-    Ok(Arc::new(GpuTexture { _texture: texture, view, cube }))
+    Ok(Arc::new(GpuTexture { texture, view, cube }))
 }
 
 /// The uniform block of a material.

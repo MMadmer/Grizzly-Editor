@@ -406,7 +406,7 @@ pub fn roof_stale(map: Option<&RoofMap>, eye: Vec3) -> bool {
 }
 
 /// The roof map: for every cell the height of the topmost static surface over it, straight down
-/// from above the region; the static library objects bucketed by 16 x 16 tiles. Rows run in
+/// from above the region, the ground of a voxel terrain among them; the static library objects bucketed by 16 x 16 tiles. Rows run in
 /// parallel on the caller's pool. Returns the map and how many objects it tested.
 #[must_use]
 pub fn bake_roof(state: &SceneState, lib: &Library, eye: Vec3, revision: u64) -> (RoofMap, usize) {
@@ -455,6 +455,10 @@ pub fn bake_roof(state: &SceneState, lib: &Library, eye: Vec3, revision: u64) ->
             }
         }
     }
+    let ground = gz_scene::objects::voxels::of(state).and_then(|_| lib.ground());
+    if let Some(w) = &ground {
+        top = top.max(w.bounds.hi[1]);
+    }
     let start = top + 1.0;
     let reach = start + 1e4;
     let down = Vec3::new(0.0, -1.0, 0.0);
@@ -487,7 +491,8 @@ pub fn bake_roof(state: &SceneState, lib: &Library, eye: Vec3, revision: u64) ->
                             }
                         }
                     }
-                    if dist < reach { start - dist } else { -1e4 }
+                    let roof = if dist < reach { start - dist } else { -1e4 };
+                    ground.as_ref().and_then(|w| w.height(s.x, s.z)).map_or(roof, |h| roof.max(h))
                 })
                 .collect()
         })

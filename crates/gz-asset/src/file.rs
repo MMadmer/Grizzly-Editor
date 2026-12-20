@@ -141,7 +141,8 @@ pub fn read_text(
     let head = doc.head_span();
     let header = [Seg::key(ops.header)];
     let current = ops.version;
-    let fix = format!("{} = {current}", ops.header);
+    let plain = ops.plain_version();
+    let fix = format!("{} = {plain}", ops.header);
     let mut headerless = false;
     let read_version = match doc.get(&header) {
         None => {
@@ -171,7 +172,7 @@ pub fn read_text(
                     head,
                 ));
             }
-            current
+            plain
         }
         Some(v) => match version_of(&v) {
             None => {
@@ -182,7 +183,7 @@ pub fn read_text(
                     &path,
                     span,
                 ));
-                current
+                plain
             }
             Some(n) if n > current => {
                 let span = doc.span(&header).unwrap_or(head);
@@ -204,9 +205,9 @@ pub fn read_text(
             Some(n) => n,
         },
     };
-    let source = (read_version < current).then(|| doc.clone());
-    if read_version < current {
-        for step in read_version..current {
+    let source = (read_version < plain).then(|| doc.clone());
+    if read_version < plain {
+        for step in read_version..plain {
             let Some(migrate) = ops.migrations.get((step - 1) as usize) else {
                 return Err(ReadFailure::new(
                     "migration",
@@ -235,7 +236,7 @@ pub fn read_text(
             Problem::note(
                 "old_version",
                 format!(
-                    "written in version {read_version} of the format: read as version {current}; saving (or asset.migrate) writes version {current}"
+                    "written in version {read_version} of the format: read as version {plain}; saving (or asset.migrate) writes version {plain}"
                 ),
             ),
             &path,
@@ -337,7 +338,7 @@ impl AssetFile {
             return Ok(());
         }
         self.doc
-            .insert(&[], Slot::Head(SmolStr::new(self.ops.header)), &Value::from(self.ops.version))
+            .insert(&[], Slot::Head(SmolStr::new(self.ops.header)), &Value::from(self.ops.plain_version()))
             .map_err(|e| {
                 CmdError::internal(format!("{}: the header could not be added: {}", self.path, e.message))
             })?;
@@ -443,14 +444,14 @@ pub async fn write(editor: &Editor, file: &mut AssetFile) -> Result<bool, CmdErr
     write_text(editor, &file.path, text.clone()).await?;
     file.disk = Arc::from(text);
     file.source = None;
-    file.read_version = file.ops.version;
+    file.read_version = file.read_version.max(file.ops.plain_version());
     file.notes.retain(|n| n.code != "old_version");
     Ok(true)
 }
 
 /// The one save path: the model's difference written into the document (a missing header
 /// added with it), the document written when its text differs from the disk's. A model that
-/// did not change writes nothing; a file migrated on read is written in the current version.
+/// did not change writes nothing; a file migrated on read is written in the version it was lifted to.
 /// True when the file was written.
 pub async fn save(editor: &Editor, file: &mut AssetFile, old: &Value, new: &Value) -> Result<bool, CmdError> {
     file.apply(old, new)?;

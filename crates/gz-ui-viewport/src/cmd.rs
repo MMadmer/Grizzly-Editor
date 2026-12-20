@@ -15,7 +15,9 @@ use crate::gizmo::{self, GizmoType, Space};
 use crate::lighting::{self, hour_text};
 use crate::menus;
 use crate::place::Placeable;
-use crate::service::{self, ANGLE_STEPS, Brush, MOVE_STEPS, SCALE_STEPS, SHOW_FLAGS, ViewMode, Viewport};
+use crate::service::{
+    self, ANGLE_STEPS, Brush, MOVE_STEPS, SCALE_STEPS, SHOW_FLAGS, SculptStroke, ViewMode, Viewport,
+};
 
 /// A number rounded to `digits` decimals, as JSON.
 fn r(v: f32, digits: i32) -> f64 {
@@ -125,7 +127,7 @@ enum CameraAction {
     Get,
     /// Moves it: `position`, `rotation`, `view`, `orthographic`.
     Set,
-    /// Frames one object (`object`) or the selection.
+    /// Frames one object (`object`), an edit of the voxel terrain (`edit`) or the selection.
     Focus,
     /// Frames the scene or the selection (`scope`).
     Frame,
@@ -162,6 +164,9 @@ struct CameraParams {
     /// focus: the object by name; left out: the selection.
     #[serde(default)]
     object: Option<String>,
+    /// focus: the edit of the voxel terrain, from 1.
+    #[serde(default)]
+    edit: Option<usize>,
     /// focus: select it too.
     #[serde(default)]
     select: bool,
@@ -220,6 +225,7 @@ async fn camera(ed: Arc<Editor>, p: CameraParams, o: Origin) -> Reply {
             let svc = SceneService::of(&ed)?;
             let snap = svc.store.snapshot();
             let target = match p.object.as_deref() {
+                None if p.edit.is_some() => Some(edit_box(&ed, &svc, &snap, p.edit.unwrap_or(0)).await?),
                 Some(name) => {
                     let obj = snap
                         .find_relaxed(name)
@@ -265,6 +271,60 @@ async fn camera(ed: Arc<Editor>, p: CameraParams, o: Origin) -> Reply {
     }
     ed.exec.wake().ping();
     Ok(json!({ "camera": camera_json(&vp), "bookmarks": service::bookmarks(&ed) }))
+}
+
+/// Where an edit of the voxel terrain works, the first is 1.
+async fn edit_box(
+    ed: &Arc<Editor>,
+    svc: &Arc<SceneService>,
+    snap: &gz_scene::SceneState,
+    number: usize,
+) -> Result<gz_render::Aabb, CmdError> {
+    let (_, spec) = gz_scene::objects::voxels::of(snap)
+        .ok_or_else(|| CmdError::not_found("the scene has no voxel terrain"))?;
+    let e = number.checked_sub(1).and_then(|i| spec.edits.get(i)).cloned().ok_or_else(|| {
+        CmdError::not_found(format!("there is no edit {number}: the terrain has {}", spec.edits.len()))
+    })?;
+    svc.prefetch_library(ed, snap).await;
+    let world = svc.library.ground().ok_or_else(|| {
+        let why = svc.library.ground_missing().map(|m| m.to_string()).unwrap_or_default();
+        CmdError::invalid(format!("the terrain has no ground: {why}"))
+    })?;
+    Ok(ed.exec.cpu(move || crate::sculpt::edit_box(&world, &e)).await)
+}
+
+/// The Sculpt brush's values the call gives.
+fn sculpt_brush(ed: &Editor, p: &ViewParams) {
+    let mut b = service::sculpt(ed);
+    let was = b.clone();
+    if let Some(t) = p.sculpt_tool {
+        b.tool = t;
+    }
+    for (to, v) in [
+        (&mut b.radius, p.sculpt_radius),
+        (&mut b.falloff, p.sculpt_falloff),
+        (&mut b.strength, p.sculpt_strength),
+        (&mut b.amount, p.sculpt_amount),
+        (&mut b.scale, p.sculpt_scale),
+    ] {
+        *to = v.unwrap_or(*to);
+    }
+    if let Some(m) = &p.sculpt_material {
+        b.material = Some(gz_editor::SmolStr::new(m.trim())).filter(|m| !m.is_empty());
+    }
+    if b != was {
+        service::set_sculpt(ed, b);
+    }
+    if let Some(i) = p.sculpt_edit {
+        service::set_sculpt_edit(ed, i.checked_sub(1));
+    }
+    if p.drop_stroke {
+        Viewport::of(ed).with(|s| {
+            if s.stroke == SculptStroke::UnderWay {
+                s.stroke = SculptStroke::Drop;
+            }
+        });
+    }
 }
 
 /// Frame All or Frame Selection: the scene's objects (a painting mode's layer), or the selected
@@ -373,6 +433,33 @@ struct ViewParams {
     /// The brush's density, 0 to 1.
     #[serde(default)]
     brush_density: Option<f32>,
+    /// Sculpt mode's brush: what it does.
+    #[serde(default)]
+    sculpt_tool: Option<crate::sculpt::SculptTool>,
+    /// The Sculpt brush's radius, metres: where it ends.
+    #[serde(default)]
+    sculpt_radius: Option<f32>,
+    /// The share of the Sculpt brush's radius over which it fades, 0 to 1.
+    #[serde(default)]
+    sculpt_falloff: Option<f32>,
+    /// How much of the way the Sculpt brush goes, 0 to 1.
+    #[serde(default)]
+    sculpt_strength: Option<f32>,
+    /// How far raise goes and how high noise makes hills, metres.
+    #[serde(default)]
+    sculpt_amount: Option<f32>,
+    /// The size of noise's hills, metres.
+    #[serde(default)]
+    sculpt_scale: Option<f32>,
+    /// The terrain's material the Sculpt brush gives what it changes; empty: what is there stays.
+    #[serde(default)]
+    sculpt_material: Option<String>,
+    /// The terrain's edit picked in the Sculpt panel and outlined, from 1; 0: none.
+    #[serde(default)]
+    sculpt_edit: Option<usize>,
+    /// Give up the stroke of the Sculpt brush the button is down on.
+    #[serde(default)]
+    drop_stroke: bool,
     /// What Place mode places: `<kind>` or `<kind>:<reference>` (`object:props\box_01`,
     /// `spawn:stalker`, `light`); arming puts Place mode up. Empty: nothing.
     #[serde(default)]
@@ -527,6 +614,7 @@ async fn view(ed: Arc<Editor>, p: ViewParams, _o: Origin) -> Reply {
         }
         service::set_brush(&ed, b);
     }
+    sculpt_brush(&ed, &p);
     if let Some(a) = armed {
         crate::place::arm(&ed, a);
     }
@@ -650,6 +738,16 @@ fn view_answer(ed: &Arc<Editor>, vp: &Viewport, sup: [bool; 3]) -> Value {
             "armed": armed,
             "brush": { "mesh": mesh, "radius": r(*radius, 2), "density": r(*density, 2) },
             "paint_layer": s.paint_layer.word(),
+            "sculpt": {
+                "tool": s.sculpt.tool.word(),
+                "radius": r(s.sculpt.radius, 2),
+                "falloff": r(s.sculpt.falloff, 2),
+                "strength": r(s.sculpt.strength, 2),
+                "amount": r(s.sculpt.amount, 2),
+                "scale": r(s.sculpt.scale, 2),
+                "material": s.sculpt.material,
+                "edit": s.sculpt_edit.map(|i| i + 1),
+            },
             "game": {
                 "weather": gl.weather,
                 "hour": r(gl.hour, 2),

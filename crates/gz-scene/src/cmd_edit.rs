@@ -327,6 +327,9 @@ enum PlaceKind {
     Way,
     /// A terrain: a height grid of `size` (and `cell`) over the ground at `position`.
     Terrain,
+    /// The voxel terrain of a level of the module's own: flat ground of `size` round `position`,
+    /// with a first palette (`scene.voxels` edits it).
+    Voxels,
 }
 
 impl PlaceKind {
@@ -344,6 +347,7 @@ impl PlaceKind {
             Self::Spawn => ObjClass::SpawnPoint,
             Self::Way => ObjClass::Way,
             Self::Terrain => ObjClass::Terrain,
+            Self::Voxels => ObjClass::Voxel,
         }
     }
 }
@@ -390,7 +394,8 @@ struct PlaceParams {
     /// ai_map_bounds (the AI map is generated inside it).
     #[serde(default)]
     usage: Option<String>,
-    /// The terrain's size along its own x and z, metres (kind=terrain; default 20, 20).
+    /// The terrain's size along x and z, metres (kind=terrain, its own axes: default 20, 20;
+    /// kind=voxels: 256, 256).
     #[serde(default)]
     size: Option<[f32; 2]>,
     /// The step of the terrain's height grid, 0.5 to 4 metres (kind=terrain; default 1).
@@ -447,8 +452,11 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
         return Err(CmdError::invalid("a scale of zero"));
     }
     let class = p.kind.class();
-    if p.kind != PlaceKind::Terrain && (p.size.is_some() || p.cell.is_some()) {
-        return Err(CmdError::invalid(format!("kind={} takes no size or cell", class.key())));
+    if p.size.is_some() && !matches!(p.kind, PlaceKind::Terrain | PlaceKind::Voxels) {
+        return Err(CmdError::invalid(format!("kind={} takes no size", class.key())));
+    }
+    if p.cell.is_some() && p.kind != PlaceKind::Terrain {
+        return Err(CmdError::invalid(format!("kind={} takes no cell", class.key())));
     }
     let caps = class.caps();
     if rot.is_some() && !caps.rotates {
@@ -558,6 +566,16 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
                 // refused as its file would be
                 let t = gz_terrain::Terrain { centre: pos, heading: 0.0, spec: (**d).clone() };
                 t.check().map_err(CmdError::invalid)?;
+            }
+            if let ObjData::Voxel(d) = &mut n.data {
+                if let Some(why) = snap.refuses(class) {
+                    return Err(CmdError::invalid(why));
+                }
+                **d = crate::objects::voxels::start();
+                if let Some([x, z]) = p.size {
+                    d.size = glam::Vec2::new(x, z);
+                }
+                d.check().map_err(CmdError::invalid)?;
             }
             if let Some(u) = &p.usage {
                 let f = fields::object_field(class, "usage")

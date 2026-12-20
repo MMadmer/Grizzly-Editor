@@ -30,7 +30,7 @@ use crate::camera::{Buttons, FlyKey, Target};
 use crate::gizmo::{self, Anchor, GizmoType, Shapes, Space, Status};
 use crate::menus;
 use crate::place::Placeable;
-use crate::service::Viewport;
+use crate::service::{SculptStroke, Viewport};
 
 /// One gesture of the mouse in the viewport.
 enum Gesture {
@@ -60,6 +60,8 @@ enum Gesture {
     AiPaint(crate::bulktools::Paint),
     /// Paint > Foliage: the brush's spots on the ground, painted (or erased) on release.
     Foliage(Box<BrushStroke>),
+    /// Sculpt: a stroke of the brush over the voxel terrain.
+    Sculpt(Box<crate::sculpt::Stroke>),
 }
 
 /// What a left click does once the button is up, kept from the press: a drag in between does
@@ -223,6 +225,8 @@ pub struct ViewportPane {
     /// Where the camera holds the hidden cursor while it has the mouse (the press), points.
     hold: Option<Pos2>,
     ground: Ground,
+    /// Sculpt mode's lines over the picture.
+    marks: crate::sculpt::Marks,
     /// The pointer over the canvas this frame (points, absolute), and the ray through it.
     pointer: Option<(Pos2, Ray)>,
 }
@@ -244,6 +248,7 @@ impl ViewportPane {
             fed_at: None,
             hold: None,
             ground: Ground::default(),
+            marks: crate::sculpt::Marks::default(),
             pointer: None,
         }
     }
@@ -350,9 +355,19 @@ impl ViewportPane {
     /// A tick while the Level tab is not drawn: the camera is kept, no scene pass runs.
     pub fn inactive(&mut self, cx: &mut DocCx<'_>) {
         self.vp.sync(cx.editor);
+        self.drop_stroke();
         self.gesture = Gesture::None;
         if self.vp.read(|s| s.ghost.is_some()) {
             self.vp.with(|s| s.ghost = None);
+        }
+    }
+
+    /// Gives up the stroke of the Sculpt brush under the button, if there is one.
+    fn drop_stroke(&mut self) {
+        if let Gesture::Sculpt(stroke) = &self.gesture {
+            crate::sculpt::cancel(&self.editor, &self.vp, stroke);
+            self.gesture = Gesture::None;
+            self.vp.with(|s| s.stroke = SculptStroke::None);
         }
     }
 
@@ -480,6 +495,14 @@ impl ViewportPane {
             });
         }
 
+        // Esc, or another mode: what the button was down on is not kept
+        if matches!(self.gesture, Gesture::Sculpt(_))
+            && (self.vp.read(|s| s.stroke == SculptStroke::Drop)
+                || scene_mode(&self.editor) != Some(SceneMode::Sculpt))
+        {
+            self.drop_stroke();
+        }
+
         match &mut self.gesture {
             Gesture::None => {
                 // a handle of the gizmo takes a left press before the camera (an Alt drag of it copies)
@@ -603,6 +626,16 @@ impl ViewportPane {
                 {
                     stroke.last = clamped;
                     crate::bulktools::foliage_spot(&self.editor, &stroke.spots, &stroke.picking, ray);
+                }
+            }
+            Gesture::Sculpt(stroke) => {
+                if let Some(ray) = ray {
+                    crate::sculpt::step(&self.editor, &self.vp, stroke, ray, clamped);
+                }
+                if !b.left {
+                    crate::sculpt::end(&self.editor, &self.vp, stroke);
+                    self.gesture = Gesture::None;
+                    self.vp.with(|s| s.stroke = SculptStroke::None);
                 }
             }
             Gesture::ToolPaint(paint) => {
@@ -745,6 +778,13 @@ impl ViewportPane {
                 Gesture::Foliage(Box::new(stroke))
             }
             SceneMode::Wallmarks => press(Some(Click::Decal { ray, b: *b })),
+            SceneMode::Sculpt => match crate::sculpt::press(&self.editor, &self.vp, ray, b, at) {
+                Some(stroke) => {
+                    self.vp.with(|s| s.stroke = SculptStroke::UnderWay);
+                    Gesture::Sculpt(Box::new(stroke))
+                }
+                None => press(None),
+            },
         };
     }
 
@@ -958,6 +998,11 @@ impl ViewportPane {
         ctx: &egui::Context,
     ) {
         let Some(mode) = scene_mode(&self.editor) else { return };
+        if mode == SceneMode::Sculpt {
+            self.draw_sculpt(painter, rect, size, ppp, p, ctx);
+            return;
+        }
+        self.marks.forget();
         let radius = match mode {
             SceneMode::Details => self.vp.read(|s| s.brush.radius),
             SceneMode::AiMap => crate::bulktools::ai_brush_radius(&self.editor),
@@ -988,6 +1033,40 @@ impl ViewportPane {
             painter.add(egui::Shape::line(ring, Stroke::new(2.0, c)));
         }
         ctx.request_repaint_after(Duration::from_millis(50));
+    }
+
+    /// Sculpt mode's lines: the picked edit, and the brush where the pointer is - the danger
+    /// colour while it takes matter away.
+    fn draw_sculpt(
+        &mut self,
+        painter: &egui::Painter,
+        rect: Rect,
+        size: [u32; 2],
+        ppp: f32,
+        p: &Palette,
+        ctx: &egui::Context,
+    ) {
+        use crate::sculpt::{Canvas, SculptTool};
+        let view = self.vp.read(|s| s.nav.camera()).view_proj(size);
+        let canvas = Canvas { painter, rect, size, ppp, view };
+        self.marks.edit(&self.editor, &self.vp, &canvas, p.text);
+        let (tool, lower) = match &self.gesture {
+            Gesture::Sculpt(s) => (s.tool(), s.lowers()),
+            Gesture::None => {
+                let keys = ctx.input(|i| i.modifiers);
+                self.vp.read(|s| s.sculpt.tool).with_keys(keys.ctrl, keys.shift)
+            }
+            _ => {
+                self.marks.brush(&self.editor, &self.vp, &canvas, None, p.accent_bright);
+                return;
+            }
+        };
+        let c = if lower || tool == SculptTool::Dig { p.error } else { p.accent_bright };
+        let at = self.pointer.map(|(_, ray)| (ray, tool));
+        self.marks.brush(&self.editor, &self.vp, &canvas, at, c);
+        if at.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
     }
 
     #[allow(clippy::too_many_lines)]
@@ -1242,12 +1321,13 @@ impl ViewportPane {
             let mut tb = Toolbar::begin(&mut child, "viewport", ToolbarStyle::Overlay);
             tb.group(4);
             let mut current = mode_index(mode);
-            let tip = "Select | Place | Paint | Zones (1, 2, 3, 4): what a click in the viewport does";
+            let tip =
+                "Select | Place | Paint | Zones | Sculpt (1, 2, 3, 4, 5): what a click in the viewport does";
             if tb.segmented(
                 "mode",
                 "Mode",
                 &mut current,
-                &["Select", "Place", "Paint", "Zones"],
+                &["Select", "Place", "Paint", "Zones", "Sculpt"],
                 tip,
                 mode.is_some(),
             ) && let Some(id) = crate::actions::MODES.get(current)
@@ -1363,12 +1443,14 @@ fn pill_action(tb: &mut Toolbar<'_, '_>, cx: &mut DocCx<'_>, id: &str, icon: Ico
     }
 }
 
-/// The mode control's segment of a scene mode: Select, Place, Paint (any painted layer), Zones.
+/// The mode control's segment of a scene mode: Select, Place, Paint (any painted layer), Zones,
+/// Sculpt.
 fn mode_index(mode: Option<SceneMode>) -> usize {
     match mode {
         Some(SceneMode::Place) => 1,
         Some(m) if m.layer().is_some() => 2,
         Some(SceneMode::Zones) => 3,
+        Some(SceneMode::Sculpt) => 4,
         _ => 0,
     }
 }
@@ -1744,7 +1826,7 @@ fn post(
 }
 
 /// Where a thing put down at the pointer meets the scene: with `surface` on the scene objects
-/// and spawn points under it (on the nearest vertex of the one hit while Snap to Vertices is
+/// terrains and spawn points under it (on the nearest vertex of the one hit while Snap to Vertices is
 /// on), else on the grid's plane. The surface's normal comes with it.
 pub(crate) async fn pick_ground(
     editor: &Arc<Editor>,
@@ -1761,8 +1843,10 @@ pub(crate) async fn pick_ground(
             .exec
             .cpu(move || {
                 let hit = pick.ray_pick(&snap, &lib, ray.origin, ray.dir, far, &|o: &Object| {
-                    matches!(o.class, ObjClass::SceneObject | ObjClass::SpawnPoint)
-                        && o.flags.visible
+                    matches!(
+                        o.class,
+                        ObjClass::SceneObject | ObjClass::SpawnPoint | ObjClass::Terrain | ObjClass::Voxel
+                    ) && o.flags.visible
                         && snap.tools.part(o.class).visible
                 })?;
                 let mut at = hit.point;
@@ -1805,6 +1889,8 @@ mod tests {
             assert_eq!(mode_index(Some(m)), 2);
         }
         assert_eq!(mode_index(Some(SceneMode::Zones)), 3);
+        assert_eq!(mode_index(Some(SceneMode::Sculpt)), 4);
+        assert_eq!(crate::actions::MODES[mode_index(Some(SceneMode::Sculpt))], "viewport.mode_sculpt");
         // and each segment runs the mode's action, the one bound to its key
         assert_eq!(crate::actions::MODES[mode_index(Some(SceneMode::Zones))], "viewport.mode_zones");
     }

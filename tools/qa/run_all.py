@@ -76,6 +76,8 @@ SUITES: dict[str, dict] = {
     # an agent's level design on Escape: the scene's answers, its files, the audit, models, pictures, a terrain and
     # the piece that carries its cut (about a minute; the build of the piece is a quarter of it)
     "test_level_design": {"args": ["--project", TEST], "timeout": 300},
+    # a voxel terrain: its text, a height map, the strokes, the pictures, a scene without a game, a level built on it
+    "test_voxels": {"args": ["--project", TEST], "timeout": 300},
     # the game as the editor's library and a scene over a level of the game: seconds when the library is current,
     # the first reading of the game when it never was (minutes)
     "test_game_library": {"args": ["--project", TEST], "timeout": 900},
@@ -110,6 +112,11 @@ SUITES: dict[str, dict] = {
     "test_play_game_cells": {"script": os.path.join(HERE, "test_play_game.py"),
                              "args": ["--project", TEST, "--scene", "mp_close_combat_cells"], "timeout": 300, "alone": True,
                              "game": True},
+    # a level on a voxel terrain, built and played: dug, saved, loaded, another module's delta over it, the AI map
+    # following all of it
+    "test_play_game_voxels": {"script": os.path.join(HERE, "test_play_game.py"),
+                              "args": ["--project", TEST, "--scene", "voxels"], "timeout": 300, "alone": True,
+                              "game": True},
 }
 
 # What an editor without a home of its own would write into the repository root.

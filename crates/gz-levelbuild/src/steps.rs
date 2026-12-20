@@ -3,6 +3,8 @@
 //! ```text
 //! game          level.ltx and the game files (spawn packets, ways, sounds, particles, fog)
 //! spawn_layer   the module's spawn layer (spawn\<level>.xspawn), the whole scene
+//! voxels        level.voxels, the ground of a voxel terrain, and build.ground, the same ground for
+//!               the light
 //! ai_map        level.ai, from the AI map - generated over the ground when the build made it
 //! game_graph    level.graph: the level's game graph and cross table, from level.ai
 //! spawn         gamedata\spawns\editor.spawn: every spawn point on the level graph, the game graph
@@ -32,6 +34,9 @@ pub enum Step {
     Game,
     /// The module's spawn layer of the whole scene (`spawn\<level>.xspawn`).
     SpawnLayer,
+    /// `level.voxels`, the level's voxel terrain as the game loads it, and `build.ground`, the
+    /// same ground as the light meets it.
+    Voxels,
     /// `level.ai`, the AI map the game's NPCs walk on.
     AiMap,
     /// `level.graph`, the level's game graph and its cross table.
@@ -54,9 +59,10 @@ pub enum Step {
 
 impl Step {
     /// Every step, each after what it needs.
-    pub const ORDER: [Step; 10] = [
+    pub const ORDER: [Step; 11] = [
         Step::Game,
         Step::SpawnLayer,
+        Step::Voxels,
         Step::AiMap,
         Step::GameGraph,
         Step::Spawn,
@@ -72,6 +78,7 @@ impl Step {
         match self {
             Self::Game => "game",
             Self::SpawnLayer => "spawn_layer",
+            Self::Voxels => "voxels",
             Self::AiMap => "ai_map",
             Self::GameGraph => "game_graph",
             Self::Spawn => "spawn",
@@ -94,6 +101,7 @@ impl Step {
         match self {
             Self::Game => "Game Files",
             Self::SpawnLayer => "Spawn Layer",
+            Self::Voxels => "Voxel Terrain",
             Self::AiMap => "AI Map",
             Self::GameGraph => "Game Graph",
             Self::Spawn => "Spawn",
@@ -111,6 +119,7 @@ impl Step {
         match self {
             Self::Game => "Writing the game files",
             Self::SpawnLayer => "Baking the spawn layer",
+            Self::Voxels => "Writing the voxel terrain",
             Self::AiMap => "Building the AI map",
             Self::GameGraph => "Building the game graph",
             Self::Spawn => "Building the spawn",
@@ -129,8 +138,15 @@ impl Step {
             Self::GameGraph => &[Step::AiMap],
             Self::Spawn => &[Step::GameGraph],
             Self::Light => &[Step::Geometry],
-            Self::DetailLight => &[Step::Details, Step::Light],
-            Self::Game | Self::SpawnLayer | Self::AiMap | Self::Geometry | Self::Details | Self::Piece => &[],
+            // what grows on a voxel terrain is lit on it
+            Self::DetailLight => &[Step::Voxels, Step::Details, Step::Light],
+            Self::Game
+            | Self::SpawnLayer
+            | Self::Voxels
+            | Self::AiMap
+            | Self::Geometry
+            | Self::Details
+            | Self::Piece => &[],
         }
     }
 
@@ -157,7 +173,8 @@ impl Step {
                 ObjClass::FogVolume,
             ],
             // the ground the map is made over: the cut ground and the terrains on it
-            Self::AiMap => &[ObjClass::SceneObject, ObjClass::Terrain, ObjClass::Shape],
+            Self::AiMap => &[ObjClass::SceneObject, ObjClass::Terrain, ObjClass::Voxel, ObjClass::Shape],
+            Self::Voxels => &[ObjClass::Voxel],
             Self::GameGraph => &[ObjClass::SpawnPoint],
             Self::Spawn => &[ObjClass::SpawnPoint, ObjClass::Way],
             Self::SpawnLayer => &ObjClass::ALL,
@@ -174,6 +191,7 @@ impl Step {
     pub fn files(self) -> &'static [&'static str] {
         match self {
             Self::Game => &["level.ltx", "level.spawn", "level.game"],
+            Self::Voxels => &[crate::voxels::FILE, crate::voxels::GROUND_FILE],
             Self::AiMap => &["level.ai"],
             Self::GameGraph => &["level.graph"],
             Self::Geometry => &["build.prj"],
@@ -187,7 +205,7 @@ impl Step {
     /// Whether the step runs only when the scene has what it is made of.
     #[must_use]
     pub fn optional(self) -> bool {
-        matches!(self, Self::Details | Self::DetailLight | Self::Piece)
+        matches!(self, Self::Voxels | Self::Details | Self::DetailLight | Self::Piece)
     }
 
     /// Whether the step compiles the level itself - everything but the module's own layers (the
@@ -272,6 +290,24 @@ pub struct Options {
     pub game_level: bool,
     /// The linked game loads pieces of a level (it states `level-pieces`).
     pub pieces: bool,
+    /// The scene's voxel terrain as its library holds it (`voxels::stamps`).
+    pub ground: crate::fingerprint::GroundStamps,
+}
+
+impl Options {
+    /// What the record of a step keeps of the library and the ground it was made from.
+    #[must_use]
+    pub fn recorded(&self, step: Step) -> u64 {
+        if step.classes().contains(&ObjClass::SceneObject) {
+            self.library
+        } else if step == Step::Light {
+            self.ground.light
+        } else if step == Step::Voxels {
+            self.ground.objects
+        } else {
+            0
+        }
+    }
 }
 
 /// The steps a request names, with what they need, in [`Step::ORDER`].
@@ -311,10 +347,11 @@ mod tests {
     fn a_step_brings_what_it_needs_in_order() {
         assert_eq!(
             with_needs(&[Step::DetailLight]),
-            [Step::Geometry, Step::Details, Step::Light, Step::DetailLight]
+            [Step::Voxels, Step::Geometry, Step::Details, Step::Light, Step::DetailLight]
         );
         assert_eq!(with_needs(&[Step::Spawn]), [Step::AiMap, Step::GameGraph, Step::Spawn]);
         assert_eq!(Step::Geometry.dependents(), [Step::Light, Step::DetailLight]);
+        assert_eq!(Step::Voxels.dependents(), [Step::DetailLight]);
         assert!(Step::Piece.needs().is_empty() && Step::Piece.dependents().is_empty());
         assert!(!Step::Piece.compiles() && Step::Piece.optional());
         assert_eq!(Step::AiMap.dependents(), [Step::GameGraph, Step::Spawn]);

@@ -439,7 +439,13 @@ pub(crate) async fn run(
         Some(m) => Some((m.index().await, m.root().to_path_buf())),
         None => None,
     };
-    let library = editor.exec.io(move || fingerprint::library_stamp_known(&snap, &lib, media.as_ref())).await;
+    let (library, ground) = editor
+        .exec
+        .io(move || {
+            let library = fingerprint::library_stamp_known(&snap, &lib, media.as_ref());
+            (library, crate::voxels::stamps(&snap, &lib))
+        })
+        .await;
     let level = inp.snap.meta.level.level_path.to_string();
     if level.trim().is_empty() {
         return Err(JobError::new("The scene has no level path: set it in Level Settings."));
@@ -455,7 +461,14 @@ pub(crate) async fn run(
     }
     let explicit = !over && (req.force || req.only.is_some() || req.steps.is_some());
     let req = &Request {
-        opts: Options { library, stock: stock && !explicit, game_level: stock, pieces, ..req.opts.clone() },
+        opts: Options {
+            library,
+            stock: stock && !explicit,
+            game_level: stock,
+            pieces,
+            ground,
+            ..req.opts.clone()
+        },
         ..req.clone()
     };
     let dir = level_dir(session, &level).map_err(JobError::new)?;
@@ -473,6 +486,10 @@ pub(crate) async fn run(
         (None, Some(list)) => with_needs(list),
         (None, None) => Step::ORDER.to_vec(),
     };
+    // the light meets the ground of the voxel terrain, which a far change of it does not make stale
+    if crate::voxels::has(&work) && asked.contains(&Step::Light) && !asked.contains(&Step::Voxels) {
+        asked = Step::ORDER.into_iter().filter(|s| *s == Step::Voxels || asked.contains(s)).collect();
+    }
     // over a level of the game nothing forces a step that compiles the level
     if over {
         asked.retain(|s| !s.compiles());
@@ -524,6 +541,7 @@ pub(crate) async fn run(
                     vec!["build.details".into(), format!("{}.dds", crate::details::DETAILS_TEX_NAME)]
                 }
                 Step::DetailLight => vec!["level.details".into()],
+                Step::Voxels => vec![crate::voxels::FILE.into(), crate::voxels::GROUND_FILE.into()],
                 _ => Vec::new(),
             };
             remove_files(editor, dir.clone(), names).await;
@@ -568,8 +586,7 @@ pub(crate) async fn run(
         let begun = Instant::now();
         let out = run_step(&mut cx, step).await;
         let seconds = begun.elapsed().as_secs_f64();
-        let library =
-            if step.classes().contains(&gz_scene::ObjClass::SceneObject) { req.opts.library } else { 0 };
+        let library = req.opts.recorded(step);
         match out {
             Ok(made) => {
                 if made.changed_scene {
@@ -779,6 +796,16 @@ async fn preflight(cx: &mut StepCx<'_>, plan: &[Step]) -> Result<(), JobError> {
         }
         refuse(&mut found, step, format!("The level has no {file}: {how}."), None);
     }
+    // a voxel terrain is the game's to load and its library's to make: what the author wrote and
+    // the ground does not have is never built over
+    let compiles = plan.iter().any(|s| s.compiles());
+    if compiles && let Some((o, _)) = gz_scene::objects::voxels::of(&cx.work) {
+        let name = o.name.to_string();
+        let states = service::game_states(cx.editor, crate::voxels::VOXEL_TERRAIN).await;
+        for text in crate::voxels::refusals(&cx.work, &cx.inp.lib, states) {
+            refuse(&mut found, Step::Voxels, text, Some(name.clone()));
+        }
+    }
     // a terrain that cuts a level of the game needs a game that cuts it
     if has(Step::Piece) && cx.req.opts.game_level && service::cutting_terrain(&cx.work).is_some() {
         let cuts = service::game_states(cx.editor, service::LEVEL_CUTS).await;
@@ -838,7 +865,7 @@ async fn preflight(cx: &mut StepCx<'_>, plan: &[Step]) -> Result<(), JobError> {
             refuse(
                 &mut found,
                 Step::AiMap,
-                "The scene has no static objects for the AI map to lie on.".into(),
+                "The scene has no ground for the AI map to lie on: no static object and no terrain.".into(),
                 None,
             );
         }
@@ -947,6 +974,7 @@ async fn run_step(cx: &mut StepCx<'_>, step: Step) -> Result<Made, JobError> {
     match step {
         Step::Game => step_game(cx).await,
         Step::SpawnLayer => step_spawn_layer(cx).await,
+        Step::Voxels => step_voxels(cx).await,
         Step::AiMap => step_ai_map(cx).await,
         Step::GameGraph => step_game_graph(cx).await,
         Step::Spawn => step_spawn(cx).await,
@@ -1049,9 +1077,9 @@ async fn step_spawn_layer(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
 
 /// The fingerprint of what an AI map is generated from (the ground, the bounds, the settings),
 /// and of the nodes alone.
-fn ai_inputs(scene: &SceneState, objects: &Objects) -> (u64, u64) {
+fn ai_inputs(scene: &SceneState, objects: &Objects, ground: fingerprint::GroundStamps) -> (u64, u64) {
     let mut h = fingerprint::Stable::new();
-    for c in [ObjClass::SceneObject, ObjClass::Shape] {
+    for c in [ObjClass::SceneObject, ObjClass::Terrain, ObjClass::Voxel, ObjClass::Shape] {
         for e in objects.class(c) {
             h.str(&e.name);
             h.word(e.hash.xform);
@@ -1060,6 +1088,9 @@ fn ai_inputs(scene: &SceneState, objects: &Objects) -> (u64, u64) {
     }
     if let Some(a) = &scene.bulk.ai_map {
         h.str(&format!("{:?}{:?}", a.header.params, a.header.snap_objects));
+    }
+    if ground.whole != 0 {
+        h.word(ground.whole);
     }
     h.str(&scene.tools.bulk.ignored.iter().map(|s| s.to_lowercase()).collect::<Vec<_>>().join("|"));
     (h.finish(), fingerprint::ai_nodes_hash(scene))
@@ -1071,7 +1102,8 @@ fn ai_inputs(scene: &SceneState, objects: &Objects) -> (u64, u64) {
 async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
     let lb = LevelBuild::of(cx.session);
     let objects = lb.hashes.objects(&cx.work);
-    let (inputs, nodes) = ai_inputs(&cx.work, &objects);
+    let ground = cx.req.opts.ground;
+    let (inputs, nodes) = ai_inputs(&cx.work, &objects, ground);
     let empty = cx.work.bulk.ai_map.as_ref().is_none_or(|a| a.node_count() == 0);
     let generated_by_build = cx.record.ai_map.is_some_and(|g| g.nodes == nodes);
     let regenerate = empty || (generated_by_build && cx.record.ai_map.is_some_and(|g| g.inputs != inputs));
@@ -1088,7 +1120,10 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
                 let ids = gz_scene::bulk::cmd::ai_ground_ids(&work, &lib);
                 let names = gz_scene::bulk::ground::names(&work, &ids);
                 if names.is_empty() {
-                    return Err("The scene has no static objects for the AI map to lie on.".to_owned());
+                    return Err(
+                        "The scene has no ground for the AI map to lie on: no static object and no terrain."
+                            .to_owned(),
+                    );
                 }
                 let stop = || c.cancel.is_cancelled();
                 let model = gz_scene::bulk::collide::CollideModel::build_until(
@@ -1104,8 +1139,10 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
                     c.fraction(f);
                     !c.cancel.is_cancelled()
                 };
-                gz_scene::bulk::cmd::generate_map(&work, &lib, &model, &keep_going)
-                    .ok_or_else(|| "The scene has no static objects for the AI map to lie on.".to_owned())
+                gz_scene::bulk::cmd::generate_map(&work, &lib, &model, &keep_going).ok_or_else(|| {
+                    "The scene has no ground for the AI map to lie on: no static object and no terrain."
+                        .to_owned()
+                })
             })
             .await
             .map_err(|e| {
@@ -1132,8 +1169,9 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
                 // the scene moved meanwhile: the map still stands when what it lies on did not move (a
                 // selection, the file's name); anything else is a scene the map was not made for
                 let now = svc.store.snapshot();
-                let (inputs_now, nodes_now) = ai_inputs(&now, &lb.hashes.objects(&now));
-                if inputs_now != inputs || nodes_now != ai_inputs(&cx.work, &objects).1 {
+                let ground_now = crate::voxels::stamps(&now, &svc.library);
+                let (inputs_now, nodes_now) = ai_inputs(&now, &lb.hashes.objects(&now), ground_now);
+                if inputs_now != inputs || nodes_now != ai_inputs(&cx.work, &objects, ground).1 {
                     return Err(JobError::new(
                         "The scene changed while the AI map was generated: build again.",
                     ));
@@ -1148,7 +1186,7 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
         cx.work.bulk.ai_map = Some(Arc::new(made.part));
         cx.work.serial = serial + 1;
         changed_scene = true;
-        let (_, nodes_now) = ai_inputs(&cx.work, &objects);
+        let (_, nodes_now) = ai_inputs(&cx.work, &objects, ground);
         cx.record.ai_map = Some(Generated { inputs, nodes: nodes_now });
         note =
             json!({ "generated": true, "nodes": made.nodes, "seeds": made.seeds, "stopped": made.stopped });
@@ -1159,13 +1197,20 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
     let Some((nodes, params)) = crate::files::ai_nodes(&cx.work) else {
         return Err(JobError::new("The AI map is empty."));
     };
-    let lg = cx
+    let (work, world) = (Arc::new(cx.work.clone()), crate::voxels::world(&cx.work, &cx.inp.lib));
+    let (lg, bytes) = cx
         .editor
         .exec
-        .cpu(move || graph::level_graph(&nodes, &params, guid()))
+        .cpu(move || {
+            let lg = match &world {
+                Some(w) => crate::voxels::level_graph(&work, w, &nodes, &params, guid())?,
+                None => graph::level_graph(&nodes, &params, guid())?,
+            };
+            let bytes = lg.write().map_err(|e| crate::BuildError::new(e.to_string()))?;
+            Ok::<_, crate::BuildError>((lg, bytes))
+        })
         .await
         .map_err(|e| JobError::new(e.0))?;
-    let bytes = lg.write().map_err(|e| JobError::new(e.to_string()))?;
     write_files(cx.editor, cx.dir.clone(), vec![("level.ai".to_owned(), bytes)]).await?;
     // the fingerprint after a generation is that of the scene with the new map
     if changed_scene {
@@ -1420,6 +1465,27 @@ async fn step_geometry(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
     write_files(cx.editor, cx.dir.clone(), made).await?;
     remove_files(cx.editor, cx.dir.clone(), gone).await;
     let note = json!({ "default_cell_meshes": completion.default_meshes, "portals_computed": completion.portals, "quality": cx.req.opts.quality.name(), "notes": notes_of(&log) });
+    Ok(Made { files: names, note, ..Made::default() })
+}
+
+/// `level.voxels` and `build.ground`: the voxel terrain as the game and as the light take it.
+async fn step_voxels(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
+    let Some(world) = crate::voxels::world(&cx.work, &cx.inp.lib) else {
+        return Err(JobError::new("The voxel terrain of the scene has no ground."));
+    };
+    let (work, lib, c) = (Arc::new(cx.work.clone()), cx.inp.lib.clone(), cx.ctx.clone());
+    let files = cx
+        .editor
+        .exec
+        .cpu(move || {
+            let look = crate::files::lookup(lib);
+            crate::voxels::files(&work, &look, &world, &|| c.cancel.is_cancelled())
+        })
+        .await
+        .map_err(job_err)?;
+    let names = named(&files);
+    let note = json!({ "bytes": files.first().map_or(0, |f| f.1.len()) });
+    write_files(cx.editor, cx.dir.clone(), files).await?;
     Ok(Made { files: names, note, ..Made::default() })
 }
 

@@ -192,7 +192,7 @@ pub fn unused_meshes(state: &SceneState, lib: &Library) -> Vec<(Arc<Object>, Arc
 /// The box of every scene object that has one.
 #[must_use]
 pub fn scene_objects_box(state: &SceneState, lib: &Library) -> Option<Aabb> {
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     let mut b = Aabb::INVALID;
     let mut any = false;
     for o in state.of_class(ObjClass::SceneObject) {
@@ -329,7 +329,7 @@ pub fn capture_volume(state: &SceneState, lib: &Library, id: ObjId) -> Result<Ou
     let sector = state.get(id).ok_or_else(|| CmdError::not_found("sector not found"))?;
     let d = data(sector).ok_or_else(|| CmdError::invalid("the object is not a sector"))?;
     let vol = volume(&items(state, lib, d));
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     let mut list = d.items.clone();
     let mut added = 0;
     for o in state.of_class(ObjClass::SceneObject) {
@@ -528,7 +528,7 @@ pub fn new_from_object(
 /// (the objects, then their meshes).
 #[must_use]
 pub fn meshes_in_frustum(state: &SceneState, lib: &Library, planes: &[Vec4]) -> Vec<(ObjId, usize)> {
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     let mut out = Vec::new();
     for o in state.of_class(ObjClass::SceneObject) {
         if !o.flags.visible {

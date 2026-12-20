@@ -451,7 +451,7 @@ fn surface_areas(e: &gz_fmt_object::Object, surface: usize) -> (f32, f32) {
 pub fn collect(state: &SceneState, lib: &Library) -> Summary {
     use gz_fmt_object::ObjectFlags as F;
     let mut s = Summary { level_name: state.meta.level.level_path.to_string(), ..Summary::default() };
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     let mut classes = ObjClass::ALL.to_vec();
     classes.sort_by_key(|c| c.id());
     for class in classes {
@@ -548,6 +548,11 @@ pub fn collect(state: &SceneState, lib: &Library) -> Summary {
                         s.snd_occ_vert_cnt += vertex_count(e) as i32;
                     }
                     s.append_object(&lo.name);
+                }
+                ObjData::Voxel(d) => {
+                    for m in &d.materials {
+                        s.append_texture(&tex_key(&m.texture), TexKind::Base, 0.0, 0.0, &o.name);
+                    }
                 }
                 _ => {}
             }

@@ -71,6 +71,9 @@ pub struct SceneService {
     /// One reader or writer of the scene's files at a time: a save and the taking in of what
     /// another program wrote never cross, so a reading made before a save is never put in after it.
     files_turn: Arc<tokio::sync::Mutex<()>>,
+    /// One maker of the open scene's voxel ground at a time, each from the scene as it is when its
+    /// turn comes: an older ground is never put over a newer one.
+    ground_turn: tokio::sync::Mutex<()>,
     /// The scene's files as they stood (size and write time) when they were last told against
     /// the documents: while they stand so, nothing is read to know they did not change.
     seen: Mutex<Option<Vec<(u64, u64)>>>,
@@ -174,6 +177,7 @@ impl SceneService {
             radio_cx: Mutex::new(None),
             files: Mutex::new(None),
             files_turn: Arc::default(),
+            ground_turn: tokio::sync::Mutex::default(),
             seen: Mutex::new(None),
             problems: Mutex::new(Vec::new()),
             opened: AtomicBool::new(false),
@@ -183,6 +187,7 @@ impl SceneService {
         learn_surface_uses(editor, &svc);
         follow_library(editor, &svc);
         follow_terrains(editor, &svc);
+        follow_ground(editor, &svc);
         svc
     }
 
@@ -318,7 +323,14 @@ impl SceneService {
     /// Loads every library object the scene names, on the IO pool: its scene objects' and its
     /// detail objects'.
     pub async fn prefetch_library(&self, editor: &Editor, state: &SceneState) {
+        self.follow_ground(editor).await;
         prefetch_into(editor, self.library.clone(), state, Some(self.terrains.clone())).await;
+    }
+
+    /// Has the library hold the ground of the scene as it is now, made by the game linked now.
+    pub async fn follow_ground(&self, editor: &Editor) {
+        let _turn = self.ground_turn.lock().await;
+        settle_ground(editor, &self.library, &self.store.snapshot()).await;
     }
 
     /// The library a long job reads: every model the scene names loaded, in a library of the
@@ -334,6 +346,7 @@ impl SceneService {
             Arc::downgrade(&own),
         ));
         // what was forgotten between the load and the fork is read into the job's own
+        settle_ground(editor, &own, state).await;
         prefetch_into(editor, own.clone(), state, None).await;
         own
     }
@@ -385,6 +398,44 @@ async fn prefetch_into(
             })
         })
         .await;
+}
+
+/// Makes `lib` hold the ground of the state's voxel terrain, on the IO pool.
+async fn settle_ground(editor: &Editor, lib: &Arc<Library>, state: &SceneState) {
+    use crate::objects::voxels;
+    if voxels::of(state).is_none() {
+        lib.set_ground(None);
+        return;
+    }
+    let (maker, game) = (voxels::Maker::of(editor), voxels::game_root(editor));
+    let (lib, state) = (lib.clone(), state.clone());
+    editor.exec.io(move || voxels::settle(&maker, game, &state, &lib)).await;
+}
+
+/// The voxel terrain's ground follows the scene, the pictures its edits read and the linked game.
+fn follow_ground(editor: &Arc<Editor>, svc: &Arc<SceneService>) {
+    let mut scene = svc.store.subscribe();
+    let extensions = gz_voxel::EXTENSIONS.iter().chain(gz_voxel::RAW_EXTENSIONS);
+    let mut pictures = gz_project::Project::of(editor).ok().map(|(_, p)| {
+        p.tree.changes().subscribe(Filter::Extensions(extensions.map(|e| SmolStr::new_static(e)).collect()))
+    });
+    let (weak, ed) = (Arc::downgrade(svc), Arc::downgrade(editor));
+    editor.exec.spawn(async move {
+        loop {
+            let picture = async {
+                match &mut pictures {
+                    Some(rx) => rx.recv().await.is_some(),
+                    None => std::future::pending().await,
+                }
+            };
+            let there = tokio::select! {
+                c = scene.changed() => c.is_ok(),
+                p = picture => p,
+            };
+            let (true, Some(svc), Some(ed)) = (there, weak.upgrade(), ed.upgrade()) else { break };
+            svc.follow_ground(&ed).await;
+        }
+    });
 }
 
 /// The project's library folder as the watcher names it.
@@ -998,6 +1049,37 @@ pub(crate) fn commit(
     Ok(done.len())
 }
 
+/// Copies the pictures `names` of a scene's folder into another scene's. One that is in neither
+/// is left: the edit that names it says so. Another picture of the same name there refuses all of
+/// them before any is copied.
+fn copy_pictures(from: &Path, to: &Path, names: &[String]) -> Result<(), String> {
+    let said = |p: &Path, e: &std::io::Error| {
+        format!("{} could not be read ({})", p.display(), gz_base::io_reason(e))
+    };
+    let mut missing = Vec::new();
+    for name in names {
+        let (a, b) = (from.join(name), to.join(name));
+        if a == b || !a.is_file() {
+            continue;
+        }
+        if !b.exists() {
+            missing.push((a, b));
+        } else if std::fs::read(&a).map_err(|e| said(&a, &e))?
+            != std::fs::read(&b).map_err(|e| said(&b, &e))?
+        {
+            return Err(format!(
+                "{} is another picture than the one of that name the voxel terrain reads: move it away, or save the scene under another name",
+                b.display()
+            ));
+        }
+    }
+    for (a, b) in missing {
+        let copied = b.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::copy(&a, &b));
+        copied.map_err(|e| format!("{} could not be copied ({})", a.display(), gz_base::io_reason(&e)))?;
+    }
+    Ok(())
+}
+
 /// The save: the files worked out off the store (against the documents the scene was read from,
 /// unless `file` is another one - a Save As writes everything), written on the IO pool, then
 /// the store marked saved. Answers the files written or removed.
@@ -1032,9 +1114,17 @@ pub async fn save_scene(
     let watch = gz_project::Project::of(editor).ok().map(|(_, p)| p.tree.changes().clone());
     let f = file.clone();
     let out = plan.files.clone();
+    // a scene saved as another one takes the pictures of its voxel terrain with it
+    let pictures = (!same).then(|| crate::objects::voxels::folder(&snap)).flatten();
+    let pictures = pictures.map(|from| (from, crate::objects::voxels::pictures(&snap)));
     let (written, stamp) = editor
         .exec
-        .io(move || commit(&f, &out, watch.as_ref()).map(|written| (written, files_stamp(&f))))
+        .io(move || {
+            if let Some((from, names)) = pictures {
+                copy_pictures(&from, &format::folder_of(&f), &names)?;
+            }
+            commit(&f, &out, watch.as_ref()).map(|written| (written, files_stamp(&f)))
+        })
         .await?;
     svc.layers_looked(&stamp);
     let mut after = plan.after;
@@ -1402,6 +1492,25 @@ mod tests {
             }
         }
         t
+    }
+
+    #[test]
+    fn a_picture_goes_along_unless_another_of_its_name_is_there() {
+        let root = std::env::temp_dir().join(format!("gz-pictures-{}", std::process::id()));
+        let (from, to) = (root.join("a"), root.join("b"));
+        std::fs::create_dir_all(from.join("maps")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        for (name, bytes) in [("one.png", "1"), ("maps/two.png", "2"), ("three.png", "3")] {
+            std::fs::write(from.join(name), bytes).unwrap();
+        }
+        std::fs::write(to.join("three.png"), "other").unwrap();
+        let all = ["one.png", "maps/two.png", "gone.png", "three.png"].map(str::to_owned);
+        let why = copy_pictures(&from, &to, &all).unwrap_err();
+        assert!(why.contains("three.png is another picture") && !to.join("one.png").exists(), "{why}");
+        std::fs::write(to.join("three.png"), "3").unwrap();
+        copy_pictures(&from, &to, &all).unwrap();
+        assert_eq!(std::fs::read(to.join("maps/two.png")).unwrap(), b"2");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     fn read(t: &Texts, keep: Option<format::Keep<'_>>) -> format::Read {

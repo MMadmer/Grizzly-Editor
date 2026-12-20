@@ -25,6 +25,7 @@
 //!   window brought forward by a second start;
 //! - [`rename_in_place`], [`NamedEvent`] - the editor's own update: a rename that never copies,
 //!   and the signal of the restarted editor;
+//! - [`VoxelLib`] - the linked game's `xrVoxel.dll`: voxel terrains, made by the game's own code;
 //! - [`user_ui_language`] - the language the user reads Windows in: the window's language when
 //!   the author leaves it to the system.
 
@@ -41,6 +42,7 @@ mod registry;
 mod stack;
 mod system;
 mod update;
+mod voxel;
 
 pub use caption::{CaptionHitTest, CaptionShape, PxRect, hit_test, install_caption_hit_test};
 pub use console::{ConsoleStreams, attach_parent_console, on_console_end};
@@ -55,6 +57,12 @@ pub use registry::{Association, delete_user_key, installed_game_roots, long_path
 pub use stack::{current_thread_id, symbol_names, thread_stack};
 pub use system::{ProcessMemory, SystemInfo, computer_names, process_memory, system_info};
 pub use update::{NamedEvent, rename_in_place};
+pub use voxel::{
+    VOXEL_ABI, VOXEL_CHUNK, VOXEL_HEIGHT, VOXEL_LEVELS, VOXEL_MATERIALS, VOXEL_NO_MATERIAL, VOXEL_PATH,
+    VOXEL_UNIT, VoxelBox, VoxelCollider, VoxelDesc, VoxelEditInfo, VoxelField, VoxelFrame, VoxelGrid,
+    VoxelHit, VoxelLib, VoxelLibError, VoxelMaterial, VoxelMesh, VoxelOp, VoxelOpKind, VoxelShape,
+    VoxelStats, VoxelStream, VoxelVertex,
+};
 
 use std::io;
 use std::time::{Duration, SystemTime};

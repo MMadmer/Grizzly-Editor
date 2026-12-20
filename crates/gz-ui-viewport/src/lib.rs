@@ -16,7 +16,7 @@
 //! - **The mode decides a left press** (`gz_scene::SceneMode`, the scene's view state): Select
 //!   picks any visible, unlocked object, draws a marquee with Ctrl and drags the gizmo; Place puts
 //!   down the armed thing ([`place`]); Paint paints the layer its panel picked (`bulktools`);
-//!   Zones draws the visibility cells ([`objtools`]). Picks and placements run on the pools and
+//!   Zones draws the visibility cells ([`objtools`]); Sculpt shapes the voxel terrain (`sculpt`). Picks and placements run on the pools and
 //!   send `gz_scene::SceneCmd`s or the scene's commands; a drag is one undo step.
 //! - **The gizmo** ([`gizmo`]) is pure: its handles on the screen, the hit test, what a drag of
 //!   each handle does in World or Local space.
@@ -39,6 +39,7 @@
 //! capture_preview(editor).await           preview.png: a pass of its own, no helpers
 //! Placeable, PlaceKind, arm, armed        what the Place panel drags and arms
 //! brush / set_brush                       the Paint mode's brush, for its panel
+//! sculpt / set_sculpt                     Sculpt mode's brush; sculpt_edit: the edit picked in its list
 //! placing / set_placing                   Place mode up or not
 //! register(reg), install(b)               the commands; the actions and Preferences > Viewport
 //! play_particles(editor, names, on).await particle systems played in the viewport
@@ -58,6 +59,7 @@ pub mod draw_aimap;
 pub mod draw_details;
 mod draw_extra;
 pub mod draw_particles;
+pub mod draw_voxels;
 pub mod draw_wallmarks;
 mod gesture;
 pub mod gizmo;
@@ -68,6 +70,7 @@ pub mod objtools;
 mod pane;
 pub mod place;
 mod prefs;
+mod sculpt;
 mod service;
 mod session;
 mod shots;
@@ -80,4 +83,8 @@ pub use menus::view_menu;
 pub use objtools::{placing, set_placing};
 pub use pane::ViewportPane;
 pub use place::{Kind as PlaceKind, Placeable, arm, armed};
-pub use service::{Brush, ViewMode, Viewport, brush, capture_preview, set_brush};
+pub use sculpt::{RADIUS as SCULPT_RADIUS, SculptBrush, SculptTool};
+pub use service::{
+    Brush, ViewMode, Viewport, brush, capture_preview, sculpt, sculpt_edit, set_brush, set_sculpt,
+    set_sculpt_edit,
+};

@@ -764,9 +764,8 @@ fn breakables(
     rng: &mut Random,
     out: &mut Exported,
 ) -> Result<bool> {
-    let Some(bb) = tool_box(scene, lib) else {
-        return Ok(false);
-    };
+    // a level of terrain alone has no static object to take parts from
+    let Some(bb) = tool_box(scene, lib) else { return Ok(true) };
     let mut ex = Extractor::new(2);
     ex.init(&bb, ENGINE_EPS_L);
     let mut ok = gather(scene, lib, engine, mtl_flags::BREAKABLE, false, &mut ex, &mut out.log);
@@ -838,9 +837,8 @@ fn climables(
     rng: &mut Random,
     out: &mut Exported,
 ) -> Result<bool> {
-    let Some(bb) = tool_box(scene, lib) else {
-        return Ok(false);
-    };
+    // a level of terrain alone has no static object to take parts from
+    let Some(bb) = tool_box(scene, lib) else { return Ok(true) };
     let mut ex = Extractor::new(i32::MAX as u32);
     ex.init(&bb, ENGINE_EPS_L);
     let ok = gather(scene, lib, engine, mtl_flags::CLIMABLE, true, &mut ex, &mut out.log);

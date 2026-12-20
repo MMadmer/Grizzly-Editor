@@ -187,6 +187,7 @@ pub fn default_options(editor: &Editor) -> Options {
         stock: false,
         game_level: false,
         pieces: false,
+        ground: fingerprint::GroundStamps::default(),
     }
 }
 
@@ -373,7 +374,7 @@ impl LevelBuild {
         let media = fingerprint::known_media(editor);
         let made = move || {
             let library = fingerprint::library_stamp_known(&snap, &lib, media.as_ref());
-            let opts = Options { library, ..opts };
+            let opts = Options { library, ground: crate::voxels::stamps(&snap, &lib), ..opts };
             status_of(&snap, &lb2.hashes, record.as_deref(), &opts)
         };
         match query.get(&(), rev, made) {
@@ -409,8 +410,13 @@ impl LevelBuild {
         let media = fingerprint::known_media(editor);
         query
             .fresh(&(), rev, move || {
-                let library = lib.map_or(0, |l| fingerprint::library_stamp_known(&scene, &l, media.as_ref()));
-                status_of(&scene, &lb2.hashes, record.as_deref(), &Options { library, ..opts })
+                let (library, ground) = lib
+                    .map(|l| {
+                        let library = fingerprint::library_stamp_known(&scene, &l, media.as_ref());
+                        (library, crate::voxels::stamps(&scene, &l))
+                    })
+                    .unwrap_or_default();
+                status_of(&scene, &lb2.hashes, record.as_deref(), &Options { library, ground, ..opts })
             })
             .await
     }
@@ -471,6 +477,7 @@ pub fn needed(scene: &SceneState, step: Step) -> bool {
             scene.bulk.details.as_ref().is_some_and(|d| !d.model.slots.is_empty())
         }
         Step::Piece => has_authored_static(scene),
+        Step::Voxels => crate::voxels::has(scene),
         _ => true,
     }
 }
@@ -521,6 +528,7 @@ pub fn not_needed_why(scene: &SceneState, step: Step, opts: &Options) -> Option<
         Step::Details | Step::DetailLight if !needed(scene, step) => {
             Some("The scene has no detail objects.".to_owned())
         }
+        Step::Voxels if !needed(scene, step) => Some("The scene has no voxel terrain.".to_owned()),
         Step::Piece if !opts.game_level => Some(
             "The level is the module's own: it is built whole, and a piece is what a module adds to a level of the linked game."
                 .to_owned(),
@@ -642,9 +650,9 @@ fn why_stale(
     rec: &crate::state::StepRecord,
     before: &[StepStatus],
 ) -> String {
-    if let Some(n) =
-        step.needs().iter().find_map(|n| before.iter().find(|s| s.step == *n && s.state != StepState::Fresh))
-    {
+    if let Some(n) = step.needs().iter().find_map(|n| {
+        before.iter().find(|s| s.step == *n && !matches!(s.state, StepState::Fresh | StepState::NotNeeded))
+    }) {
         return format!("{} is not fresh.", n.title);
     }
     // where the light was baked is no difference of what was built
@@ -671,12 +679,28 @@ fn why_stale(
             return "A model the level's objects are made from changed.".to_owned();
         }
     }
+    // the record of the light holds the ground it met
+    if step == Step::Light && rec.library != opts.ground.light {
+        let ground = fingerprint::GroundStamps { light: rec.library, ..opts.ground };
+        let then = Options { ground, ..opts.clone() };
+        if Some(rec.fingerprint) == fingerprint::steps(scene, objects, &then).get(&step).copied() {
+            return "The voxel terrain near the level's static objects changed.".to_owned();
+        }
+    }
+    if step == Step::Voxels && rec.library != opts.ground.objects {
+        let ground = fingerprint::GroundStamps { objects: rec.library, ..opts.ground };
+        let then = Options { ground, ..opts.clone() };
+        if Some(rec.fingerprint) == fingerprint::steps(scene, objects, &then).get(&step).copied() {
+            return "The static objects the light's ground is made fine near changed.".to_owned();
+        }
+    }
     let moved = record.map(|r| fingerprint::changes(step, &r.objects, objects)).unwrap_or_default();
     if !moved.is_empty() {
         return format!("{}.", capital(&moved));
     }
     match step {
         Step::AiMap => "The AI map or its settings changed.".to_owned(),
+        Step::Voxels => "A picture of the voxel terrain changed.".to_owned(),
         Step::Details => "The detail objects changed.".to_owned(),
         Step::Geometry => "The level's build settings, lights or wallmarks changed.".to_owned(),
         Step::Game => "The level's settings changed.".to_owned(),
@@ -727,7 +751,7 @@ mod tests {
                     seconds: 0.0,
                     quality: opts.quality,
                     flags: opts.flags.clone(),
-                    library: if step.classes().contains(&ObjClass::SceneObject) { opts.library } else { 0 },
+                    library: opts.recorded(step),
                     failed: None,
                     files: Vec::new(),
                 },
@@ -767,7 +791,7 @@ mod tests {
         let fresh = HashCache::default();
         assert!(status_of(&s, &fresh, Some(&again), &opts).to_build().is_empty());
         // without a record everything is to build but the details and the piece (the scene has neither)
-        assert_eq!(status_of(&s, &fresh, None, &opts).to_build().len(), Step::ORDER.len() - 3);
+        assert_eq!(status_of(&s, &fresh, None, &opts).to_build().len(), Step::ORDER.len() - 4);
     }
 
     #[test]

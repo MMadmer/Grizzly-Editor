@@ -145,11 +145,14 @@ pub fn build_game_graph_until(
         return Err(BuildError::new("The level has too many game graph points."));
     }
     log.info("Building cross table");
-    let (results, distances) = cross_distances(nav, &vertices, stop).ok_or_else(BuildError::stopped)?;
+    let (mut results, mut distances) =
+        cross_distances(nav, &vertices, stop).ok_or_else(BuildError::stopped)?;
+    if nav.has_spares() {
+        give_to_neighbours(nav, &mut results, &mut distances);
+    }
     let cell = nav.header.cell_size;
     let mut cells: Vec<u8> = Vec::with_capacity(nav.count() as usize * 6);
-    for (i, &g) in results.iter().enumerate().take(nav.count() as usize) {
-        let d = distances.get(g as usize).and_then(|row| row.get(i)).copied().unwrap_or(u32::MAX);
+    for (&g, &d) in results.iter().zip(&distances) {
         cells.extend_from_slice(&(g as u16).to_le_bytes());
         cells.extend_from_slice(&(d as f32 * cell).to_le_bytes());
     }
@@ -201,9 +204,42 @@ pub fn build_game_graph_until(
     Ok(LevelGameGraph { graph, points: kept, log })
 }
 
+/// On a level whose ground changes while the game runs, every node no graph point reaches - the
+/// spares among them - gets the game vertex of the nearest cells that have one: somebody may stand
+/// there later.
+fn give_to_neighbours(nav: &LevelNav, owner: &mut [u32], distance: &mut [u32]) {
+    let row = nav.header.row_length();
+    let cells = row.saturating_mul(nav.header.column_length());
+    let mut ring: Vec<u32> = (0..nav.count()).filter(|i| distance[*i as usize] != u32::MAX).collect();
+    let mut next: Vec<u32> = Vec::new();
+    while !ring.is_empty() {
+        for &id in &ring {
+            let Some(xz) = nav.nodes.get(id as usize).map(|n| n.xz) else { continue };
+            let z = xz % row;
+            let beside = [
+                (z > 0).then(|| xz - 1),
+                (z + 1 < row).then(|| xz + 1),
+                xz.checked_sub(row),
+                xz.checked_add(row).filter(|c| *c < cells),
+                // a floor over the cell, or the ground under it
+                Some(xz),
+            ];
+            for other in beside.into_iter().flatten().flat_map(|c| nav.at_cell(c)) {
+                if distance[other as usize] == u32::MAX {
+                    owner[other as usize] = owner[id as usize];
+                    distance[other as usize] = distance[id as usize] + 1;
+                    next.push(other);
+                }
+            }
+        }
+        std::mem::swap(&mut ring, &mut next);
+        next.clear();
+    }
+}
+
 /// `fill_marks` + `fill_distances` + `iterate_distances`: per level vertex the game vertex that
-/// owns it, and per game vertex its walking distance in cells to every level vertex it owns.
-fn cross_distances(nav: &LevelNav, vertices: &[Vertex], stop: Stop<'_>) -> Option<(Vec<u32>, Vec<Vec<u32>>)> {
+/// owns it and its walking distance to it in cells; `u32::MAX` where no graph point reaches.
+fn cross_distances(nav: &LevelNav, vertices: &[Vertex], stop: Stop<'_>) -> Option<(Vec<u32>, Vec<u32>)> {
     let n = nav.count() as usize;
     // what no graph point reaches stays marked: the walks never enter it
     let mut marks = vec![false; n];
@@ -222,33 +258,28 @@ fn cross_distances(nav: &LevelNav, vertices: &[Vertex], stop: Stop<'_>) -> Optio
     for m in &mut marks {
         *m = !*m;
     }
-    let mut distances: Vec<Vec<u32>> = vec![vec![u32::MAX; n]; vertices.len()];
+    // the distance to the vertex that owns it: the only one of a vertex's that is ever asked for
+    let mut distances = vec![u32::MAX; n];
     let mut results = vec![0u32; n];
     let (mut current, mut next_fringe): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
-    for g in 0..vertices.len() {
+    for (g, vertex) in vertices.iter().enumerate() {
         if stop() {
             return None;
         }
-        let lv = vertices[g].level_vertex;
-        let owner = results[lv as usize] as usize;
-        distances[owner][lv as usize] = u32::MAX;
-        distances[g].fill(u32::MAX);
+        let lv = vertex.level_vertex;
+        distances[lv as usize] = u32::MAX;
         current.clear();
         current.push(lv);
         let mut curr_dist = 0u32;
         while !current.is_empty() {
             for &id in &current {
                 results[id as usize] = g as u32;
-                distances[g][id as usize] = curr_dist;
+                distances[id as usize] = curr_dist;
                 for nx in nav.links(id) {
                     if !nav.valid_id(nx) || marks[nx as usize] {
                         continue;
                     }
-                    if distances[g][nx as usize] <= curr_dist {
-                        continue;
-                    }
-                    let owner = results[nx as usize] as usize;
-                    if distances[owner][nx as usize] <= curr_dist + 1 {
+                    if distances[nx as usize] <= curr_dist + 1 {
                         continue;
                     }
                     next_fringe.push(nx);
@@ -728,6 +759,127 @@ pub(crate) mod tests {
         assert_eq!(a_cells, 6);
         assert_eq!(g.graph.vertices[0].edge_offset, 2 * VERTEX_SIZE);
         assert_eq!(g.graph.vertices[1].edge_offset, 2 * VERTEX_SIZE + EDGE_SIZE);
+    }
+
+    /// The walks with a whole row of distances per graph point, as the table was first made.
+    fn cross_by_rows(nav: &LevelNav, vertices: &[Vertex]) -> (Vec<u32>, Vec<u32>) {
+        let n = nav.count() as usize;
+        let mut marks = vec![false; n];
+        let mut stack: Vec<u32> = vertices.iter().map(|v| v.level_vertex).collect();
+        while let Some(id) = stack.pop() {
+            if !std::mem::replace(&mut marks[id as usize], true) {
+                stack.extend(nav.links(id).into_iter().filter(|l| nav.valid_id(*l)));
+            }
+        }
+        for m in &mut marks {
+            *m = !*m;
+        }
+        let mut rows = vec![vec![u32::MAX; n]; vertices.len()];
+        let mut owner = vec![0u32; n];
+        for (g, v) in vertices.iter().enumerate() {
+            let lv = v.level_vertex as usize;
+            rows[owner[lv] as usize][lv] = u32::MAX;
+            rows[g].fill(u32::MAX);
+            let (mut ring, mut dist) = (vec![v.level_vertex], 0u32);
+            while !ring.is_empty() {
+                let mut next = Vec::new();
+                for &id in &ring {
+                    owner[id as usize] = g as u32;
+                    rows[g][id as usize] = dist;
+                    for l in nav.links(id).into_iter().filter(|l| nav.valid_id(*l)) {
+                        let at = l as usize;
+                        if marks[at] || rows[g][at] <= dist || rows[owner[at] as usize][at] <= dist + 1 {
+                            continue;
+                        }
+                        next.push(l);
+                        marks[at] = true;
+                    }
+                }
+                for &id in &ring {
+                    marks[id as usize] = false;
+                }
+                ring = next;
+                dist += 1;
+            }
+        }
+        let distance = owner.iter().enumerate().map(|(i, g)| rows[*g as usize][i]).collect();
+        (owner, distance)
+    }
+
+    #[test]
+    fn one_row_of_distances_answers_what_a_row_per_graph_point_did() {
+        let mut lg = grid(40, 30, [1; 16]);
+        let invalid = gz_fmt_level::NodeLayout::of(lg.header.version).unwrap().invalid_link();
+        // walls at random, one way and both, and an island no graph point reaches
+        let mut seed = 0x2545_f491u32;
+        let mut roll = |n: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % n
+        };
+        let mut nodes = lg.nodes.to_vec();
+        for (i, n) in nodes.iter_mut().enumerate() {
+            for l in &mut n.links {
+                if roll(4) == 0 || i < 3 || *l < 3 {
+                    *l = invalid;
+                }
+            }
+        }
+        lg.nodes = nodes.into();
+        let nav = LevelNav::new(&lg);
+        let vertices: Vec<Vertex> = (0..25)
+            .map(|_| Vertex {
+                point: Vec3::ZERO,
+                level_vertex: 3 + roll(nav.count() - 3),
+                types: [0; 4],
+                edges: Vec::new(),
+            })
+            .collect();
+        let (owner, distance) = cross_distances(&nav, &vertices, NEVER).unwrap();
+        assert_eq!((owner, distance.clone()), cross_by_rows(&nav, &vertices));
+        assert!(distance[..3].iter().all(|d| *d == u32::MAX) && distance.iter().any(|d| *d > 5));
+    }
+
+    #[test]
+    fn a_spare_node_belongs_to_the_graph_point_of_its_neighbours() {
+        use gz_fmt_level::{Aabb, ChangingGround, export_changing_graph};
+        // a strip of five nodes in a ground of five by four cells
+        let nodes: Vec<AiMapNode> = (0..5u32)
+            .map(|x| {
+                let mut n = AiMapNode::new(Vec3::new(x as f32, 0.0, 0.0), Vec3::Y);
+                n.links = [(x > 0).then(|| x - 1), None, (x < 4).then(|| x + 1), None];
+                n
+            })
+            .collect();
+        let params = AiParams { patch_size: 1.0, test_height: 1.0, can_up: 1.5, can_down: 4.0 };
+        let ground = ChangingGround {
+            room: Aabb::new(Vec3::new(0.0, -5.0, 0.0), Vec3::new(4.0, 5.0, 3.0)),
+            height: &|_, _| 1.0,
+            on_ground: &|_| true,
+        };
+        let lg = export_changing_graph(&nodes, &params, [1; 16], &ground).unwrap();
+        let nav = LevelNav::new(&lg);
+        assert_eq!(nav.count(), 20);
+        assert_eq!((0..20).filter(|i| nav.spare(*i)).count(), 15);
+        // a place over a spare is the nearest node one can stand on
+        let found = nav.vertex_full(Vec3::new(2.0, 1.0, 3.0));
+        assert!(!nav.spare(found));
+        assert_eq!(nav.vertex_position(found).x.round() as i32, 2);
+
+        let points = vec![point("a", 0.0, 0.0, "", ""), point("b", 4.0, 0.0, "", "")];
+        let g = build_game_graph(&nav, &points, "l01", [1; 16], [2; 16]).unwrap();
+        let table = &g.graph.cross_tables[0];
+        for id in 0..nav.count() {
+            let (owner, distance) = table.cell(id).unwrap();
+            let p = nav.vertex_position(id);
+            let (near, far) = (p.x.round(), p.z.round());
+            if near < 2.0 {
+                assert_eq!((owner, distance), (0, near + far), "{p}");
+            } else if near > 2.0 {
+                assert_eq!((owner, distance), (1, 4.0 - near + far), "{p}");
+            }
+        }
     }
 
     /// A game graph of two levels, as a linked game's `all.spawn` holds one.

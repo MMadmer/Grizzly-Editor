@@ -12,7 +12,7 @@ use gz_scene::{SceneMode, SceneService};
 use gz_ui::Icon;
 
 use crate::gizmo::{GizmoType, Space};
-use crate::service::{SHOW_FLAGS, ViewMode, Viewport};
+use crate::service::{SHOW_FLAGS, SculptStroke, ViewMode, Viewport};
 
 /// The tab the viewport's keys are live on.
 pub const LEVEL: &[&str] = &["level"];
@@ -20,6 +20,8 @@ const TAB: Scope = Scope::Tab(LEVEL);
 
 /// Esc while a mode other than Select is up. The level's Deselect All takes the key after it.
 pub const LEAVE_MODE: &str = "viewport.leave_mode";
+/// Esc while the Sculpt brush is down: before the mode is left.
+pub const DROP_STROKE: &str = "viewport.drop_stroke";
 const GROUP: &str = "Viewport";
 
 fn mode(cx: &ActionCx<'_>) -> Option<SceneMode> {
@@ -176,6 +178,30 @@ fn tool_is(cx: &ActionCx<'_>, g: GizmoType) -> bool {
     read(cx, |s| s.gizmo == g).unwrap_or(false)
 }
 
+/// The modes whose brush has a radius of its own: Foliage and Sculpt.
+fn has_brush(cx: &ActionCx<'_>) -> Enabled {
+    if !on_level(cx).on() {
+        return on_level(cx);
+    }
+    Enabled::when(
+        mode(cx).is_some_and(|m| matches!(m, SceneMode::Details | SceneMode::Sculpt)),
+        "Pick the Foliage or the Sculpt brush first.",
+    )
+}
+
+/// The brush of the mode, so many times as large.
+fn brush_size(cx: &ActionCx<'_>, by: f32) -> Args {
+    let (key, now) = match mode(cx) {
+        Some(SceneMode::Sculpt) => ("sculpt_radius", read(cx, |s| s.sculpt.radius)),
+        _ => ("brush_radius", read(cx, |s| s.brush.radius)),
+    };
+    let next = now.unwrap_or(4.0) * by;
+    view_args(&[(
+        key,
+        json!(if next < 10.0 { (next * 100.0).round() / 100.0 } else { (next * 10.0).round() / 10.0 }),
+    )])
+}
+
 /// Every action of the viewport.
 #[must_use]
 #[allow(clippy::too_many_lines)]
@@ -198,9 +224,33 @@ pub fn actions() -> Vec<Action> {
             .checked(|cx| checked_mode(cx, |m| m.layer().is_some())),
         act!("viewport.mode_zones", "Zones Mode", "scene.mode", Icon::Sector, const { &[Chord::shift(Key::Num4)] }, on_level, { "mode": "zones" })
             .checked(|cx| checked_mode(cx, |m| m == SceneMode::Zones)),
+        act!("viewport.mode_sculpt", "Sculpt Mode", "scene.mode", Icon::Sculpt, const { &[Chord::shift(Key::Num5)] }, on_level, { "mode": "sculpt" })
+            .checked(|cx| checked_mode(cx, |m| m == SceneMode::Sculpt)),
+        Action::new("viewport.brush_smaller", "Smaller Brush", GROUP, "viewport.view")
+            .keys(const { &[Chord::new(Key::OpenBracket)] })
+            .scope(TAB)
+            .args(|cx| brush_size(cx, 1.0 / 1.25))
+            .enabled(has_brush),
+        Action::new("viewport.brush_larger", "Larger Brush", GROUP, "viewport.view")
+            .keys(const { &[Chord::new(Key::CloseBracket)] })
+            .scope(TAB)
+            .args(|cx| brush_size(cx, 1.25))
+            .enabled(has_brush),
+        Action::new(DROP_STROKE, "Drop the Stroke", GROUP, "viewport.view")
+            .keys(const { &[Chord::new(Key::Escape)] })
+            .scope(TAB)
+            .args(|_| view_args(&[("drop_stroke", json!(true))]))
+            .enabled(|cx| {
+                if !on_level(cx).on() {
+                    return on_level(cx);
+                }
+                let under_way = read(cx, |s| s.stroke == SculptStroke::UnderWay);
+                Enabled::when(under_way == Some(true), "No stroke of the Sculpt brush is under way.")
+            }),
         Action::new(LEAVE_MODE, "Back to Select Mode", GROUP, "scene.mode")
             .icon(Icon::Select)
             .keys(const { &[Chord::new(Key::Escape)] })
+            .after(DROP_STROKE)
             .scope(TAB)
             .args(|_| view_args(&[("mode", json!("select"))]))
             .enabled(|cx| {
@@ -383,8 +433,13 @@ pub fn actions() -> Vec<Action> {
 }
 
 /// The modes' actions in the mode control's order.
-pub const MODES: [&str; 4] =
-    ["viewport.mode_select", "viewport.mode_place", "viewport.mode_paint", "viewport.mode_zones"];
+pub const MODES: [&str; 5] = [
+    "viewport.mode_select",
+    "viewport.mode_place",
+    "viewport.mode_paint",
+    "viewport.mode_zones",
+    "viewport.mode_sculpt",
+];
 
 /// The viewport's words in Russian.
 pub const RU: &str = include_str!("ru.lua");
@@ -403,7 +458,7 @@ mod tests {
     use super::actions;
 
     /// Every action lives in the group Viewport on the Level tab, no two share an id, and no two
-    /// take the same key.
+    /// take the same key but those that say which of them goes first.
     #[test]
     fn every_action_has_its_own_id_and_keys() {
         let all = actions();
@@ -412,7 +467,8 @@ mod tests {
             assert!(a.id.starts_with("viewport."), "{}", a.id);
             for b in all.iter().skip(i + 1) {
                 assert_ne!(a.id, b.id);
-                assert!(a.keys.iter().all(|k| !b.keys.contains(k)), "{} and {} share a key", a.id, b.id);
+                let apart = a.keys.iter().all(|k| !b.keys.contains(k));
+                assert!(apart || a.steps_with(b, &all), "{} and {} share a key", a.id, b.id);
             }
         }
         for m in super::MODES {

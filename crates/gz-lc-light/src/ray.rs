@@ -63,6 +63,12 @@ pub struct RayFace {
     pub uv: [Vec2; 3],
 }
 
+impl RayFace {
+    /// A face of no texture that lets no light through.
+    const SOLID: Self =
+        Self { face: None, cast_shadow: true, opaque: true, texture: u32::MAX, uv: [Vec2::ZERO; 3] };
+}
+
 /// A face that only casts a shadow: what a piece of a level is lit beside (the rest of the
 /// level's static geometry). Its corners in world space, its texture and texture coordinates, and
 /// whether it lets no light through; the ray model holds it, nothing else does.
@@ -73,6 +79,14 @@ pub struct Occluder {
     pub texture: u32,
     pub uv: [Vec2; 3],
     pub opaque: bool,
+}
+
+impl Occluder {
+    /// A face of no texture that lets no light through.
+    #[must_use]
+    pub fn solid(p: [Vec3; 3]) -> Self {
+        Self { p, texture: u32::MAX, uv: [Vec2::ZERO; 3], opaque: true }
+    }
 }
 
 /// The ray model.
@@ -454,8 +468,9 @@ impl RcastForm {
         shaders: &Shaders,
         materials: &[BuildMaterial],
         textures: &[BuildTexture],
+        ground: Option<&gz_fmt_level::BuildGround>,
     ) -> Result<RayModel> {
-        let faces = self
+        let mut faces: Vec<RayFace> = self
             .faces
             .iter()
             .map(|f| {
@@ -472,7 +487,17 @@ impl RcastForm {
                 }
             })
             .collect();
-        let model = RayModel::new(&self.verts, &self.tris, faces, Opacity::Linear, true)?;
+        let model = match ground {
+            None => RayModel::new(&self.verts, &self.tris, faces, Opacity::Linear, true)?,
+            Some(g) => {
+                faces.extend(std::iter::repeat_n(RayFace::SOLID, g.tris.len()));
+                let first = self.verts.len() as u32;
+                let verts = [self.verts.as_slice(), &g.verts].concat();
+                let tris: Vec<[u32; 3]> =
+                    self.tris.iter().copied().chain(g.tris.iter().map(|t| t.map(|i| i + first))).collect();
+                RayModel::new(&verts, &tris, faces, Opacity::Linear, true)?
+            }
+        };
         // the detail light asks boxes from many threads at once: the tree is made before
         model.pick();
         Ok(model)

@@ -39,6 +39,10 @@ pub struct KindOps {
     pub header: &'static str,
     /// The version this editor writes and the newest it reads.
     pub version: u32,
+    /// The version of a file that uses nothing newer, where the kind keeps one: an older file is
+    /// lifted to it, a file of it or of a later one is read as it is, and the kind's writer says a
+    /// later one only in a file that needs it. `None`: [`Self::version`].
+    pub plain: Option<u32>,
     /// What its reader accepts.
     pub limits: Limits,
     /// Steps from version n to n + 1, in order (the first lifts version 1); applied in memory
@@ -58,6 +62,12 @@ pub struct KindOps {
 }
 
 impl KindOps {
+    /// The version an older file is lifted to, and a file without a header gets.
+    #[must_use]
+    pub fn plain_version(&self) -> u32 {
+        self.plain.unwrap_or(self.version)
+    }
+
     /// An entry for one of the editor's own kinds: its name, extension, header and version from
     /// the kind table, an asset's limits, no migration, nothing known, no check.
     #[must_use]
@@ -67,6 +77,7 @@ impl KindOps {
             ext: kind.extension(),
             header: kind.header(),
             version: kind.version(),
+            plain: None,
             limits: Limits::asset(),
             migrations: &[],
             known: &[],

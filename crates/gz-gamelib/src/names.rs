@@ -49,6 +49,7 @@ impl LibraryNames {
         let file = match kind {
             "particle" => "particles.xr",
             "lightanim" => "lanims.xr",
+            "material" => "gamemtl.xr",
             "sound_env" => "senvironment.xr",
             _ => return false,
         };

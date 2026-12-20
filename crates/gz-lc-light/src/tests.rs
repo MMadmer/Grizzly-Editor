@@ -554,7 +554,7 @@ fn detail_scene() -> (DetailScene, Vec<DetailSlot>) {
         form.faces.push(RcFace { material: 0, ..RcFace::default() });
     }
     let header = DetailHeader { version: 3, object_count: 1, offs_x: 0, offs_z: 0, size_x: 2, size_z: 2 };
-    let scene = DetailScene::new(&form, shaders, materials, textures, lights, header).unwrap();
+    let scene = DetailScene::new(&form, shaders, materials, textures, lights, header, None).unwrap();
     let mut slot = DetailSlot::default();
     slot.set_heights(0.0, 1.0);
     for part in 0..4 {
@@ -565,6 +565,38 @@ fn detail_scene() -> (DetailScene, Vec<DetailSlot>) {
         slot.set_density(0, corner, 8);
     }
     (scene, vec![slot; 4])
+}
+
+#[test]
+fn a_slot_on_a_voxel_ground_stands_on_its_triangles_within_their_slack() {
+    let (scene, slots) = detail_scene();
+    let DetailScene { lights, shaders, materials, textures, header, .. } = scene;
+    // the same floor and roof as the ground of a terrain, 0.4 m under what the slots say
+    let quad = |y: f32, a: f32, b: f32, up: bool| {
+        let p = [(a, a), (a, b), (b, b), (b, a)].map(|(x, z)| Vec3::new(x, y, z));
+        if up { [[p[0], p[1], p[2]], [p[0], p[2], p[3]]] } else { [[p[2], p[1], p[0]], [p[3], p[2], p[0]]] }
+    };
+    let faces = quad(-0.4, 0.0, 4.0, true).into_iter().chain(quad(10.0, 2.0, 4.0, false));
+    let lit = |slack: f32| {
+        let ground = gz_fmt_level::BuildGround::of(faces.clone(), slack);
+        let scene = DetailScene::new(
+            &RcastForm::default(),
+            shaders.clone(),
+            materials.clone(),
+            textures.clone(),
+            lights.clone(),
+            header,
+            Some(&ground),
+        )
+        .unwrap();
+        let mut slots = slots.clone();
+        let stats = details(&scene, &mut slots, None).unwrap();
+        (stats, slots[0].colors(), slots[3].colors())
+    };
+    let (stats, free, roofed) = lit(1.0);
+    assert_eq!(stats, DetailStats { lit: 4, empty: 0, no_ground: 0 });
+    assert_eq!((free, roofed), ([7, 7, 0, 0, 0], [0; 5]));
+    assert_eq!(lit(0.1).0.no_ground, 4);
 }
 
 #[test]

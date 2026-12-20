@@ -20,6 +20,7 @@ use crate::draw::{Built, GLOW_COLOR};
 use crate::draw_aimap::AiMapCache;
 use crate::draw_details::{self, DetailCache};
 use crate::draw_particles::{self, Particles};
+use crate::draw_voxels::{self, VoxelGround};
 use crate::draw_wallmarks::WallmarkCache;
 
 /// The glow test-visibility flag.
@@ -81,16 +82,23 @@ pub(crate) struct Input<'a> {
     pub state: &'a SceneState,
     pub lib: &'a Library,
     pub pick: Option<&'a ScenePick>,
-    pub assets: &'a Assets,
+    pub assets: &'a Arc<Assets>,
     pub camera: &'a Camera,
     pub size: [u32; 2],
     pub particles: Option<Arc<gz_particles::Library>>,
     /// Show AI Map.
     pub ai_map_shown: bool,
+    pub ground: &'a VoxelGround,
+    pub exec: &'a gz_task::Executors,
+    /// See [`draw_voxels::Pass`].
+    pub own_camera: bool,
+    pub whole: bool,
+    pub dresses: bool,
+    pub again: Arc<dyn Fn() + Send + Sync>,
 }
 
-/// Adds the extras to the pass's list. `true` while a particle system in view plays: the
-/// viewport keeps drawing then.
+/// Adds the extras to the pass's list. `true` while a particle system in view plays or chunks of
+/// the ground are on their way: the viewport keeps drawing then.
 pub(crate) fn extend(extras: &Extras, parts: &Particles, x: &Input<'_>, built: &mut Built) -> bool {
     let frustum = x.camera.frustum(x.size);
     let eye = x.camera.position;
@@ -108,6 +116,20 @@ pub(crate) fn extend(extras: &Extras, parts: &Particles, x: &Input<'_>, built: &
             shown: x.state.tools.part(ObjClass::Particles).visible,
         },
         &mut built.list,
+    );
+    let streaming = x.ground.draw(
+        &draw_voxels::Pass {
+            state: x.state,
+            lib: x.lib,
+            assets: x.assets,
+            exec: x.exec,
+            eye,
+            own_camera: x.own_camera,
+            whole: x.whole,
+            dresses: x.dresses,
+            again: x.again.clone(),
+        },
+        built,
     );
     glows(x, built);
     if x.ai_map_shown {
@@ -127,7 +149,7 @@ pub(crate) fn extend(extras: &Extras, parts: &Particles, x: &Input<'_>, built: &
         );
     });
     extras.wallmarks.with(|c| c.draw(x.state, x.assets, &frustum, eye, ssa_discard / 4.0, built));
-    playing
+    playing || streaming
 }
 
 /// The glow's sprite with its texture and shader at its radius - unless the
@@ -259,6 +281,9 @@ mod tests {
             let lib = Library::new(Vec::new());
             let assets = Assets::headless(gz_render::MaterialTable::default());
             let camera = Camera::look_at(Vec3::new(0.0, 10.0, -10.0), Vec3::ZERO);
+            let opts = gz_task::ExecOptions { async_threads: 1, cpu_threads: 1, io_threads: 1 };
+            let rt = gz_task::Runtime::start(opts).unwrap();
+            let (exec, ground) = (rt.exec(), VoxelGround::default());
             let input = Input {
                 state: &state,
                 lib: &lib,
@@ -268,6 +293,12 @@ mod tests {
                 size: [64, 64],
                 particles: None,
                 ai_map_shown: true,
+                ground: &ground,
+                exec: &exec,
+                own_camera: false,
+                whole: false,
+                dresses: true,
+                again: Arc::new(|| ()),
             };
             std::thread::scope(|s| {
                 for _ in 0..4 {

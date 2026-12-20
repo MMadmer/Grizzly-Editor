@@ -277,8 +277,12 @@ pub fn draw(d: &MapData) -> Map {
     // the ground is what covers the map: an object over a third of it is drawn as relief, not
     // as a thing with a colour of its own
     let total = u64::from(w) * u64::from(h);
-    let is_ground: Vec<bool> =
-        d.objects.iter().zip(&cover).map(|(o, c)| o.kind == "terrain" || c.0 * 3 > total).collect();
+    let is_ground: Vec<bool> = d
+        .objects
+        .iter()
+        .zip(&cover)
+        .map(|(o, c)| matches!(o.kind, "terrain" | "voxels") || c.0 * 3 > total)
+        .collect();
     let colours: Vec<Rgba> = d
         .objects
         .iter()

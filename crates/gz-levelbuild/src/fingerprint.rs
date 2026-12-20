@@ -377,6 +377,34 @@ fn marks_hash(h: &mut Stable, scene: &SceneState) {
     }
 }
 
+/// What of a voxel terrain the steps read: its ground, and the part of it the light of the static
+/// objects meets - an edit far from all of them leaves their light as it is - with where those
+/// objects stand: the light's ground is finer there. 0: there is none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GroundStamps {
+    pub whole: u64,
+    pub light: u64,
+    pub objects: u64,
+}
+
+impl GroundStamps {
+    /// What `step` reads of it.
+    #[must_use]
+    pub fn read_by(self, step: Step) -> u64 {
+        match step {
+            Step::Voxels if self.whole != 0 => {
+                let mut h = Stable::new();
+                h.word(self.whole);
+                h.word(self.objects);
+                h.finish()
+            }
+            Step::AiMap => self.whole,
+            Step::Light => self.light,
+            _ => 0,
+        }
+    }
+}
+
 /// The layers and settings a step reads besides objects, hashed.
 fn layers(scene: &SceneState, step: Step, opts: &Options) -> u64 {
     let mut h = Stable::new();
@@ -442,10 +470,16 @@ fn layers(scene: &SceneState, step: Step, opts: &Options) -> u64 {
             h.str(&built_flags(&opts.flags));
             h.str(&opts.game.to_lowercase());
         }
-        Step::DetailLight | Step::GameGraph | Step::SpawnLayer => {}
+        Step::Voxels | Step::DetailLight | Step::GameGraph | Step::SpawnLayer => {}
     }
     if let Some(t) = terrain_layers(scene, step) {
         h.word(t);
+    }
+    // a scene without a voxel terrain keeps the numbers it had before there were any
+    let ground = opts.ground.read_by(step);
+    if ground != 0 {
+        h.str("voxel terrain");
+        h.word(ground);
     }
     h.str(&level.level_path);
     h.finish()
@@ -502,7 +536,7 @@ pub fn steps(scene: &SceneState, objects: &Objects, opts: &Options) -> FxHashMap
             }
         }
         h.word(layers(scene, step, opts));
-        for need in step.needs() {
+        for need in step.needs().iter().filter(|n| **n != Step::Voxels || crate::voxels::has(scene)) {
             h.word(out.get(need).copied().unwrap_or(0));
         }
         out.insert(step, h.finish());

@@ -78,13 +78,14 @@ pub fn is_raw(rel: &str, beside: impl Fn(&str) -> bool) -> bool {
 
 /// The level build's own files in a level folder: what the compiler reads and the build keeps for
 /// itself, never what the game does.
-const LEVEL_BUILD_FILES: [&str; 9] = [
+const LEVEL_BUILD_FILES: [&str; 10] = [
     "build.prj",
     "build.state",
     "build.report",
     "build.lights",
     "build.cform",
     "build.details",
+    "build.ground",
     "build.err",
     "level_stat.tga",
     "level_stat.txt",

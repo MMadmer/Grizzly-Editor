@@ -751,7 +751,11 @@ fn pass_order(p: Pass) -> u8 {
 }
 
 fn instance_gpu(model: &Mat4, inst: &Instance, bones_at: u32) -> InstanceGpu {
-    gpu_of(model, inst.tint, inst.id, inst.flags, bones_at)
+    let mut gpu = gpu_of(model, inst.tint, inst.id, inst.flags, bones_at);
+    for (column, v) in gpu.normal.iter_mut().zip(inst.morph) {
+        column[3] = v;
+    }
+    gpu
 }
 
 fn gpu_of(model: &Mat4, tint: Color, id: u32, flags: InstanceFlags, bones_at: u32) -> InstanceGpu {

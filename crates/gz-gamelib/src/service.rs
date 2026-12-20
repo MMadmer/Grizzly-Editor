@@ -408,6 +408,10 @@ pub fn watch(editor: &Arc<Editor>) {
             if changed {
                 // a model asset over a model of the game is made of a file that may be another now
                 gz_media::forget_game_models(&ed);
+                // the voxel terrain's ground is made by the game's own library
+                if let Some(svc) = ed.project_opt().and_then(|s| s.services.get::<gz_scene::SceneService>()) {
+                    svc.follow_ground(&ed).await;
+                }
                 GameLibrary::refresh(&ed).await;
                 // the look itself may have read the index: what it looked at is what was watched
                 *me.watched.lock() = (root, GameLibrary::game_rev(&ed));

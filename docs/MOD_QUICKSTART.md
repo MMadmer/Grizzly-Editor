@@ -348,7 +348,9 @@ and visuals).
 
 **Terrain** is changed ground written as text: an object of `terrain.lua` (`scene.place kind=terrain` places one)
 over a rectangle, its heights from the ground under it (`base = "ground"`) changed by `edits` (flatten, rect,
-raise, ramp, smooth, noise), `cut = true` to replace the ground there. **Models, textures and sounds** are
+raise, ramp, smooth, noise), `cut = true` to replace the ground there. **The voxel terrain** is the ground of a level
+of the module's own, written the same way (`voxels.lua`: materials and a list of edits - height maps, hills, roads,
+caves), sculpted in the Sculpt mode and dug in the game. **Models, textures and sounds** are
 `.meshasset`, `.texasset` and `.sndasset` files beside their sources (`asset.import` brings a glTF, an OBJ, a
 picture or a sound in; a model's `parts` are a blockout); a scene object names a model asset by its path, and the
 module build publishes the media - `textures\<name>.dds`, `sounds\<name>.ogg`, a dynamic model's `.ogf` - beside a

@@ -140,7 +140,7 @@ fn unique_after(state: &SceneState, pref: &str, taken: &[String]) -> String {
 
 /// The box of the scene objects merged with the groups'.
 fn level_box(state: &SceneState, lib: &Library) -> Option<Aabb> {
-    let local = |r: &str| lib.cached(r).map(|o| o.bounds);
+    let local = |r: &str| lib.box_of(r);
     let mut out: Option<Aabb> = None;
     for class in [ObjClass::SceneObject, ObjClass::Group] {
         for o in state.of_class(class) {

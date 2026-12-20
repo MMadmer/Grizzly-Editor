@@ -218,6 +218,14 @@ fn indent(out: &mut String, n: usize) {
     out.extend(std::iter::repeat_n(' ', n));
 }
 
+/// Whether a value holds a list of steps - rows with an `op`, laid one after the other. Such a
+/// list reads from the top down, so it has a line for each row however short it is.
+pub(crate) fn holds_steps(v: &Value) -> bool {
+    let Value::Table(t) = v else { return false };
+    let row = |x: &Value| x.fields().iter().any(|(k, _)| k == "op");
+    t.arr.iter().any(|x| row(x) || holds_steps(x)) || t.fields.iter().any(|(_, x)| holds_steps(x))
+}
+
 /// Appends the pretty form: inline when it fits in what is left of the line, one
 /// entry per line otherwise.
 pub fn pretty_into(out: &mut String, v: &Value, ind: usize, first_line_used: usize) {
@@ -232,7 +240,7 @@ pub fn pretty_into(out: &mut String, v: &Value, ind: usize, first_line_used: usi
         return;
     };
     let mut one = String::new();
-    if inline_into(&mut one, v) && first_line_used + one.len() <= WIDTH {
+    if !holds_steps(v) && inline_into(&mut one, v) && first_line_used + one.len() <= WIDTH {
         out.push_str(&one);
         return;
     }
@@ -429,6 +437,17 @@ mod tests {
         assert_eq!(key("a-b"), "[\"a-b\"]");
         assert!(is_ident("_x9"));
         assert!(!is_ident(""));
+    }
+
+    #[test]
+    fn a_list_of_steps_has_a_line_for_each() {
+        let v =
+            crate::parse(r#"return { name = "a", edits = { { op = "dig", at = { 1, 2, 3 } } } }"#).unwrap();
+        let text = "{\n  name = \"a\",\n  edits = {\n    { op = \"dig\", at = { 1, 2, 3 } },\n  },\n}";
+        let mut out = String::new();
+        pretty_into(&mut out, &v, 0, 0);
+        assert_eq!(out, text);
+        assert!(inline(&v).is_some());
     }
 
     #[test]

@@ -23,7 +23,8 @@ return {
   { "Paint Mode", "Режим рисования" },
   { "Zones Mode", "Режим зон" },
   { "Back to Select Mode", "Вернуться в режим выделения" },
-  { "Select | Place | Paint | Zones (1, 2, 3, 4): what a click in the viewport does", "Выделение | Размещение | Рисование | Зоны (1, 2, 3, 4): что делает щелчок во вьюпорте" },
+  { "Drop the Stroke", "Бросить мазок" },
+  { "No stroke of the Sculpt brush is under way.", "Мазка кисти рельефа сейчас нет." },
 
   -- why an action is off
   { "The camera is flying.", "Камера в режиме полёта." },
@@ -190,4 +191,12 @@ return {
 
   -- camera bookmarks
   { "This camera bookmark keeps no camera yet: Ctrl and its digit keep one.", "В этой закладке камеры ещё ничего нет: сохраните камеру сочетанием Ctrl и цифры." },
+
+  -- the Sculpt mode: the brush over the voxel terrain
+  { "Select | Place | Paint | Zones | Sculpt (1, 2, 3, 4, 5): what a click in the viewport does", "Выделение | Размещение | Рисование | Зоны | Лепка (1, 2, 3, 4, 5): что делает щелчок во вьюпорте" },
+  { "Sculpt", "Лепка" },
+  { "Sculpt Mode", "Режим лепки" },
+  { "Smaller Brush", "Кисть меньше" },
+  { "Larger Brush", "Кисть больше" },
+  { "Pick the Foliage or the Sculpt brush first.", "Сначала выберите кисть растительности или лепки." },
 }

@@ -319,6 +319,7 @@ async fn level_view(ed: Arc<Editor>, p: ViewParams, _o: Origin) -> Reply {
                 "place": doc.tools.place.view_state(&ed3, &snap2, &rows2, limit),
                 "paint": doc.tools.paint_state(&ed3, &snap2),
                 "zones": crate::tools_objects::state(&snap2),
+                "sculpt": crate::tools_sculpt::state(&ed3, &snap2),
                 "outliner": outliner,
                 "colour_indices": doc.detail_objects.open,
             })

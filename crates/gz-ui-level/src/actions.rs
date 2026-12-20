@@ -82,6 +82,7 @@ pub fn step_action(step: Step) -> &'static str {
     match step {
         Step::Game => "level.build_game",
         Step::SpawnLayer => "level.build_spawn_layer",
+        Step::Voxels => "level.build_voxels",
         Step::AiMap => "level.build_ai_map",
         Step::GameGraph => "level.build_game_graph",
         Step::Spawn => "level.build_spawn",
@@ -397,6 +398,7 @@ fn step_actions() -> Vec<Action> {
     vec![
         step!(Step::Game),
         step!(Step::SpawnLayer),
+        step!(Step::Voxels),
         step!(Step::AiMap),
         step!(Step::GameGraph),
         step!(Step::Spawn),
@@ -414,6 +416,7 @@ pub fn step_title(step: Step) -> &'static str {
     match step {
         Step::Game => "Build Game Files",
         Step::SpawnLayer => "Build Spawn Layer",
+        Step::Voxels => "Build Voxel Terrain",
         Step::AiMap => "Build AI Map",
         Step::GameGraph => "Build Game Graph",
         Step::Spawn => "Build Spawn",
@@ -701,14 +704,14 @@ mod tests {
             }
             for b in &all[i + 1..] {
                 for c in a.keys.iter().filter(|c| b.keys.contains(c)) {
-                    assert!(a.steps_with(b), "{} and {} both default to {}", a.id, b.id, c.label());
+                    assert!(a.steps_with(b, &all), "{} and {} both default to {}", a.id, b.id, c.label());
                 }
             }
         }
     }
 
     #[test]
-    fn esc_leaves_a_mode_and_then_clears_the_selection() {
+    fn esc_drops_a_stroke_then_leaves_a_mode_and_then_clears_the_selection() {
         let esc = Chord::new(Key::Escape);
         let level = actions();
         let viewport = gz_ui_viewport::actions::actions();
@@ -717,6 +720,9 @@ mod tests {
             viewport.iter().find(|a| a.id == gz_ui_viewport::actions::LEAVE_MODE).expect("the mode's Esc");
         assert!(deselect.keys.contains(&esc) && leave.keys.contains(&esc));
         assert_eq!(deselect.after, Some(leave.id));
+        let drop = viewport.iter().find(|a| a.id == gz_ui_viewport::actions::DROP_STROKE);
+        let drop = drop.expect("the stroke's Esc");
+        assert!(drop.keys.contains(&esc) && leave.after == Some(drop.id));
         assert_eq!((deselect.command, leave.command), ("scene.select", "scene.mode"));
     }
 }

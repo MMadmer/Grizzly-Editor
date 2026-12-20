@@ -236,6 +236,8 @@ escape\
   spawns.lua              spawn points: section, transform and NAMED properties
   ways.lua                way paths: named points and links
   zones.lua               sectors and portals
+  terrain.lua             terrains: changed ground, as height grids
+  voxels.lua              the voxel terrain of a level of the module's own, as a list of edits
   groups.lua              placed groups
   ai_map.bin  details.bin  wallmarks.bin      the painted layers
 ```
@@ -246,6 +248,15 @@ escape\
   ...), never a positional packet. A property the editor cannot name is kept under `raw` and written back as it
   was.
 - A file of a class that has no objects does not exist.
+- **The voxel terrain is its list of edits** (`voxels.lua`; the scene format's version 3, written only by a scene that has
+  one): materials by name and, in order, `raise`, `flatten`, `smooth`, `noise`, `ramp`, `paint`, `dig`, `fill`, `coat`,
+  `soften`, `heightmap`, each a line in world metres. A stroke of the Sculpt brush is one such line, so a hill is moved,
+  a cave made wider or a road laid by changing numbers in the text. A height map stays the picture it was, in the scene's
+  folder, and can be changed there; nothing the edits make is stored. The same words are what a module says to change
+  another module's terrain (`levels\<level>\overlay.voxels`) and what a script digs with (`xms.terrain.edit`): the
+  game's `VOXEL_TERRAIN.md`.
+- **The scene's files are what a level is built from and do not ship** (`gz-levelbuild`'s `sources.rs`): the game reads the
+  level the build makes of them.
 - **A scene over a level of the game** says `base = "<level>"` (the scene format's version 2): the level's own
   objects are read from the game library as the scene opens (`docs/GAME_LIBRARY.md`, 5) and are never written;
   the files hold what the module adds - all of it the module's, with no `authored` - and, in `spawns.lua`,

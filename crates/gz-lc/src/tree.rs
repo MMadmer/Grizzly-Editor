@@ -1454,6 +1454,25 @@ pub fn build_sectors_cells(
     Ok((sectors, pieces))
 }
 
+/// The one sector of a level that is a voxel terrain alone: the game asks every level for a
+/// sector with a root, and this one's holds nothing but the box of the ground.
+pub fn ground_sector(tree: &mut Tree, ground: &gz_fmt_level::BuildGround) -> Sector {
+    let mut bbox = Aabb::INVALID;
+    for p in &ground.verts {
+        bbox.modify(*p);
+    }
+    if !bbox.is_valid() {
+        bbox = Aabb::new(Vec3::ZERO, Vec3::ZERO);
+    }
+    let (c, r) = (bbox.center(), (bbox.max - bbox.min).length() / 2.0);
+    tree.nodes.push(TreeNode {
+        base: NodeBase { bbox, c, r, ..NodeBase::new(2, 0) },
+        item: Item::Node(Vec::new()),
+        place: Place::Base,
+    });
+    Sector { root: tree.nodes.len() - 1, portals: Vec::new() }
+}
+
 /// A sector's root that holds nothing of the level's own (all its visuals stream) takes the box
 /// of the cells' roots that hang on it, so the engine's culling meets them inside it.
 pub fn bound_empty_roots(tree: &mut Tree, sectors: &[Sector], cells: &[CellPiece]) {

@@ -2,7 +2,7 @@
 //! `docs/assets/SCENE.md` is this text, and `asset.reference kind=scene` answers it.
 
 use super::fields::{self, Field, Ty};
-use super::{CLASS_FILES, HEADER, SCENE_FIELDS, VERSION, layers};
+use super::{CLASS_FILES, HEADER, PLAIN_VERSION, SCENE_FIELDS, VERSION, layers};
 use crate::class::ObjClass;
 
 fn esc(s: &str) -> String {
@@ -52,7 +52,8 @@ escape\\\n",
     }
     out.push_str(&format!(
         "```\n\n\
-Every file is Lua data (`return {{ ... }}` of literals). The `.scene` starts with the header `{HEADER} = {VERSION}`; \
+Every file is Lua data (`return {{ ... }}` of literals). The `.scene` starts with the header `{HEADER} = {PLAIN_VERSION}`, \
+or `{HEADER} = {VERSION}` when the scene has a voxel terrain (an editor from before there were any refuses that one by its number); \
 the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of \
 does not exist. A key at its default is not written, and a key the editor does not know is kept where it is \
 through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.\n\n\
@@ -73,15 +74,15 @@ A module that adds to a level of the game says `base = \"<level>\"` and writes o
 ```lua\n\
 -- rawdata/levels/agroprom_base.scene\n\
 return {\n\
-  scene = 2,\n\
-  base = \"l03_agroprom\",\n\
+\x20 scene = 2,\n\
+\x20 base = \"l03_agroprom\",\n\
 }\n\
 -- rawdata/levels/agroprom_base/spawns.lua\n\
 return {\n\
-  spawns = {\n\
-    { name = \"agr_smart_terrain_1_2_anomal_zone\", removed = true },\n\
-    { name = \"base_guard_gate\", pos = { 40, 2.5, -12 }, rot = { 0, 90, 0 }, section = \"agro_base_guard\" },\n\
-  },\n\
+\x20 spawns = {\n\
+\x20   { name = \"agr_smart_terrain_1_2_anomal_zone\", removed = true },\n\
+\x20   { name = \"base_guard_gate\", pos = { 40, 2.5, -12 }, rot = { 0, 90, 0 }, section = \"agro_base_guard\" },\n\
+\x20 },\n\
 }\n\
 ```\n\n\
 The level itself is the game's and is never copied into the project: as the scene is read its objects come from \
@@ -112,9 +113,9 @@ A scene without `base` is a level of the module's own, or an X-Ray SDK scene imp
 Each list of a folder's file holds one table per object, on its own line or block, `name` first:\n\n\
 ```lua\n\
 return {\n\
-  objects = {\n\
-    { name = \"box_wood_01\", ref = \"props\\\\box_wood_01\", pos = { 1, 0, 2 }, rot = { 0, 90, 0 } },\n\
-  },\n\
+\x20 objects = {\n\
+\x20   { name = \"box_wood_01\", ref = \"props\\\\box_wood_01\", pos = { 1, 0, 2 }, rot = { 0, 90, 0 } },\n\
+\x20 },\n\
 }\n\
 ```\n\n\
 These keys belong to objects of every kind (the transform only to the kinds that have it):\n\n",
@@ -154,6 +155,8 @@ like any other.\n\n\
 `ai_map.bin`, `details.bin` and `wallmarks.bin` start with the magic `GZLAYER\\0`, the layer format's version and \
 the layer's kind (little-endian 32-bit words), then the layer's data as the editor holds it.\n\n",
     );
+    out.push_str(super::voxels::REFERENCE);
+    out.push('\n');
     out.push_str(crate::bulk::ground::REFERENCE);
     out.push_str(crate::objtools::zones::REFERENCE);
     out.push_str(
@@ -199,6 +202,9 @@ fn kind_text(class: ObjClass) -> &'static str {
         ObjClass::Group => "Groups: objects held together; the members stay in their own files.",
         ObjClass::Terrain => {
             "Terrains: a height grid over a rectangle that replaces the ground under it. `pos` is its centre, `rot` turns it by its heading alone. Its model is made from these keys (and, on the ground, from the static objects under it that the module does not add); with `cut` on, the ground it replaces is cut out of the level wherever the editor and the game look: a triangle of a static object that is not `authored` is clipped by the rectangle, and the part inside goes where it lies within 0.5 m of the old ground."
+        }
+        ObjClass::Voxel => {
+            "The voxel terrain: the ground of a level of the module's own, one per level, which the game draws by distance, stands people on and lets be dug while it runs. `pos` is the middle of its area and the height of its flat ground; `edits` make the rest, each in metres of the world. It neither turns nor scales, stands in no group, and a level of the game takes none (`S234`: a `terrain` changes the game's ground). The linked game makes it (`voxel-terrain` among its abilities). A scene that holds one says `scene = 3`; one that holds none stays `scene = 2`."
         }
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => "",
     }

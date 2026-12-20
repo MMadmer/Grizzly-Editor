@@ -370,9 +370,7 @@ pub async fn export_cut(editor: &Arc<Editor>, l: &Layer) -> Reply {
     let made = editor
         .exec
         .cpu(move || {
-            let bounds = |o: &Object| {
-                gz_scene::objects::world_box(&snap, o, &|r: &str| lib.cached(r).map(|l| l.bounds))
-            };
+            let bounds = |o: &Object| gz_scene::objects::world_box(&snap, o, &|r: &str| lib.box_of(r));
             overlay::cut(&snap, selected_only, overlap, grow, &bounds, &xcform, &ltx)
         })
         .await

@@ -6,6 +6,7 @@
 //!   (`tools_bulk`): the common case on the surface, the rest under More.
 //! - **Zones**: the visibility cells and their portals (`tools_objects`), with a first line
 //!   saying the build makes them by itself.
+//! - **Sculpt**: the brush over the voxel terrain, its edits and the terrain (`tools_sculpt`).
 //!
 //! The tab names the mode's panel ([`tab_label`]). Nothing here changes the scene itself: a
 //! panel posts the scene's commands (`scene.mode`, `scene.ai_map`, `scene.details`,
@@ -43,6 +44,7 @@ pub fn tab_label_of(mode: SceneMode) -> &'static str {
         SceneMode::Select | SceneMode::Place => "Place",
         SceneMode::AiMap | SceneMode::Details | SceneMode::Wallmarks => "Paint",
         SceneMode::Zones => "Zones",
+        SceneMode::Sculpt => "Sculpt",
     }
 }
 
@@ -83,6 +85,12 @@ impl ToolsPanel {
                     .id_salt("gz-ui-level.zones")
                     .auto_shrink([false, false])
                     .show(ui, |ui| crate::tools_objects::zones_panel(ui, editor, &snap));
+            }
+            SceneMode::Sculpt => {
+                egui::ScrollArea::vertical()
+                    .id_salt("gz-ui-level.sculpt")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| crate::tools_sculpt::panel(ui, editor, &svc, &snap, &mut self.bulk));
             }
             mode @ (SceneMode::AiMap | SceneMode::Details | SceneMode::Wallmarks) => {
                 let mut cur = LAYERS.iter().position(|(m, _)| *m == mode).unwrap_or(0);
@@ -228,6 +236,7 @@ mod tests {
         assert_eq!(tab_label_of(SceneMode::Place), "Place");
         assert_eq!(tab_label_of(SceneMode::Details), "Paint");
         assert_eq!(tab_label_of(SceneMode::Zones), "Zones");
+        assert_eq!(tab_label_of(SceneMode::Sculpt), "Sculpt");
         assert_eq!(LAYERS.len(), 3);
     }
 }

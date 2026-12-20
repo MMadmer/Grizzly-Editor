@@ -138,6 +138,8 @@ pub enum ObjData {
     FogVolume(FogData),
     /// A height grid over a rectangle (`crate::objects::terrain`).
     Terrain(Box<TerrainData>),
+    /// A voxel terrain (`crate::objects::voxels`).
+    Voxel(Box<gz_voxel::Spec>),
     /// An object of an X-Ray SDK scene of a version the importer does not read.
     Kept(KeptObject),
 }
@@ -516,6 +518,12 @@ impl SceneState {
     #[must_use]
     pub fn changeable(&self, o: &Object) -> bool {
         !o.marks.base && !o.flags.locked && !self.tools.part(o.class).locked
+    }
+
+    /// Why the scene takes no (more) object of a class, in a sentence.
+    #[must_use]
+    pub fn refuses(&self, class: ObjClass) -> Option<&'static str> {
+        (class == ObjClass::Voxel).then(|| crate::objects::voxels::refused(self)).flatten()
     }
 
     /// Whether a save writes an object into the scene's files: what the scene holds of its own,

@@ -217,6 +217,59 @@ return {
 - `level.inspect part=cuts|ai_edits|pieces` reads what the build wrote; the game's log says `* [cuts] <level>: ...`
   and `* [ai edits] <level>: ...`.
 
+### Ground of a level of the module's own: the voxel terrain
+
+A terrain replaces a piece of a ground that is there. A new level gets ground of its own as a **voxel terrain**: matter
+with hills, cliffs, caves and tunnels, dug while the game runs. It is one object of `voxels.lua` and its text is a list
+of edits, laid from the first to the last - there is nothing else to it, so a change of the ground is a change of a line:
+
+```lua
+-- <scene>\voxels.lua
+return {
+  voxels = {
+    {
+      name = "ground", pos = { 0, 0, 0 }, size = { 512, 512 },
+      materials = {
+        { name = "grass", texture = "grnd\\grnd_dry_gr", under = "dirt", steep = "rock", grass = true },
+        { name = "dirt", texture = "grnd\\grnd_land_01", steep = "rock" },
+        { name = "rock", texture = "grnd\\grnd_rocks_02", material = "materials\\concrete" },
+      },
+      edits = {
+        { op = "heightmap", file = "valley.png", low = -10, high = 40 },
+        { op = "raise", at = { -60, 40 }, radius = 30, falloff = 25, amount = 9 },
+        { op = "ramp", path = { { -80, 4, 0 }, { 0, 6, 10 }, { 90, 5, 0 } }, radius = 4, falloff = 6, material = "dirt" },
+        { op = "flatten", at = { 40, 60 }, radius = 20, falloff = 12, height = 8 },
+        { op = "dig", path = { { 60, 4, 20 }, { 60, 3, 60 } }, radius = 2.5 },
+      },
+    },
+  },
+}
+```
+
+- **Where things go**: metres of the world. On the ground (`raise`, `flatten`, `smooth`, `noise`, `ramp`, `paint`) a
+  place is `{ x, z }`, in space (`dig`, `fill`, `coat`, `soften`) `{ x, y, z }`; `at` with `radius` or `size`, or a `path`
+  of points - a road is a `ramp` along its points, a tunnel a `dig` along its axis. `falloff` is how far past the edge the
+  edit fades. `asset.reference kind=scene` lists every op with its keys.
+- **The order is the meaning**: a village square is a `flatten` after the hills, its road a `ramp` after that. Fix a
+  place by changing the line that made it, not by one more line over it.
+- **Materials** by name: `under` is what a dug wall shows, `steep` what a slope steeper than the material holds wears,
+  `grass` whether grass grows; `paint` gives a place a material, `ramp` and the rest take one with `material`.
+- **A height map** is a picture: a 16-bit PNG, a TIFF, or raw numbers (`.r16`, `.r32`, `.raw`), with `low` and `high` the
+  heights of black and white. `scene.voxels action=import file=<picture> low=<m> high=<m> cell=<metres a pixel>` copies it
+  beside the scene and lays it, making the terrain of its size; a second one takes the place of the first; changed later,
+  the picture changes the ground.
+- **Asking about it** is asking about any ground: `scene.query`, `shot.map`, `shot.scene`, `scene.audit`, and
+  `scene.voxels` (its area, materials and edits with what each reaches). `scene.voxels action=add edits=[...]` is the same
+  as writing the line.
+- A static object stands on it like on any ground; a cellar is a `dig` under a house. The AI map, the foliage and the
+  light of the build take it as the ground.
+- It needs a linked game that states `voxel-terrain`: the game's own library makes the ground in the editor. Over a level
+  of the game there is none (`S234`): use a terrain.
+- The scene's own check (`asset.check`) says the rest at its line: a material the game lacks (`S232`), a second voxel
+  terrain or one in a group (`S233`), one over a level of the game (`S234`), a header of an older version (`S235`).
+- Another module changes such a level with its own `levels\<level>\overlay.voxels` (the same edits), and a script digs with
+  `xms.terrain.edit`: the game's `VOXEL_TERRAIN.md`.
+
 ### What the game makes of it
 
 - **A model of the game placed as a static object** (`ref = "<name>.ogf"`, or a static `.meshasset` over one)
@@ -288,6 +341,8 @@ return {
   | `S212` | `terrain_unmade` | a terrain whose model cannot be made from what its file says |
   | `S213` | `terrain_bare` | a terrain that wears the ground's look (`surface = "ground"`) with no ground under it |
   | `S214` | `radio_playlist` | a radio bound (`radio = { plays = ... }`) to a playlist of the module that `mod.ltx` does not declare |
+  | `S230` | `voxels_no_ground` | a voxel terrain without its ground: no linked game that makes one, or why it was not made |
+  | `S231` | `voxels_edit` | an edit the ground leaves out, with the reason |
   | `S215` | `in_geometry` | a wall or a steep slope of the level (or of a terrain) passes through its middle |
   | `S216` | `ghost` | a static object none of whose faces stop a body |
   | `S217` | `on_ghost` | it stands on faces that are drawn and stop nothing: a body falls through |

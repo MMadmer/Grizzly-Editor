@@ -35,6 +35,7 @@ gz-fmt-spawn.workspace = true
 gz-entities.workspace = true
 glam.workspace = true
 rayon.workspace = true
+gz-voxel.workspace = true
 parking_lot.workspace = true
 rustc-hash.workspace = true
 serde.workspace = true

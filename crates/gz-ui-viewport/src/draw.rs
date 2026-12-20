@@ -170,7 +170,7 @@ fn shapes(h: &mut Helpers, data: &ShapeData, world: &Mat4, transp: Color, edge: 
 }
 
 fn world_box(state: &SceneState, lib: &Library, o: &Object) -> Option<Aabb> {
-    let local = |r: &str| lib.cached(r).map(|x| x.bounds);
+    let local = |r: &str| lib.box_of(r);
     objects::world_box(state, o, &local).and_then(|b| ga(&b))
 }
 
@@ -515,6 +515,14 @@ pub fn build(state: &SceneState, lib: &Library, assets: &Assets, opts: &DrawOpti
                 let bounds = lib.cached(&r).and_then(|l| ga(&l.bounds));
                 push(assets.object(&lib.mesh_key(&r)), Mat4::IDENTITY, bounds);
                 if selected && let Some(b) = bounds.or_else(|| world_box(state, lib, o)) {
+                    selection_box(h, &b, &Mat4::IDENTITY, Color::WHITE);
+                }
+            }
+            ObjData::Voxel(_) => {
+                // its chunks need the camera: `draw_voxels`; a terrain without a ground is its box
+                if (selected || lib.ground().is_none())
+                    && let Some(b) = world_box(state, lib, o)
+                {
                     selection_box(h, &b, &Mat4::IDENTITY, Color::WHITE);
                 }
             }

@@ -21,12 +21,13 @@ escape\
   zones.lua         sectors (Sectors), portals (Portals)
   groups.lua        groups (Groups)
   terrain.lua       terrains (Terrains)
+  voxels.lua        voxels (Voxel Terrains)
   ai_map.bin        the ai_map layer (binary)
   details.bin       the details layer (binary)
   wallmarks.bin     the wallmarks layer (binary)
 ```
 
-Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`; the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
+Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`, or `scene = 3` when the scene has a voxel terrain (an editor from before there were any refuses that one by its number); the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
 
 Positions are metres, angles degrees, colours `{ r, g, b }` from 0 to 1. Things are named, never numbered: an object's `name` is unique in the scene (in any case; the case written is kept), and whatever points at an object - a group's members, a sector's meshes, a portal's sectors, a way's links - names it. A number is the shortest text that reads back to the very value; the few values a number of the file cannot be are words: `"-0"`, `"nan"`, `"inf"`, `"-inf"`.
 
@@ -59,7 +60,7 @@ Positions are metres, angles degrees, colours `{ r, g, b }` from 0 to 1. Things 
 | `camera.heading` | number (deg) | 0 | Where the camera looked, round the vertical. |
 | `camera.pitch` | number (deg) | 0 | How far the camera looked up or down. |
 | `camera.bank` | number (deg) | 0 | The camera's roll. |
-| `classes` | `{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `ai_map`, `details`, `wallmarks` | none | The kinds of objects that are hidden or locked in the viewport. |
+| `classes` | `{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `voxels`, `ai_map`, `details`, `wallmarks` | none | The kinds of objects that are hidden or locked in the viewport. |
 | `view_flags` | `{ <kind> = n }` | none | What the viewport draws of each kind (names, crosses, solid sectors), as the kinds' flags. |
 | `random_placement` | `{ on = true, scale = { {min}, {max} }, rotation = { {min}, {max} }, proportional = true, objects = { ref, ... } }` | off | What placing a library object picks at random: the object of a list, its scale and its rotation. |
 | `layers` | `{ ai_map = "ai_map.bin", details = "details.bin", wallmarks = "wallmarks.bin" }` | none | The painted layers' files in the scene's folder. |
@@ -71,15 +72,15 @@ A module that adds to a level of the game says `base = "<level>"` and writes onl
 ```lua
 -- rawdata/levels/agroprom_base.scene
 return {
-scene = 2,
-base = "l03_agroprom",
+  scene = 2,
+  base = "l03_agroprom",
 }
 -- rawdata/levels/agroprom_base/spawns.lua
 return {
-spawns = {
-{ name = "agr_smart_terrain_1_2_anomal_zone", removed = true },
-{ name = "base_guard_gate", pos = { 40, 2.5, -12 }, rot = { 0, 90, 0 }, section = "agro_base_guard" },
-},
+  spawns = {
+    { name = "agr_smart_terrain_1_2_anomal_zone", removed = true },
+    { name = "base_guard_gate", pos = { 40, 2.5, -12 }, rot = { 0, 90, 0 }, section = "agro_base_guard" },
+  },
 }
 ```
 
@@ -100,9 +101,9 @@ Each list of a folder's file holds one table per object, on its own line or bloc
 
 ```lua
 return {
-objects = {
-{ name = "box_wood_01", ref = "props\\box_wood_01", pos = { 1, 0, 2 }, rot = { 0, 90, 0 } },
-},
+  objects = {
+    { name = "box_wood_01", ref = "props\\box_wood_01", pos = { 1, 0, 2 }, rot = { 0, 90, 0 } },
+  },
 }
 ```
 
@@ -299,6 +300,19 @@ Terrains: a height grid over a rectangle that replaces the ground under it. `pos
 | `surface` | `"ground"`, or `{ texture, shader, compile, material, tile }` | "ground" | What it looks like: the look and the texture coordinates of the ground under each face, or a surface of its own laid flat every tile metres. |
 | `cut` | boolean | false | On a level of the game, the ground under it is cut out of the level: its picture, its collision and its AI map. |
 
+## Voxel Terrains - `voxels` of `voxels.lua`
+
+The voxel terrain: the ground of a level of the module's own, one per level, which the game draws by distance, stands people on and lets be dug while it runs. `pos` is the middle of its area and the height of its flat ground; `edits` make the rest, each in metres of the world. It neither turns nor scales, stands in no group, and a level of the game takes none (`S234`: a `terrain` changes the game's ground). The linked game makes it (`voxel-terrain` among its abilities). A scene that holds one says `scene = 3`; one that holds none stays `scene = 2`.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `size` | `{ x, z }` in metres | { 256, 256 } | How far it reaches along x and z, in metres; pos is its middle. The build takes whole chunks of 32 voxels. |
+| `voxel` | number (m) | 0.5 | The step of the grid: 0.25, 0.5 or 1 metre. Half of it is four times the matter of the level. |
+| `depth` | number (m) | 32 | How far below the height of pos the terrain reaches: how deep it can be dug. |
+| `height` | number (m) | 64 | How far above the height of pos the terrain reaches: how high its hills can be. Depth and height are 512 voxels together at most. |
+| `materials` | a list, 32 at most: `{ name, texture, material = "materials\\earth", tile = 4, under, steep, grass, fixed }` | none | What the matter is made of; the flat ground starts of the first one. `texture` is a texture of the game or the module, `material` the game material (steps, hits), `tile` the metres one repeat covers, `under` the name of the material below the surface, `steep` the one a slope shows, `grass` lets grass grow on it, `fixed` keeps the running game's digging out of it. |
+| `edits` | a list, in order: see below | none | How the ground is made, one edit after the other, over flat ground at the height of pos. Places are metres of the world. |
+
 ## Spawn properties
 
 `props` holds the named properties of the spawn's entity that differ from a new entity of its section - the fields of the game's server entity by name: the object's own (`story_id`, `spawn_story_id`, `custom_data = [[ ... ]]`, `graph_id`, `node_id`, `distance`, `alife_flags`), its model (`visual`, `visual_flags`, `startup_animation`), and a table per part of its class (`trader = { money = 500, specific_character = "..." }`, `creature = { health = 0.5 }`, `zone = { ... }`, `script = { ... }`, ...). `header` holds what the entity's header says beyond the object's name and transform. A part the entity lacks is `false`. The editor proves every save: the properties read back must give the very spawn packet the entity writes, or the spawn is kept as its packet (`raw`, hex) and `asset.check` names it. An entity of an X-Ray SDK text scene whose class the linked game does not know has no packet: it keeps the section's numbered values as they were (`values`).
@@ -311,11 +325,52 @@ A section is one of the linked game's (`game.lookup type=spawn_section`) or one 
 
 `ai_map.bin`, `details.bin` and `wallmarks.bin` start with the magic `GZLAYER\0`, the layer format's version and the layer's kind (little-endian 32-bit words), then the layer's data as the editor holds it.
 
+## The edits of a voxel terrain
+
+Each edit is one table on its line, `op` first; a stroke of the Sculpt brush is one edit with a `path`. Where it works: `at` with `radius`, `at` with `size` (and `heading` in degrees), a `path` of points with `radius` to each side, or nothing of these for all of the terrain (the ops of the ground alone). `falloff` is the metres outside the place over which the edit fades out; of `dig`, `fill`, `coat` and `soften` it is how round the body meets the ground.
+
+| op | takes | does |
+| --- | --- | --- |
+| `raise` | `amount`, `material` | The ground by `amount` metres, below 0 down. |
+| `flatten` | `height`, `strength` (1), `material` | The ground to a height of the world. |
+| `smooth` | `strength` (1) | Evens the ground out. |
+| `noise` | `amount`, `scale` (8), `seed` (0), `material` | Hills of some `scale` metres, up to `amount` high. |
+| `ramp` | a `path` of `{ x, y, z }`, `strength` (1), `material` | The ground to the heights of the path's points: a road. |
+| `paint` | `material`, `strength` (1), `seed` (0), `file` | The ground's material; with `file`, where the picture is white. |
+| `heightmap` | `file`, `low` and `high`, `strength` (1), `material` | The heights of a picture: black at `low`, white at `high`, metres of the world; without them the values of a float TIFF or an `.r32` are metres. |
+| `dig` | a place with heights | Takes matter out: a pit, a cave, a tunnel. |
+| `fill` | a place with heights, `material` | Puts matter in: a rock, an overhang, a bridge. |
+| `coat` | a place with heights, `material` | The material of the matter that is there. |
+| `soften` | a place with heights, `strength` (1) | Rounds the matter that is there. |
+
+A place of the first seven is `{ x, z }` (`size` too); of `ramp` and of the last four it is `{ x, y, z }`. A picture lies in the scene's folder, beside this file: `file` is its path there. It is a 16-bit PNG, a TIFF, or a raw file (`.raw`, `.r16`, `.r32`; square, else `pixels = { width, height }` says its size), its top row the north (+z); it lies over all of the terrain, or over `at` and `size`, and what stands at its border goes on over the `falloff` round them. It is a source: it stays in the project, goes with the scene when that is copied or saved under another name, and does not ship. An edit that does not read is kept as it is written, left out of the ground and named by `asset.check` (`S231`).
+
+```lua
+return {
+  voxels = {
+    {
+      name = "ground", pos = { 0, 0, 0 }, size = { 512, 512 },
+      materials = {
+        { name = "grass", texture = "grnd\\grnd_dry_gr", material = "materials\\grass", under = "dirt", steep = "rock", grass = true },
+        { name = "dirt", texture = "grnd\\grnd_land_01", steep = "rock" },
+        { name = "rock", texture = "grnd\\grnd_rocks_02", material = "materials\\concrete" },
+      },
+      edits = {
+        { op = "heightmap", file = "valley.png", low = -10, high = 40 },
+        { op = "ramp", path = { { -80, 4, 0 }, { 0, 6, 10 }, { 90, 5, 0 } }, radius = 4, falloff = 6, material = "dirt" },
+        { op = "flatten", at = { 40, 60 }, radius = 20, falloff = 12, height = 8 },
+        { op = "dig", path = { { 60, 4, 20 }, { 60, 3, 60 } }, radius = 2.5 },
+      },
+    },
+  },
+}
+```
+
 ## The ground of the painted layers
 
-The AI map, the detail objects and the wallmarks lie on **the ground**: every static scene object the collision build takes (not in visual mode, its library object not dynamic, no sound occluder, no HOM). A layer narrows it only by:
+The AI map, the detail objects and the wallmarks lie on **the ground**: every static scene object the collision build takes (not in visual mode, its library object not dynamic, no sound occluder, no HOM), every terrain and the voxel terrain. A layer narrows it only by:
 
-- an explicit list of object names - the AI map's and the details' own list, kept in their layer files (a list that names every static object is the same as none);
+- an explicit list of object names - the AI map's and the details' own list, kept in their layer files (a list that names every static object is the same as none; terrains are ground whatever it names);
 - for the AI map, the **AI Map Bounds** volume: a shape of usage `ai_map_bounds` (2, beside `common` 0 and `level_bound` 1). With one or more such shapes the map is generated inside their box, without one over the whole ground.
 
 The AI map's generation parameters are the layer's own (`scene.ai_map action=set`). The build regenerates an AI map it generated itself when the ground, the bounds or the parameters moved, and keeps a map the author edited (`build.state` in the level folder says which). The detail objects are the game's 2 m slots, painted per mesh (`scene.details`); the layer keeps its meshes with their density, scale range and waving.

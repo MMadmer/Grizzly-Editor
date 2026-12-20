@@ -123,6 +123,56 @@ pub fn draw(
     drawn
 }
 
+/// Draws the ground of a voxel terrain, every chunk as fine as the picture shows it; answers how
+/// many triangles were drawn.
+fn draw_ground(
+    r: &mut Raster,
+    cam: &Camera,
+    size: [u32; 2],
+    world: &gz_voxel::World,
+    palette: &Palette,
+    cut: Option<f32>,
+) -> usize {
+    use rayon::prelude::*;
+    let desc = world.field.desc();
+    let coarsest = 5;
+    let (low, high) = (world.bounds.lo[1], world.bounds.hi[1]);
+    let chunks = world.cover(coarsest, |level, lo, hi| {
+        // the pixels a cell of the chunk takes where it is nearest
+        let cell = desc.voxel * (1u32 << level) as f32;
+        let near = Vec3::new(
+            cam.eye.x.clamp(lo.x, hi.x),
+            cam.eye.y.clamp(low.min(high), high.max(low)),
+            cam.eye.z.clamp(lo.y, hi.y),
+        );
+        cam.px_at(near.distance(cam.eye), size[1]) * cell > 4.0
+    });
+    let colours: Vec<Rgba> = world.materials.iter().map(|m| palette.colour(&m.texture)).collect();
+    let plain = Rgba(150, 150, 150, 255);
+    // made side by side, drawn in their order
+    let made: Vec<Vec<([Vec3; 3], Rgba)>> = chunks
+        .par_iter()
+        .map(|&(level, x, z)| {
+            let faces = world.faces(level, x, z);
+            faces
+                .into_iter()
+                .filter(|f| cut.is_none_or(|h| f.iter().any(|p| p.y <= h)))
+                .map(|f| {
+                    let middle = (f[0] + f[1] + f[2]) / 3.0;
+                    let m = world.field.material_at((middle - Vec3::Y * 0.05).to_array());
+                    (f, colours.get(m as usize).copied().unwrap_or(plain))
+                })
+                .collect()
+        })
+        .collect();
+    let mut drawn = 0;
+    for (f, colour) in made.into_iter().flatten() {
+        r.triangles(cam, &f.map(|p| (p, glam::Vec2::ZERO)), &Paint::flat(colour));
+        drawn += 1;
+    }
+    drawn
+}
+
 fn png_reply(canvas: &Canvas, mut extra: serde_json::Map<String, Value>) -> Reply {
     let png =
         canvas.png().map_err(|e| CmdError::internal(format!("the picture could not be encoded: {e}")))?;
@@ -644,6 +694,16 @@ async fn shot_scene(ed: Arc<Editor>, p: SceneShotParams, _o: Origin) -> Reply {
                                 inside.modify(at);
                             }
                         }
+                        if let Some(w) = gz_scene::objects::voxels::of(&state).and_then(|_| lib.ground()) {
+                            const STEPS: u16 = 64;
+                            let along = |a: f32, b: f32, i: u16| a + (b - a) * f32::from(i) / f32::from(STEPS);
+                            for (i, j) in (0..=STEPS).flat_map(|i| (0..=STEPS).map(move |j| (i, j))) {
+                                let (x, z) = (along(x0, x1, i), along(z0, z1, j));
+                                if x >= w.bounds.lo[0] && x <= w.bounds.hi[0] && z >= w.bounds.lo[2] && z <= w.bounds.hi[2] {
+                                    inside.modify(Vec3::new(x, w.field.height_at(x, z), z));
+                                }
+                            }
+                        }
                         let top = p.cut.unwrap_or(if inside.is_valid() { inside.max.y + 3.0 } else { 10.0 });
                         let low = if inside.is_valid() { inside.min.y - 0.5 } else { top - 4.0 };
                         b.modify(Vec3::new(x0, low.min(top - 1.0), z0));
@@ -690,6 +750,10 @@ async fn shot_scene(ed: Arc<Editor>, p: SceneShotParams, _o: Origin) -> Reply {
                 let Some(model) = model else { continue };
                 let world = if o.class == ObjClass::Terrain { Mat4::IDENTITY } else { o.world() };
                 triangles += draw(&mut r, &cam, &model, &world, &palette, p.cut);
+            }
+            let shown = gz_scene::objects::voxels::of(&state).filter(|(o, _)| o.flags.visible);
+            if let Some(world) = shown.and_then(|_| lib.ground()) {
+                triangles += draw_ground(&mut r, &cam, [width, height], &world, &palette, p.cut);
             }
             r.outline(Rgba(12, 14, 16, 255));
             // way paths: the links between their points

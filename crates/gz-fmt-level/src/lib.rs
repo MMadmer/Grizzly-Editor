@@ -50,6 +50,7 @@
 
 mod ai_map;
 mod ai_scene;
+mod build_ground;
 mod build_prj;
 mod bvh;
 mod bytes;
@@ -60,16 +61,18 @@ mod details;
 mod level_game;
 mod math;
 mod overlay_visuals;
+mod voxels;
 mod xcform;
 
 pub use ai_map::{
     AiNode, LevelGraph, LevelGraphHeader, NodeLayout, XRAI_VERSION_COP, XRAI_VERSION_MAX, XRAI_VERSION_SOC,
 };
 pub use ai_scene::{
-    AIMAP_VERSION, AiMapNode, AiParams, BUILD_AIMAP_VERSION, BuildAiMap, EDITOR_HIGH_COVER, EDITOR_LOW_COVER,
-    INVALID_NODE, PackedPos, SceneAiMap, SceneAiNode, compress_cover, export_level_graph, node_flags,
-    nodes_bbox, renumber,
+    AIMAP_VERSION, AiMapNode, AiParams, BUILD_AIMAP_VERSION, BuildAiMap, ChangingGround, EDITOR_HIGH_COVER,
+    EDITOR_LOW_COVER, INVALID_NODE, PackedPos, SceneAiMap, SceneAiNode, compress_cover,
+    export_changing_graph, export_level_graph, node_flags, nodes_bbox, renumber,
 };
+pub use build_ground::{BUILD_GROUND_VERSION, BuildGround};
 pub use build_prj::{
     BuildFace, BuildGlow, BuildLight, BuildLightDynamic, BuildLod, BuildMaterial, BuildParams, BuildProject,
     BuildTexture, Light, LightControl, LodFace, MAX_PORTAL_VERTS, MuModel, MuReference, Occluder, Portal,
@@ -98,6 +101,7 @@ pub use math::{Aabb, EPS, EPS_L, EPS_S, i_ceil, i_floor, pv_compress, pv_decompr
 pub use overlay_visuals::{
     CutEntry, OverlayVisuals, VisualEntry, VisualsWriter, append_cuts, sanitize_file_name, unique_visual_name,
 };
+pub use voxels::{VOXELS_VERSION, VoxelFileMaterial, VoxelHeader};
 pub use xcform::{CUT_TOLERANCE, XCFORM_MAGIC, XCFORM_VERSION, XcForm, XcTri, same_cut};
 
 /// What can be wrong with a level file.

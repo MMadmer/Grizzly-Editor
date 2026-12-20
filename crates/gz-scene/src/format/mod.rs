@@ -19,6 +19,7 @@ pub mod layers;
 pub mod spawn;
 pub mod terrain;
 pub mod values;
+pub mod voxels;
 
 use std::sync::Arc;
 
@@ -39,8 +40,12 @@ use values::*;
 pub const EXT: &str = "scene";
 /// The header key, and the version this editor writes and the newest it reads.
 pub const HEADER: &str = "scene";
-pub const VERSION: u32 = 2;
-/// The steps that lift an older `.scene` to [`VERSION`]: the first lifts version 1 to 2 (the
+pub const VERSION: u32 = 3;
+/// The version of a scene that holds nothing of version 3 - a voxel terrain (`voxels.lua`) - and
+/// says so: an editor that knows no voxel terrain opens it as before, and refuses by name the one
+/// it would show without its ground.
+pub const PLAIN_VERSION: u32 = 2;
+/// The steps that lift an older `.scene` to [`PLAIN_VERSION`]: the first lifts version 1 to 2 (the
 /// scene kind's `KindOps.migrations`, the same list `gz-asset` applies).
 pub const MIGRATIONS: &[gz_asset::Migration] = &[version_2];
 
@@ -52,19 +57,21 @@ fn version_2(_: &mut LuaDoc) -> Result<(), gz_luadata::LuaDataError> {
 }
 
 /// A chain of migration steps: `steps[i]` lifts version `first + i` to `first + i + 1`, up to
-/// `current`.
+/// `plain`.
 #[derive(Clone, Copy)]
 pub struct Chain {
     pub current: u32,
+    /// What an older file is lifted to; from it to `current` a file is read as it is.
+    pub plain: u32,
     pub first: u32,
     pub steps: &'static [gz_asset::Migration],
 }
 
 /// The scene's own chain.
-pub const CHAIN: Chain = Chain { current: VERSION, first: 1, steps: MIGRATIONS };
+pub const CHAIN: Chain = Chain { current: VERSION, plain: PLAIN_VERSION, first: 1, steps: MIGRATIONS };
 
 impl Chain {
-    /// Lifts `doc` (written in `from`, under the header key `header`) to the current version, one
+    /// Lifts `doc` (written in `from`, under the header key `header`) to the plain version, one
     /// step at a time, the header rewritten after each.
     pub(crate) fn lift(
         &self,
@@ -77,7 +84,7 @@ impl Chain {
             code: "migration",
             problem: Box::new(Problem::error("migration", message).in_file(file.clone())),
         };
-        for step in from..self.current {
+        for step in from..self.plain {
             let Some(migrate) = step.checked_sub(self.first).and_then(|i| self.steps.get(i as usize)) else {
                 return Err(fail(format!(
                     "{file}: version {step} of the format cannot be read: the editor has no step from it"
@@ -98,7 +105,7 @@ pub struct ClassFile {
     pub lists: &'static [(&'static str, ObjClass)],
 }
 
-pub const CLASS_FILES: [ClassFile; 12] = [
+pub const CLASS_FILES: [ClassFile; 13] = [
     ClassFile { file: "objects.lua", lists: &[("objects", ObjClass::SceneObject)] },
     ClassFile { file: "lights.lua", lists: &[("lights", ObjClass::Light)] },
     ClassFile { file: "glows.lua", lists: &[("glows", ObjClass::Glow)] },
@@ -114,6 +121,7 @@ pub const CLASS_FILES: [ClassFile; 12] = [
     ClassFile { file: "zones.lua", lists: &[("sectors", ObjClass::Sector), ("portals", ObjClass::Portal)] },
     ClassFile { file: "groups.lua", lists: &[("groups", ObjClass::Group)] },
     ClassFile { file: "terrain.lua", lists: &[("terrains", ObjClass::Terrain)] },
+    ClassFile { file: "voxels.lua", lists: &[("voxels", ObjClass::Voxel)] },
 ];
 
 /// The file and the list of a class.
@@ -605,7 +613,7 @@ pub static SCENE_FIELDS: &[Field<SceneState>] = &[
         group: "Editor",
         unit: "",
         ty: Ty::Table(
-            "`{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `ai_map`, `details`, `wallmarks`",
+            "`{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `voxels`, `ai_map`, `details`, `wallmarks`",
         ),
         default: "none",
         help: "The kinds of objects that are hidden or locked in the viewport.",
@@ -809,6 +817,12 @@ fn put_dotted(t: &mut Table, key: &str, v: Value) {
     }
 }
 
+/// The version the `.scene` of a state says: what an editor has to know to open it.
+#[must_use]
+pub fn version_of(s: &SceneState) -> u32 {
+    if s.count(ObjClass::Voxel) > 0 { VERSION } else { PLAIN_VERSION }
+}
+
 /// The `.scene`'s value of a state: the header, then every key that is not its default.
 #[must_use]
 pub fn scene_value(s: &SceneState) -> Value {
@@ -822,7 +836,7 @@ pub fn scene_value(s: &SceneState) -> Value {
         }
     };
     let mut t = Table::new();
-    t.put(HEADER, int(VERSION));
+    t.put(HEADER, int(version_of(s)));
     for f in SCENE_FIELDS {
         let v = (f.get)(s);
         if v.is_nil() || v.is_empty() && v.is_table() || gz_luadata::data_eq(&v, &(f.get)(base)) {
@@ -1273,7 +1287,7 @@ pub fn read_with(
                 .into(),
             });
         }
-        Some(v) if v < chain.current => {
+        Some(v) if v < chain.plain => {
             chain.lift(&mut scene_doc, HEADER, main, v)?;
             scene_v = scene_doc.value();
             migrated = true;
@@ -1283,7 +1297,7 @@ pub fn read_with(
                     "old_version",
                     format!(
                         "written in version {v} of the format: read as version {}; saving writes version {}",
-                        chain.current, chain.current
+                        chain.plain, chain.plain
                     ),
                 ),
                 main,
@@ -1296,9 +1310,9 @@ pub fn read_with(
             problems.push(
                 Problem::error(
                     "E001",
-                    format!("the header '{HEADER} = {VERSION}' is missing (saving adds it)"),
+                    format!("the header '{HEADER} = {PLAIN_VERSION}' is missing (saving adds it)"),
                 )
-                .with_fix(format!("{HEADER} = {VERSION}"))
+                .with_fix(format!("{HEADER} = {PLAIN_VERSION}"))
                 .in_file(main.clone())
                 .at(s.line, s.column, s.end_line, s.end_column),
             );
@@ -1588,6 +1602,24 @@ pub fn read_with(
         }
         docs.push(Doc { file: part.file, doc: part.doc });
     }
+    problems.extend(voxels::problems(&state, &docs, dir));
+    if let Some(v) = header_version(&scene_v)
+        && v < version_of(&state)
+        && chain.current == VERSION
+    {
+        let s = scene_doc.span(&[Seg::key(HEADER)]).unwrap_or_else(|| scene_doc.head_span());
+        problems.push(at_span(
+            Problem::warning(
+                "S235",
+                format!(
+                    "the scene holds a voxel terrain and says version {v}: an editor that knows none would open it without its ground (saving writes {HEADER} = {VERSION})"
+                ),
+            )
+            .with_fix(format!("{HEADER} = {VERSION}")),
+            main,
+            s,
+        ));
+    }
     for f in keep.map_or(&[][..], |k| k.files) {
         if !broken.contains(f) {
             broken.push(f);
@@ -1820,7 +1852,14 @@ pub fn write(
         Some(f) => {
             let old = scene_value(&f.base);
             let mut d = f.scene.clone();
-            if d.apply_diff(&old, &new_scene, &scene_rules()).map_err(|e| e.message)? || f.migrated {
+            let mut changed = d.apply_diff(&old, &new_scene, &scene_rules()).map_err(|e| e.message)?;
+            // a file put into the folder by hand may need a later version than the header says
+            let version = version_of(state);
+            if version > PLAIN_VERSION && header_version(&d.value()).is_some_and(|v| v < version) {
+                d.set(&[Seg::key(HEADER)], &int(version)).map_err(|e| e.message)?;
+                changed = true;
+            }
+            if changed || f.migrated {
                 out.push(Out { file: String::new(), bytes: Some(d.text().as_bytes().to_vec()) });
             }
             d
@@ -2311,6 +2350,64 @@ mod tests {
     }
 
     #[test]
+    fn a_voxel_terrain_makes_the_scene_of_the_newer_version_and_its_problems_have_a_line() {
+        let text = "return {\n  voxels = {\n    { name = \"ground\", pos = { 0, 5, 0 }, size = { 256, 256 }, voxel = 1,\n      materials = {\n        { name = \"grass\", texture = \"grnd\\\\grnd_dry_gr\" },\n      },\n      -- the road\n      edits = {\n        { op = \"raise\", at = { 10, 0 }, radius = 6, falloff = 4, amount = 2 },\n        { op = \"smooth\" },\n      } },\n  },\n}\n";
+        let disk = Texts {
+            scene: "return {\n  scene = 3,\n}\n".into(),
+            files: vec![("voxels.lua".into(), text.into())],
+            layers: Vec::new(),
+        };
+        let r = read_back(&disk);
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        assert!(
+            write(&r.state, Some(&r.files), None).unwrap().files.is_empty(),
+            "an untouched scene writes nothing"
+        );
+        // written anew: the version of a scene with a voxel terrain, and the same ground
+        let fresh = saved(Texts::default(), &write(&r.state, None, None).unwrap());
+        assert!(fresh.scene.contains("scene = 3"), "{}", fresh.scene);
+        let ground = r.state.find(ObjClass::Voxel, "ground").unwrap();
+        assert_eq!(read_back(&fresh).state.find(ObjClass::Voxel, "ground").unwrap().data, ground.data);
+
+        // a scene of the version before holds its version until it holds a voxel terrain, and again without one
+        let plain = Texts { scene: "return {\n  scene = 2,\n}\n".into(), ..Texts::default() };
+        let p = read_back(&plain);
+        assert!(p.problems.is_empty() && write(&p.state, Some(&p.files), None).unwrap().files.is_empty());
+        let mut with = p.state.clone();
+        with.insert((**ground).clone());
+        let disk_with = saved(plain.clone(), &write(&with, Some(&p.files), None).unwrap());
+        assert!(disk_with.scene.contains("scene = 3"), "{}", disk_with.scene);
+        let mut without = read_back(&disk_with);
+        let id = without.state.find(ObjClass::Voxel, "ground").unwrap().id;
+        without.state.remove(id);
+        let left = saved(disk_with.clone(), &write(&without.state, Some(&without.files), None).unwrap());
+        assert!(read_back(&left).problems.is_empty() && left.files.is_empty(), "{:?}", left.files);
+
+        // what is wrong is said at its line and costs nothing else
+        let at = |scene: &str, text: String, code: &str| {
+            let d =
+                Texts { scene: scene.into(), files: vec![("voxels.lua".into(), text)], layers: Vec::new() };
+            let r = read_back(&d);
+            let p = r
+                .problems
+                .iter()
+                .find(|p| p.code == code)
+                .unwrap_or_else(|| panic!("{code}: {:?}", r.problems));
+            (p.line.unwrap_or(0), r.state.count(ObjClass::Voxel))
+        };
+        let three = "return {\n  scene = 3,\n}\n";
+        assert_eq!(at(three, text.replace("\"smooth\"", "\"melt\""), "S231"), (10, 1));
+        let two = text.replace("      } },\n  },", "      } },\n    { name = \"more\" },\n  },");
+        assert_eq!(at(three, two, "S233"), (12, 2));
+        assert_eq!(at("return {\n  scene = 2,\n}\n", text.to_owned(), "S235").0, 2);
+        assert_eq!(at("return {\n  scene = 3,\n  base = \"l01_escape\",\n}\n", text.to_owned(), "S234").0, 3);
+        // in a group it is left out
+        let group = text.replacen("return {", "return {\n  group = 1,", 1);
+        let (b, problems) = group::read_group(&group, &RelPath::new("a.group").unwrap(), None).unwrap();
+        assert!(b.objects.is_empty() && problems.iter().any(|p| p.code == "S233"), "{problems:?}");
+    }
+
+    #[test]
     fn the_readers_problems_are_positioned() {
         let disk = Texts {
             scene: "return {\n  scene = 2,\n  layers = {\n    ai_map = \"ai_map.bin\",\n  },\n}\n".into(),
@@ -2351,7 +2448,7 @@ mod tests {
         Ok(())
     }
 
-    const TEST_CHAIN: Chain = Chain { current: 1, first: 0, steps: &[v0_to_v1] };
+    const TEST_CHAIN: Chain = Chain { current: 1, plain: 1, first: 0, steps: &[v0_to_v1] };
 
     #[test]
     fn an_older_scene_is_lifted_by_the_chain_and_a_newer_one_refused() {
@@ -2388,7 +2485,7 @@ mod tests {
         fn add_ref(doc: &mut LuaDoc) -> Result<(), gz_luadata::LuaDataError> {
             doc.set(&[Seg::key("objects"), Seg::Index(0), Seg::key("ref")], &Value::from("props\\box"))
         }
-        const CHAIN0: Chain = Chain { current: 1, first: 0, steps: &[add_ref] };
+        const CHAIN0: Chain = Chain { current: 1, plain: 1, first: 0, steps: &[add_ref] };
         let f = RelPath::new("a.group").unwrap();
         let old = "return {\n  group = 0,\n  objects = {\n    { name = \"a\" },\n  },\n}\n";
         let (b, _) = group::read_group_with(old, &f, None, &CHAIN0).unwrap();

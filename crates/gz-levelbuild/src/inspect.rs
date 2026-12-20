@@ -23,7 +23,7 @@ const WALK_DEPTH: usize = 4;
 const WALK_CAP: usize = 5000;
 
 /// Files that say a folder is a level's: made by a build, or read by the game.
-const LEVEL_MARKERS: [&str; 10] = [
+const LEVEL_MARKERS: [&str; 11] = [
     "level",
     "level.cform",
     "level.ai",
@@ -31,6 +31,7 @@ const LEVEL_MARKERS: [&str; 10] = [
     "level.geom",
     "level.spawn",
     "level.game",
+    "level.voxels",
     "build.prj",
     "build.state",
     "build.report",
@@ -41,7 +42,7 @@ pub(crate) fn register(reg: &mut Registry) {
     reg.cmd(
         Spec::read(
             "level.inspect",
-            "Reads what a level build made, by part (summary, files, visuals, sectors, portals, lights, lightmaps, collision, ai_map, graph, pieces, cuts, ai_edits): the open project's level, a level of it by name or any folder.",
+            "Reads what a level build made, by part (summary, files, visuals, sectors, portals, lights, lightmaps, collision, ai_map, voxels, graph, pieces, cuts, ai_edits): the open project's level, a level of it by name or any folder.",
         )
         .example("part=visuals level=l01_escape shader=wall limit=20")
         .example("part=pieces level=l01_escape")
@@ -71,6 +72,8 @@ enum Part {
     Collision,
     /// The AI map's header and node count.
     AiMap,
+    /// The voxel terrain: its grid, its materials, the size of its ground in memory.
+    Voxels,
     /// The level's game graph.
     Graph,
     /// The module's pieces of the level (`levels\<level>\pieces`): each one's box, whether it
@@ -97,6 +100,7 @@ impl Part {
             Self::Lightmaps => "lightmaps",
             Self::Collision => "collision",
             Self::AiMap => "ai_map",
+            Self::Voxels => "voxels",
             Self::Graph => "graph",
             Self::Pieces => "pieces",
             Self::Cuts => "cuts",
@@ -513,6 +517,7 @@ fn read_part(dir: &Path, pieces: &Path, q: &Query) -> Result<Value, String> {
         Part::Lightmaps => lightmaps(dir, q)?,
         Part::Collision => collision(dir, q)?,
         Part::AiMap => ai_map(dir, q)?,
+        Part::Voxels => voxels(dir, q)?,
         Part::Graph => graph(dir, q)?,
         Part::Pieces | Part::Cuts | Part::AiEdits => Value::Null,
     };
@@ -761,15 +766,43 @@ fn ai_map(dir: &Path, q: &Query) -> Result<Value, String> {
     let Some(bytes) = read_file(dir, "level.ai")? else { return Ok(missing(q.part, "level.ai")) };
     let g = parse("level.ai", LevelGraph::read(&bytes))?;
     let h = &g.header;
+    // the cells of a ground that changes while the game runs where nobody can stand yet
+    let nav = crate::nav::LevelNav::new(&g);
+    let spares = (0..nav.count()).filter(|i| nav.spare(*i)).count();
     Ok(json!({
         "version": h.version,
         "guid": hex(&h.guid),
         "nodes": g.nodes.len(),
+        "spares": spares,
         "cell_size": r3(h.cell_size),
         "height_range": r3(h.factor_y),
         "box": aabb(&h.aabb),
         "columns": h.column_length(),
         "rows": h.row_length(),
+    }))
+}
+
+/// The header and the palette of `level.voxels`, which hold no ground yet.
+fn voxels(dir: &Path, q: &Query) -> Result<Value, String> {
+    let name = crate::voxels::FILE;
+    let Some(bytes) = read_file(dir, name)? else { return Ok(missing(q.part, name)) };
+    let f = parse(name, gz_fmt_level::VoxelHeader::read(&bytes))?;
+    let side = [0, 1].map(|i| f.size[i] as f32 * f.voxel);
+    Ok(json!({
+        "version": f.version,
+        "bytes": bytes.len(),
+        "voxel": f.voxel,
+        "columns": f.size,
+        "height": f.height,
+        "size": [r3(side[0]), r3(side[1])],
+        "box": aabb(&f.bounds()),
+        "regions": f.regions,
+        "materials": f.materials.iter().map(|m| json!({
+            "name": m.name,
+            "texture": m.texture,
+            "material": m.material,
+            "tile": r3(m.tile),
+        })).collect::<Vec<_>>(),
     }))
 }
 

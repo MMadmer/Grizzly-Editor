@@ -402,6 +402,16 @@ impl Prefs {
     }
 }
 
+/// The stroke of the Sculpt brush under the button.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SculptStroke {
+    #[default]
+    None,
+    UnderWay,
+    /// Asked to be given up: the pane does it.
+    Drop,
+}
+
 /// Everything the view is: one lock, never held across an await.
 #[derive(Clone, Debug)]
 pub struct ViewState {
@@ -420,6 +430,10 @@ pub struct ViewState {
     /// The Paint mode's brush, and the layer Paint goes back to.
     pub brush: Brush,
     pub paint_layer: gz_scene::SceneMode,
+    /// Sculpt mode's brush, and the terrain's edit picked in its panel.
+    pub sculpt: crate::sculpt::SculptBrush,
+    pub sculpt_edit: Option<usize>,
+    pub stroke: SculptStroke,
     /// A short line the pane shows for a moment (the camera's speed).
     pub status: Option<(String, Instant)>,
     /// What is behind the scene: the theme's canvas colour, as the pane last drew it.
@@ -471,6 +485,9 @@ impl Default for ViewState {
             ghost: None,
             brush: Brush::default(),
             paint_layer: gz_scene::SceneMode::Details,
+            sculpt: crate::sculpt::SculptBrush::default(),
+            sculpt_edit: None,
+            stroke: SculptStroke::None,
             status: None,
             // the kit's tokens `canvas` (151419) and `scene.*` until the pane draws with the theme's
             background: Color::rgb(0x15, 0x14, 0x19),
@@ -1286,6 +1303,21 @@ impl Viewport {
         let assets = renderer.assets().clone();
         let parts = crate::draw_particles::Particles::of(editor);
         let extras = crate::draw_extra::Extras::of(editor);
+        let ground = crate::draw_voxels::VoxelGround::of(editor);
+        // a picture somebody asked for shows the whole ground, the view what it has of it so far
+        let whole = preview || shot.is_some() || why == Reason::Picture;
+        let colours = ground.clone();
+        let turn = colours.turn(whole).await;
+        let dresses = turn.is_some();
+        let again: Arc<dyn Fn() + Send + Sync> = {
+            let (vp, wake) = (Arc::downgrade(self), editor.exec.wake().clone());
+            Arc::new(move || {
+                if let Some(vp) = vp.upgrade() {
+                    vp.touch();
+                }
+                wake.ping();
+            })
+        };
         // the particle library is read only for a scene that has particle systems
         let has_particles = snap.as_ref().is_some_and(|s| s.state.count(ObjClass::Particles) > 0);
         let particles = if has_particles { parts.library(editor).await } else { None };
@@ -1398,6 +1430,12 @@ impl Viewport {
                         size,
                         particles,
                         ai_map_shown: show.ai_map,
+                        ground: &ground,
+                        exec: &ed.exec,
+                        own_camera: shot.is_some(),
+                        whole,
+                        dresses,
+                        again,
                     },
                     &mut built,
                 );
@@ -1414,6 +1452,7 @@ impl Viewport {
                 (Arc::new(packet), anchor, roof, baked, gathered, animating)
             })
             .await;
+        drop(turn);
         let (packet, anchor, roof, baked, gathered, animating) = built;
         if shot.is_some() {
             // the author's view keeps its anchor, its lights and its roof map
@@ -1918,6 +1957,29 @@ pub fn bookmarks(editor: &Editor) -> Vec<u8> {
 #[must_use]
 pub fn brush(editor: &Editor) -> Brush {
     Viewport::of(editor).read(|s| s.brush.clone())
+}
+
+/// Sculpt mode's brush.
+pub fn set_sculpt(editor: &Editor, brush: crate::sculpt::SculptBrush) {
+    Viewport::of(editor).with(|s| s.sculpt = brush.settled());
+    editor.exec.wake().ping();
+}
+
+/// Sculpt mode's brush as it is.
+#[must_use]
+pub fn sculpt(editor: &Editor) -> crate::sculpt::SculptBrush {
+    Viewport::of(editor).read(|s| s.sculpt.clone())
+}
+
+/// The edit of the terrain the viewport outlines: the one picked in the Sculpt panel.
+pub fn set_sculpt_edit(editor: &Editor, edit: Option<usize>) {
+    Viewport::of(editor).with(|s| s.sculpt_edit = edit);
+    editor.exec.wake().ping();
+}
+
+#[must_use]
+pub fn sculpt_edit(editor: &Editor) -> Option<usize> {
+    Viewport::of(editor).read(|s| s.sculpt_edit)
 }
 
 /// The scene with a playing motion's object posed where its motion has it now, and the camera

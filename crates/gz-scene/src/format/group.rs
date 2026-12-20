@@ -8,6 +8,7 @@ use gz_luadata::{Limits, LuaDoc, Seg, Table, Value};
 
 use super::values::*;
 use super::{CLASS_FILES, Chain, Cx, Refused, default_object, object_of, object_value, spawn};
+use crate::class::ObjClass;
 use crate::math::Vec3;
 use crate::model::{ObjData, ObjId, Object, SceneState, co};
 
@@ -17,7 +18,7 @@ pub const VERSION: u32 = 1;
 /// The steps that lift an older `.group` to [`VERSION`] (the group kind's `KindOps.migrations`).
 pub const MIGRATIONS: &[gz_asset::Migration] = &[];
 /// The group's own chain.
-pub const CHAIN: Chain = Chain { current: VERSION, first: 1, steps: MIGRATIONS };
+pub const CHAIN: Chain = Chain { current: VERSION, plain: VERSION, first: 1, steps: MIGRATIONS };
 
 /// A set of objects as read: the objects in the file's order, the groups among them with their
 /// members (by index into `objects`).
@@ -43,6 +44,8 @@ pub fn with_members(state: &SceneState, ids: &[ObjId]) -> Vec<ObjId> {
             }
         }
     }
+    // the one voxel terrain of a level is copied into no other place
+    all.retain(|id| state.get(*id).is_none_or(|o| o.class != ObjClass::Voxel));
     all.sort();
     all
 }
@@ -122,7 +125,7 @@ pub fn read_group_with(
                 .into(),
             });
         }
-        Some(n) if n >= 0.0 && n.fract() == 0.0 && n < f64::from(chain.current) => {
+        Some(n) if n >= 0.0 && n.fract() == 0.0 && n < f64::from(chain.plain) => {
             chain.lift(&mut doc, HEADER, file, n as u32)?;
             v = doc.value();
         }
@@ -151,6 +154,18 @@ pub fn read_group_with(
     for cf in &CLASS_FILES {
         for (list, class) in cf.lists {
             let Some(items) = v.get(list) else { continue };
+            if *class == ObjClass::Voxel {
+                let s = doc.nearest_span(&[Seg::key(list)]);
+                problems.push(
+                    Problem::error(
+                        "S233",
+                        "a voxel terrain is of a level and goes into no group: it is left out",
+                    )
+                    .in_file(file.clone())
+                    .at(s.line, s.column, s.end_line, s.end_column),
+                );
+                continue;
+            }
             for (i, item) in items.arr().iter().enumerate() {
                 let mut found = Vec::new();
                 let mut o = object_of(item, *class, &mut found);

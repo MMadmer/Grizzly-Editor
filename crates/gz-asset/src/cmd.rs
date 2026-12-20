@@ -285,10 +285,10 @@ async fn asset_migrate(ed: Arc<Editor>, p: MigrateParams, _o: Origin) -> Reply {
                 continue;
             }
         };
-        if f.read_version >= f.ops.version {
+        if f.read_version >= f.ops.plain_version() {
             continue;
         }
-        listed.push(json!({ "file": rel, "from": f.read_version, "to": f.ops.version }));
+        listed.push(json!({ "file": rel, "from": f.read_version, "to": f.ops.plain_version() }));
         if !p.dry_run && file::write(&ed, &mut f).await? {
             written += 1;
         }
