@@ -1346,9 +1346,8 @@ impl ModSettingsDoc {
         }
         self.command_sel = selected;
         // the selected command's help and what is wrong with it, under the table
-        if let Some(i) =
-            (!self.form.commands.is_empty()).then_some(selected.min(self.form.commands.len() - 1))
-        {
+        if let Some(last) = self.form.commands.len().checked_sub(1) {
+            let i = selected.min(last);
             ui.add_space(8.0);
             let Self { form, problems, .. } = self;
             if let Some(c) = form.commands.get_mut(i) {
