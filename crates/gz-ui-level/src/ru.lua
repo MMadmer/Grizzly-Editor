@@ -360,6 +360,7 @@ return {
   { "Sphere Shape", "Сферическая фигура" },
   { "Box Shape", "Прямоугольная фигура" },
   { "AI Map Bounds", "Границы ИИ-сетки" },
+  { "Trodden Snow", "Утоптанный снег" },
   { "Reading the list...", "Чтение списка…" },
   { "Nothing here: the linked game or the library has none.", "Пусто: ни в подключённой игре, ни в библиотеке ничего нет." },
   { "Search everything to place", "Поиск по всему, что можно разместить" },

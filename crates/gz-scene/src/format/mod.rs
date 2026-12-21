@@ -42,8 +42,9 @@ pub const EXT: &str = "scene";
 pub const HEADER: &str = "scene";
 pub const VERSION: u32 = 3;
 /// The version of a scene that holds nothing of version 3 - a voxel terrain (`voxels.lua`), a decor
-/// model or a camera (`decor.lua`) - and says so: an editor that knows none of them opens it as
-/// before, and refuses by name the one it would show and build without them.
+/// model or a camera (`decor.lua`), a light that flickers as a fire, a patch of trodden snow - and
+/// says so: an editor that knows none of them opens it as before, and refuses by name the one it
+/// would show and build without them.
 pub const PLAIN_VERSION: u32 = 2;
 /// The steps that lift an older `.scene` to [`PLAIN_VERSION`]: the first lifts version 1 to 2 (the
 /// scene kind's `KindOps.migrations`, the same list `gz-asset` applies).
@@ -843,7 +844,16 @@ fn put_dotted(t: &mut Table, key: &str, v: Value) {
 #[must_use]
 pub fn version_of(s: &SceneState) -> u32 {
     let newer = [ObjClass::Voxel, ObjClass::Decor, ObjClass::Camera];
-    if newer.into_iter().any(|c| s.count(c) > 0) { VERSION } else { PLAIN_VERSION }
+    let newer_object = |o: &Arc<Object>| match &o.data {
+        ObjData::Light(l) => l.flicker != crate::objects::FLICKER_NONE,
+        ObjData::Shape(sh) => sh.usage == crate::objects::SHAPE_TRODDEN_SNOW,
+        _ => false,
+    };
+    if newer.into_iter().any(|c| s.count(c) > 0) || s.objects.values().any(newer_object) {
+        VERSION
+    } else {
+        PLAIN_VERSION
+    }
 }
 
 /// The `.scene`'s value of a state: the header, then every key that is not its default.
@@ -2370,6 +2380,32 @@ mod tests {
         assert_eq!(p.line, Some(5));
         let ObjData::Terrain(d) = &r.state.find(ObjClass::Terrain, "yard").unwrap().data else { panic!() };
         assert!(d.edits.is_empty() && d.cut, "the rest is read");
+    }
+
+    #[test]
+    fn a_fire_light_or_trodden_snow_makes_the_scene_of_the_newer_version() {
+        let plain = Texts { scene: "return {\n  scene = 2,\n}\n".into(), ..Texts::default() };
+        let p = read_back(&plain);
+        assert_eq!(version_of(&p.state), PLAIN_VERSION);
+        for (file, text) in [
+            (
+                "lights.lua",
+                "return {\n  lights = {\n    { name = \"fire\", pos = { 0, 1, 0 }, flicker = \"fire\" },\n  },\n}\n",
+            ),
+            (
+                "shapes.lua",
+                "return {\n  shapes = {\n    { name = \"camp\", pos = { 0, 0, 0 }, usage = \"trodden_snow\", shapes = { { kind = \"sphere\", radius = 2 } } },\n  },\n}\n",
+            ),
+        ] {
+            let disk = Texts {
+                scene: "return {\n  scene = 3,\n}\n".into(),
+                files: vec![(file.into(), text.into())],
+                layers: Vec::new(),
+            };
+            let r = read_back(&disk);
+            assert!(r.problems.is_empty(), "{file}: {:?}", r.problems);
+            assert_eq!(version_of(&r.state), VERSION, "{file}");
+        }
     }
 
     #[test]

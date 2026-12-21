@@ -12,8 +12,9 @@ use crate::class::ObjClass;
 use crate::math::Vec3;
 use crate::model::{MotionRaw, ObjData, Object, SceneState, co};
 use crate::objects::{
-    CF_BOX, CF_SPHERE, Fuzzy, LT_DIRECT, LT_POINT, LT_SPOT, SHAPE_COMMON, SHAPE_LEVEL_BOUND, SO_USE_SURFACE,
-    SO_VISUAL_MODE, ShapeData, ShapeDef, Stash, SurfaceOverride, WayPoint, light_flags,
+    CF_BOX, CF_SPHERE, FLICKER_FIRE, FLICKER_NONE, Fuzzy, LT_DIRECT, LT_POINT, LT_SPOT, SHAPE_COMMON,
+    SHAPE_LEVEL_BOUND, SHAPE_TRODDEN_SNOW, SO_USE_SURFACE, SO_VISUAL_MODE, ShapeData, ShapeDef, Stash,
+    SurfaceOverride, WayPoint, light_flags,
 };
 
 /// What a key holds, for the reference and the property rows.
@@ -581,6 +582,7 @@ static SCENE_OBJECT: &[Field<Object>] = &[
 // ---------------------------------------------------------------- lights
 
 pub const LIGHT_KINDS: &[(&str, u32)] = &[("point", LT_POINT), ("spot", LT_SPOT), ("directional", LT_DIRECT)];
+pub const LIGHT_FLICKERS: &[(&str, u32)] = &[("none", FLICKER_NONE), ("fire", FLICKER_FIRE)];
 const LIGHT_NAMED: u32 = light_flags::AFFECT_STATIC
     | light_flags::AFFECT_DYNAMIC
     | light_flags::PROCEDURAL
@@ -783,6 +785,30 @@ static LIGHT: &[Field<Object>] = &[
     light_flag!("shadows", "Casts Shadows", light_flags::CAST_SHADOW, "false", "Objects cast shadows in it."),
     field!(
         Light,
+        "flicker",
+        "Flicker",
+        "Light",
+        "",
+        Ty::Words(LIGHT_FLICKERS),
+        "\"none\"",
+        "How its light lives in the game: steady, or flickering as an open fire's - the flame puffing about twice a second, brighter and yellower, then dimmer and redder. A light that flickers shines through the level's `overlay.things`.",
+        |d| word(d.flicker, LIGHT_FLICKERS),
+        |d, v| d.flicker = as_word_or_number(v, LIGHT_FLICKERS)?
+    ),
+    field!(
+        Light,
+        "fire_size",
+        "Fire Size",
+        "Light",
+        "m",
+        Ty::Number { min: 0.1, max: 5.0, dec: 2 },
+        "0.6",
+        "The width of the fire's bed: a larger fire puffs slower (1.5 / sqrt(size) times a second).",
+        |d| num(d.fire_size),
+        |d, v| d.fire_size = as_f32(v)?
+    ),
+    field!(
+        Light,
         "fuzzy",
         "Fuzzy",
         "Fuzzy",
@@ -913,7 +939,7 @@ static DECOR: &[Field<Object>] = &[
         "",
         Ty::Pick("skeletonanims"),
         "",
-        "One of the model's own motions, played over and over by the game's clock; left out: the model stands still.",
+        "One of the model's own motions, played over and over by the game's clock; left out: the model stands still. The editor shows the model in the cycle's first frame, where the game starts it.",
         |d| text(&d.cycle),
         |d, v| d.cycle = as_text(v)?
     ),
@@ -949,7 +975,7 @@ static DECOR: &[Field<Object>] = &[
         "",
         Ty::Pick("skeletonbones"),
         "",
-        "The parent's bone it hangs on. The model stands in the scene where it hangs in the parent's rest pose; the level build writes its place against the bone.",
+        "The parent's bone it hangs on. The model stands in the scene where it hangs in the first frame of the parent's cycle (its rest pose when it plays none) and keeps that place on the bone while the cycle plays; the level build writes its place against the bone.",
         |d| text(&d.bone),
         |d, v| d.bone = as_text(v)?,
         applies = |o| matches!(&o.data, ObjData::Decor(d) if !d.parent.is_empty())
@@ -1261,7 +1287,7 @@ static SHAPE: &[Field<Object>] = &[
         "",
         Ty::Words(SHAPE_USAGES),
         "\"common\"",
-        "What the shape is for: a volume of its own, the bound of the level, or the AI Map Bounds the AI map is generated inside.",
+        "What the shape is for: a volume of its own, the bound of the level, the AI Map Bounds the AI map is generated inside, or snow trodden down - a camp, a path - that the game packs where the shape lies.",
         |d| word(u32::from(d.usage), SHAPE_USAGES),
         |d, v| d.usage = as_word_or_number(v, SHAPE_USAGES)? as u8
     ),
@@ -1271,6 +1297,7 @@ const SHAPE_USAGES: &[(&str, u32)] = &[
     ("common", SHAPE_COMMON as u32),
     ("level_bound", SHAPE_LEVEL_BOUND as u32),
     ("ai_map_bounds", crate::bulk::ground::SHAPE_AI_MAP_BOUNDS as u32),
+    ("trodden_snow", SHAPE_TRODDEN_SNOW as u32),
 ];
 
 static SOUND_ENV: &[Field<Object>] = &[

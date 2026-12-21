@@ -718,16 +718,9 @@ impl Mesh {
     /// An area, texture coordinates that span half a texel of a 4096 texture
     /// and a normal; `false` (and a recorded failure) for a face without them.
     pub fn verify_face(&mut self, f: FaceId) -> bool {
-        let a = self.calc_area(f);
-        if !a.is_finite() || a < EPS {
-            self.failure(f);
-            return false;
-        }
-        let Some(tc) = self.face(f).map(Face::tc0) else { return false };
-        let eps = 0.5 / 4096.0;
-        let p = distance2(tc[0], tc[1]) + distance2(tc[1], tc[2]) + distance2(tc[2], tc[0]);
-        // X-Ray's compiler tests the area's validity a second time where the perimeter's is meant
-        if !a.is_finite() || p < eps {
+        let p = self.positions(f).unwrap_or([Vec3::ZERO; 3]);
+        let tc = self.face(f).map_or([Vec2::ZERO; 3], Face::tc0);
+        if !takes_face(&p, &tc) {
             self.failure(f);
             return false;
         }
@@ -931,6 +924,16 @@ impl Mesh {
         }
         Some(self.vert_list.len() as isize - vcount as isize)
     }
+}
+
+/// Whether the compiler takes a face of these corners and texture coordinates: an area it can
+/// light, and coordinates that do not meet in a point. A face it does not take is invalid.
+#[must_use]
+pub fn takes_face(p: &[Vec3; 3], tc: &[Vec2; 3]) -> bool {
+    let a = area_of(p);
+    let perimeter = distance2(tc[0], tc[1]) + distance2(tc[1], tc[2]) + distance2(tc[2], tc[0]);
+    // X-Ray's compiler tests the area's validity a second time where the perimeter's is meant
+    a.is_finite() && a >= EPS && perimeter >= 0.5 / 4096.0
 }
 
 /// Heron's formula over three corners, as the area takes the edges.

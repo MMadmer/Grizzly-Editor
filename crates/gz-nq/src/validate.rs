@@ -1431,7 +1431,7 @@ impl<'a> V<'a> {
                 Ok(gz_mod::radio::Binding::Own(id))
                     if self.ctx.file_path.is_some() && !gz_mod::radio::declares(self.ctx.playlists, id) =>
                 {
-                    self.err("E030", node, slot, format!("playlist '{id}' is not declared in mod.ltx - add it in Mod > Screens & Music, or name another module's as <module>.<playlist>"));
+                    self.err("E030", node, slot, format!("playlist '{id}' is not declared in mod.ltx for the radio - add it in Mod > Screens & Music with a `play` that names `radio` (left out, it does), or name another module's as <module>.<playlist>"));
                 }
                 _ => {}
             },
@@ -2614,7 +2614,8 @@ mod tests {
             Ok(g) => g,
             Err(e) => panic!("{}", e.message),
         };
-        let playlists = [gz_mod::RadioPlaylist { id: "road".into(), title: "Road songs".into() }];
+        let playlists =
+            [gz_mod::RadioPlaylist { id: "road".into(), title: "Road songs".into(), radio: true }];
         let ctx = Context {
             file_path: Some("quests/q.nqasset"),
             module: "my_mod",

@@ -16,7 +16,8 @@
 //! level name or neither the module's nor the linked game's, `W423` a level or a weather nobody can
 //! check (no linked game), `E424` a weather neither the game nor the module has, `W425` a camera the
 //! level's scenes do not have, `W426` a key the linked game does not read (it lacks `screen-rules`
-//! or `menu-worlds`).
+//! or `menu-worlds`); `E429` a screen names a playlist the module does not have, `W430` a playlist
+//! that plays nowhere.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -123,6 +124,35 @@ pub fn bad_dates(value: &str) -> Option<String> {
     })
 }
 
+/// A screen's `date` as the game reads it: `player` (or empty), `computer`, or a day of the year
+/// `MM-DD` - the day of the 365-day year from 0, 1 January. `None`: the game does not read it.
+#[must_use]
+pub fn date_reads(value: &str) -> Option<ScreenDate> {
+    const BEFORE: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    const LENGTH: [i64; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let t = value.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("player") {
+        return Some(ScreenDate::Player);
+    }
+    if t.eq_ignore_ascii_case("computer") {
+        return Some(ScreenDate::Computer);
+    }
+    let (month, day) = scan_day(t)?;
+    let m = usize::try_from(month - 1).ok()?;
+    (day <= LENGTH[m]).then(|| ScreenDate::Day(BEFORE[m] + day - 1))
+}
+
+/// What a screen's `date` says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScreenDate {
+    /// The season of the game's options.
+    Player,
+    /// The computer's calendar.
+    Computer,
+    /// A day of the year from 0.
+    Day(i64),
+}
+
 /// Whether a `time` reads as the game reads one: `HH:MM`, hours 0 to 23, minutes 0 to 59.
 #[must_use]
 pub fn time_reads(value: &str) -> bool {
@@ -152,6 +182,21 @@ fn level_issues(d: &Screen, known: &Known, problems: &mut Vec<Issue>) {
     let time = d.time.trim();
     if !time.is_empty() && !time_reads(time) {
         said("E420", format!("'{time}' is no time of day: time takes HH:MM, from 00:00 to 23:59"), "time");
+    }
+    let date = date_reads(&d.date);
+    if date.is_none() {
+        said(
+            "E427",
+            format!("'{}' is no date: date takes player, computer or a day of the year MM-DD", d.date.trim()),
+            "date",
+        );
+    }
+    if d.days_run && !matches!(date, Some(ScreenDate::Day(_))) {
+        said(
+            "W428",
+            "days = run lets a day of the screen's own go on at midnight; the date is not such a day, so it changes nothing".to_owned(),
+            "days",
+        );
     }
     let world = d.world.trim();
     if !world.is_empty() {
@@ -205,8 +250,8 @@ fn level_issues(d: &Screen, known: &Known, problems: &mut Vec<Issue>) {
             said("W425", text, "camera");
         }
     }
-    let weather = d.weather.trim();
-    if !weather.is_empty() {
+    for weather in d.weathers() {
+        let weather = weather.as_str();
         match known.has_weather(weather) {
             Some(true) => {}
             Some(false) => said(
@@ -377,6 +422,23 @@ pub fn issues(
                 }
             }
         }
+        for p in d.playlists.iter().filter(|p| s.playlist(p).is_none()) {
+            problems.push(Issue::new(
+                "E429",
+                format!("{tag}it names a playlist the module does not have: {p}"),
+                at("playlists"),
+            ));
+        }
+        if !d.playlists.is_empty()
+            && let Some(game) = known.abilities
+            && !game.screen_rules
+        {
+            problems.push(Issue::new(
+                "W426",
+                format!("{tag}the linked game plays no playlist on a screen (it does not state {SCREEN_RULES}): it plays the screen's music without them"),
+                at("playlists"),
+            ));
+        }
         if d.music == "video" && !video {
             problems.push(Issue::new(
                 "W411",
@@ -480,6 +542,24 @@ pub fn issues(
                     Spot::key(&section, "tracks"),
                 ));
             }
+        }
+        let named = s.screens.iter().any(|d| d.playlists.iter().any(|n| n.eq_ignore_ascii_case(&p.id)));
+        if p.play == 0 && !named {
+            problems.push(Issue::new(
+                "W430",
+                format!("{tag}it plays nowhere and no screen names it, so it never plays"),
+                Spot::key(&section, "play"),
+            ));
+        }
+        if p.play != crate::model::RADIO
+            && let Some(game) = known.abilities
+            && !game.screen_rules
+        {
+            problems.push(Issue::new(
+                "W426",
+                format!("{tag}the linked game reads no play of a playlist (it does not state {SCREEN_RULES}): it is a station of the radio alone"),
+                Spot::key(&section, "play"),
+            ));
         }
         if let Some(bad) = gz_mod::text::outside_cp1251(&p.title) {
             problems.push(Issue::new(

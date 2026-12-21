@@ -398,7 +398,8 @@ struct PlaceParams {
     #[serde(default)]
     r#box: bool,
     /// What the shape is for (kind=shape): common (a volume of its own; the default), level_bound,
-    /// ai_map_bounds (the AI map is generated inside it).
+    /// ai_map_bounds (the AI map is generated inside it), trodden_snow (the game packs the snow
+    /// where it lies: a camp, a path).
     #[serde(default)]
     usage: Option<String>,
     /// The terrain's size along x and z, metres (kind=terrain, its own axes: default 20, 20;

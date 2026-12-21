@@ -72,14 +72,16 @@ impl InOrder {
 
 /// The one check every writer of the editor makes before it writes: nothing goes under the linked
 /// game's root except the module's install target (`modules\<id>` and its stage in
-/// `modules\.new`) and the flat export's `gamedata_<id>`. A path counts both as written and where
-/// it really is (the deepest part of it that exists, resolved), so a link cannot carry a write
-/// into the game. No game linked: nothing is refused. Made without touching the disk; a check
-/// resolves the paths it compares.
+/// `modules\.new`), the flat export's `gamedata_<id>` and whatever lies in the open project
+/// ([`WriteGuard::with_project`]: a project is its author's wherever it is kept). A path counts
+/// both as written and where it really is (the deepest part of it that exists, resolved), so a
+/// link cannot carry a write into the game. No game linked: nothing is refused. Made without
+/// touching the disk; a check resolves the paths it compares.
 #[derive(Clone, Debug, Default)]
 pub struct WriteGuard {
     game: Option<PathBuf>,
     allowed: Vec<PathBuf>,
+    project: Option<PathBuf>,
 }
 
 /// A folder as written and as it really is: lower case, backslashes, no trailing one.
@@ -172,7 +174,17 @@ impl WriteGuard {
                 ]
             })
             .unwrap_or_default();
-        Self { game: Some(root.to_path_buf()), allowed }
+        Self { game: Some(root.to_path_buf()), allowed, ..Self::default() }
+    }
+
+    /// The same guard over the open project at `root` (empty: none): everything that really lies
+    /// in the project is written, the project kept in the game's folder too.
+    #[must_use]
+    pub fn with_project(mut self, root: &Path) -> Self {
+        if !root.as_os_str().is_empty() {
+            self.project = Some(root.to_path_buf());
+        }
+        self
     }
 
     /// `Ok` when the editor may write `path` (a file or a folder it writes below). Blocking: it
@@ -190,6 +202,7 @@ impl WriteGuard {
                     .get_or_insert_with(|| self.allowed.iter().map(|a| Spelled::of(a)).collect())
                     .iter()
                     .any(|a| a.holds(s))
+                && !self.project.as_ref().is_some_and(|project| Spelled::of(project).holds(s))
             {
                 return Err(WriteRefused(path.display().to_string()));
             }
@@ -280,6 +293,40 @@ mod tests {
         assert!(WriteGuard::new(&g, None).check(&game.join("modules").join("od")).is_err());
         assert!(WriteGuard::new(&g, Some("..")).check(&game.join("modules")).is_err());
         assert!(WriteGuard::new("", None).check(&game.join("gamedata")).is_ok());
+    }
+
+    #[test]
+    fn a_project_kept_in_the_games_folder_is_its_authors() {
+        let base = tempfile::tempdir().unwrap();
+        let game = base.path().join("Game");
+        std::fs::create_dir_all(game.join("gamedata")).unwrap();
+        let g = game.to_string_lossy().into_owned();
+        let repo = game.join("Repo").join("addons").join("od");
+        std::fs::create_dir_all(&repo).unwrap();
+        let guard = WriteGuard::new(&g, Some("od")).with_project(&repo);
+        // the project's own files
+        for allowed in
+            [repo.join("od.scene"), repo.join("gamedata").join("levels").join("x").join("build.state")]
+        {
+            assert!(guard.check(&allowed).is_ok(), "{}", allowed.display());
+        }
+        // the game's own files, and what lies beside the project in the game's folder
+        for refused in
+            [game.join("gamedata").join("x.ltx"), game.join("Repo").join("other.txt"), game.clone()]
+        {
+            assert!(guard.check(&refused).is_err(), "{}", refused.display());
+        }
+        // a link in the project does not carry a write into the game
+        let link = repo.join("linked");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(game.join("gamedata"))
+            .output()
+            .is_ok_and(|o| o.status.success());
+        assert!(made, "a junction needs no privilege: mklink /J must work");
+        assert!(guard.check(&link.join("x.ltx")).is_err());
+        std::fs::remove_dir(&link).unwrap();
     }
 
     #[test]

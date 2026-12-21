@@ -558,7 +558,8 @@ What the suites hold, beyond what their names say:
   record older than the list, the names the steps make.
 - What a level folder holds for the build alone never ships: `build.prj`, `build.state`, `build.lights`,
   `build.cform`, `build.details`, `build.ground`, `build.err`, `level_stat.tga` / `.txt` (`gz-project`'s `rules.rs`,
-  `is_level_build_file`) and the compiler's stage folders (dot names).
+  `is_level_build_file`), the compiler's stage folders (dot names) and `gamedata\spawns\editor.spawn`: the spawn
+  Play starts the game on, which a game with the module never reads (it reads the module's spawn layer).
 - Play on a stock level runs no step: the module is built the way a module build builds it, into the root's
   `modules\<id>` (the marker names it, `module = <id>`, before it is written; a later Play removes a module its
   marker lists that it does not install again), the game's gamedata mirrored without a staged level or

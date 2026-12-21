@@ -744,6 +744,8 @@ async fn shot_scene(ed: Arc<Editor>, p: SceneShotParams, _o: Origin) -> Reply {
             for o in state.objects.values().filter(|o| o.flags.visible) {
                 let model = match o.class {
                     ObjClass::SpawnPoint => gz_scene::objects::visual_ref(o).and_then(|v| lib.cached(&v)),
+                    // a decor model stands where it hangs on its parent posed in the first frame of its cycle
+                    ObjClass::Decor => gz_scene::objects::decor_ref(o).and_then(|r| lib.cached(&r)),
                     ObjClass::SceneObject | ObjClass::Terrain => gz_scene::objects::terrain::mesh_of(&state, &lib, o),
                     _ => None,
                 };

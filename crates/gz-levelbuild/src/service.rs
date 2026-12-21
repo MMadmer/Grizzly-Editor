@@ -624,7 +624,19 @@ pub(crate) fn status_with(
                 st.state = StepState::Failed;
                 st.why = r.failed.clone().unwrap_or_default();
             }
-            Some(r) if Some(&r.fingerprint) == fps.get(&step) => {}
+            Some(r) if Some(&r.fingerprint) == fps.get(&step) => {
+                // a step it reads built again after it (asked for by name, with `force`): what it
+                // read is not there any more
+                let again = step.needs().iter().find(|n| {
+                    record
+                        .and_then(|b| b.steps.get(n))
+                        .is_some_and(|nr| nr.failed.is_none() && nr.time > r.time)
+                });
+                if let Some(n) = again {
+                    st.state = StepState::Stale;
+                    st.why = format!("{} was built again after it.", n.title());
+                }
+            }
             Some(r) => {
                 st.state = StepState::Stale;
                 st.why = why_stale(scene, objects, record, opts, step, r, &steps);
@@ -779,6 +791,28 @@ mod tests {
         assert_eq!(st.get(Step::Geometry).unwrap().why, "1 object moved.");
         assert_eq!(st.get(Step::Light).unwrap().why, "Geometry is not fresh.");
         assert_eq!(st.get(Step::Game).unwrap().state, StepState::Fresh);
+    }
+
+    #[test]
+    fn a_step_built_again_makes_the_steps_that_read_it_stale() {
+        let (s, _) = scene();
+        let (cache, opts) = (HashCache::default(), Options::default());
+        let mut record = built(&s, &cache, &opts);
+        for step in record.steps.values_mut() {
+            step.time = "2026-12-21 12:00:00".into();
+        }
+        assert!(status_of(&s, &cache, Some(&record), &opts).to_build().is_empty());
+        // the geometry built again by name (`steps=geometry force=true`): its light is the old one
+        record.steps.get_mut(&Step::Geometry).unwrap().time = "2026-12-21 12:05:00".into();
+        let st = status_of(&s, &cache, Some(&record), &opts);
+        assert_eq!(st.to_build(), [Step::Light]);
+        assert_eq!(st.get(Step::Light).unwrap().why, "Geometry was built again after it.");
+        // a build that failed left what was there
+        record.steps.get_mut(&Step::Geometry).unwrap().failed = Some("stopped".into());
+        assert_eq!(
+            status_of(&s, &cache, Some(&record), &opts).get(Step::Light).unwrap().state,
+            StepState::Fresh
+        );
     }
 
     #[test]

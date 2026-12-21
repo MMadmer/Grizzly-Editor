@@ -369,10 +369,11 @@ impl Project {
     }
 
     /// The guard every writer of this project passes: nothing under the game's root but
-    /// `module`'s install target and flat export (`None`: nothing at all).
+    /// `module`'s install target and flat export (`None`: neither) and the project's own folder
+    /// when it lies there apart from what the game reads.
     #[must_use]
     pub fn write_guard(&self, module: Option<&str>) -> gz_editor::fsx::WriteGuard {
-        gz_editor::fsx::WriteGuard::new(&self.game_root(), module)
+        gz_editor::fsx::WriteGuard::new(&self.game_root(), module).with_project(Path::new(self.root()))
     }
 
     /// Whether a game is known and its folder still looks like one. Touches the disk.

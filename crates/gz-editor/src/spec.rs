@@ -197,6 +197,8 @@ pub enum Kind {
     Integer,
     Bool,
     List(Box<Kind>),
+    /// One of several forms (`number or [number]`): a text is read as the first it fits.
+    Either(Vec<Kind>),
     /// An object, or anything else that is read as it comes.
     Other,
 }
@@ -415,8 +417,8 @@ fn form_of(s: &Value) -> (String, Kind) {
             if !real.is_empty() && all_words {
                 return (choices(words.into_iter()), Kind::Text);
             }
-            let forms: Vec<String> = real.iter().map(|a| form_of(a).0).collect();
-            return (forms.join(" or "), Kind::Other);
+            let (forms, kinds): (Vec<String>, Vec<Kind>) = real.iter().map(|a| form_of(a)).unzip();
+            return (forms.join(" or "), Kind::Either(kinds));
         }
     }
     let ty = match s.get("type") {
@@ -510,6 +512,34 @@ fn coerce(value: &mut Value, kind: &Kind) {
                 for v in list {
                     coerce(v, item);
                 }
+            }
+        }
+        // a text the first form takes that reads it as something else than a text: `60` a number,
+        // `8,8` a list; a JSON list or object as it is
+        (Kind::Either(kinds), Value::String(s)) => {
+            let text = s.trim();
+            if (text.starts_with('{') || text.starts_with('['))
+                && let Ok(v) = serde_json::from_str::<Value>(text)
+            {
+                *value = v;
+                return;
+            }
+            let read = kinds.iter().filter(|k| !matches!(k, Kind::Text | Kind::Other)).find_map(|k| {
+                let mut v = value.clone();
+                coerce(&mut v, k);
+                let fits = match k {
+                    Kind::List(_) => text.contains(','),
+                    _ => !v.is_string(),
+                };
+                fits.then_some(v)
+            });
+            if let Some(v) = read {
+                *value = v;
+            }
+        }
+        (Kind::Either(kinds), _) => {
+            if let Some(k) = kinds.iter().find(|k| matches!(k, Kind::List(_))).filter(|_| value.is_array()) {
+                coerce(value, k);
             }
         }
         (Kind::Other, Value::String(s)) => {

@@ -25,12 +25,21 @@ pub struct GlobalVar {
     pub value: String,
 }
 
-/// A playlist of the module's radio music (`[playlist.<id>]`): its id and its title (a string id
-/// or text), what a radio or a quest is bound to by `<module>.<id>`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// A playlist of the module's music (`[playlist.<id>]`): its id, its title (a string id or text)
+/// and whether it plays on the radio, what a radio or a quest is bound to by `<module>.<id>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RadioPlaylist {
     pub id: String,
     pub title: String,
+    /// Whether its `play` names `radio` (left out, a playlist is the radio's alone): the game
+    /// plays a playlist on a radio only then.
+    pub radio: bool,
+}
+
+impl Default for RadioPlaylist {
+    fn default() -> Self {
+        Self { id: String::new(), title: String::new(), radio: true }
+    }
 }
 
 /// A console command: a `[commands]` line and its `[command.<name>]` section.
@@ -228,7 +237,10 @@ impl Manifest {
                             match playlists.iter().position(|p| p.id.eq_ignore_ascii_case(id)) {
                                 Some(at) => Sec::Playlist(at),
                                 None => {
-                                    playlists.push(RadioPlaylist { id: id.to_owned(), title: String::new() });
+                                    playlists.push(RadioPlaylist {
+                                        id: id.to_owned(),
+                                        ..RadioPlaylist::default()
+                                    });
                                     Sec::Playlist(playlists.len() - 1)
                                 }
                             }
@@ -331,10 +343,17 @@ impl Manifest {
                     }
                 }
                 Sec::Playlist(at) => {
-                    if key == "title"
-                        && let Some(p) = playlists.get_mut(at)
-                    {
-                        p.title = text_value(value);
+                    if let Some(p) = playlists.get_mut(at) {
+                        match key {
+                            "title" => p.title = text_value(value),
+                            // the game's words, read in any case
+                            "play" => {
+                                p.radio = value
+                                    .split([',', ' ', '\t'])
+                                    .any(|w| w.trim().eq_ignore_ascii_case("radio"));
+                            }
+                            _ => {}
+                        }
                     }
                 }
                 Sec::Command(at) => {
@@ -431,13 +450,15 @@ mod tests {
 
     #[test]
     fn reads_the_radio_playlists() {
-        let text = "[module]\r\nid = od\r\n[playlist.Road_Songs]\r\ntitle  = \"Road songs\"\r\ntracks = a, b\r\n[playlist.night]\r\ntracks = c\r\n";
+        let text = "[module]\r\nid = od\r\n[playlist.Road_Songs]\r\ntitle  = \"Road songs\"\r\ntracks = a, b\r\n[playlist.night]\r\ntracks = c\r\n[playlist.menu]\r\nplay = Menu\r\n[playlist.both]\r\nplay = Loading, RADIO\r\n";
         let m = Manifest::parse(&ManifestDoc::parse(text));
         assert_eq!(
             &*m.playlists,
             [
-                RadioPlaylist { id: "road_songs".into(), title: "Road songs".into() },
-                RadioPlaylist { id: "night".into(), title: String::new() }
+                RadioPlaylist { id: "road_songs".into(), title: "Road songs".into(), radio: true },
+                RadioPlaylist { id: "night".into(), title: String::new(), radio: true },
+                RadioPlaylist { id: "menu".into(), title: String::new(), radio: false },
+                RadioPlaylist { id: "both".into(), title: String::new(), radio: true }
             ]
         );
     }

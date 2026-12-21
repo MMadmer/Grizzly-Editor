@@ -2284,7 +2284,11 @@ mod tests {
         let radio = RadioCx {
             radios: Arc::new(Radios::unlinked()),
             module: "my_mod".into(),
-            playlists: Arc::from(vec![RadioPlaylist { id: "road".into(), title: "Road Songs".into() }]),
+            playlists: Arc::from(vec![RadioPlaylist {
+                id: "road".into(),
+                title: "Road Songs".into(),
+                radio: true,
+            }]),
         };
         let pcx = PropCx { lib: None, entity: &e, radio: Some(&radio) };
         let o = s.get(ids[0]).unwrap();

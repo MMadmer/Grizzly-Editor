@@ -71,7 +71,8 @@ enum SetAction {
     /// A new screen `id` (made unique) with the screen's fields, and a first layer with `file`.
     ScreenAdd,
     /// Changes the screen `id`: show, levels, modes, weight, important, dates, music, hide, world,
-    /// camera, time, weather, new_id.
+    /// camera, time, clock, clock_speed, date, days, weather, weather_hours, weather_order,
+    /// weather_engine, new_id.
     ScreenSet,
     /// Removes the screen `id`.
     ScreenRemove,
@@ -92,9 +93,10 @@ enum SetAction {
     TrackSound,
     /// Removes the track `id`, from every screen and playlist too.
     TrackRemove,
-    /// A new playlist `id` (made unique; left out: made of the title) with title, tracks, order.
+    /// A new playlist `id` (made unique; left out: made of the title) with title, tracks, order,
+    /// play.
     PlaylistAdd,
-    /// Changes the playlist `id`: title, tracks (the whole list, in its order), order.
+    /// Changes the playlist `id`: title, tracks (the whole list, in its order), order, play.
     PlaylistSet,
     /// Removes the playlist `id`. Its tracks stay.
     PlaylistRemove,
@@ -158,12 +160,39 @@ struct SetParams {
     /// empty: the level's first camera.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camera: Option<String>,
-    /// A screen with a level: the level's time of day, HH:MM; empty: the player's clock.
+    /// A screen with a level: where the level's clock starts, HH:MM; empty: the computer's clock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     time: Option<String>,
-    /// A screen with a level: a weather of the game (or of the module); empty: the one the game runs.
+    /// A screen with a level: run (the time of day goes on from `time`) or stop (it stands there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clock: Option<String>,
+    /// A screen with a level: seconds of the level's clock per real second while it runs, 0.01 to
+    /// 1000.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clock_speed: Option<f32>,
+    /// A screen with a level: its date - player (the season the game's options choose), computer
+    /// (the computer's calendar) or a day of the year MM-DD; empty: player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    date: Option<String>,
+    /// A screen with a level and a day of its own: run (the date goes on at midnight) or stop (the
+    /// day is held).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    days: Option<String>,
+    /// A screen with a level: weathers of the game (or of the module), comma separated, gone through
+    /// in turn; empty: the one the game runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     weather: Option<String>,
+    /// A screen with a level: hours of the level's clock each weather of a list lasts, 0.05 to 240.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weather_hours: Option<f32>,
+    /// A screen with a level: list (the weathers in the order written) or shuffle (a new order each
+    /// pass).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weather_order: Option<String>,
+    /// A screen with a level: who drives the weather - player (the game's options), atmosfear or
+    /// climate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weather_engine: Option<String>,
     /// A screen: its new id, made of a-z, 0-9 and _ (anything else becomes _).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     new_id: Option<String>,
@@ -198,7 +227,8 @@ struct SetParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     to: Option<i64>,
     /// A track: the shuffles it joins (loading, menu, pause, radio; comma separated); empty:
-    /// only where a screen or a playlist names it.
+    /// only where a screen or a playlist names it. A playlist: where it plays (loading, menu,
+    /// pause, radio - a station the player picks); empty: only where a screen names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     play: Option<String>,
     /// A track: how loud, 0 to 1; a number outside it is cut to the nearest end.
@@ -217,9 +247,14 @@ struct SetParams {
     /// A playlist: its track ids, in the order they play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tracks: Option<Vec<String>>,
-    /// A playlist: shuffle (every track once a pass, a new order each pass) or list (in order).
+    /// A playlist: shuffle (every track once before any plays again, a new order each pass) or
+    /// list (in the order written). The game keeps where a playlist stands across its runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     order: Option<String>,
+    /// A screen: the module's playlists it plays beside the tracks `music` names, each in its own
+    /// order (ids, comma separated); empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    playlists: Option<String>,
     /// playlist_track_add, playlist_track_move, playlist_track_remove: the track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     track: Option<String>,
@@ -684,9 +719,20 @@ pub fn answer(s: &Screens, problems: &[String], facts: &TrackFacts) -> Value {
             o.insert("world".into(), json!(d.world));
             o.insert("camera".into(), json!(d.camera));
             o.insert("time".into(), json!(d.time));
-            o.insert("weather".into(), json!(d.weather));
+            o.insert("clock".into(), json!(if d.clock_stops { "stop" } else { "run" }));
+            o.insert("clock_speed".into(), json_number(d.clock_speed));
+            o.insert("date".into(), json!(if d.date.trim().is_empty() { "player" } else { d.date.trim() }));
+            o.insert("days".into(), json!(if d.days_run { "run" } else { "stop" }));
+            o.insert("weather".into(), json!(d.weathers()));
+            o.insert("weather_hours".into(), json_number(d.weather_hours));
+            o.insert("weather_order".into(), json!(if d.weather_shuffle { "shuffle" } else { "list" }));
+            o.insert(
+                "weather_engine".into(),
+                json!(if d.weather_engine.trim().is_empty() { "player" } else { d.weather_engine.trim() }),
+            );
             o.insert("music".into(), json!(d.music));
             o.insert("tracks".into(), json!(d.tracks));
+            o.insert("playlists".into(), json!(d.playlists));
             o.insert(
                 "hide".into(),
                 json!(mask_text(
@@ -725,7 +771,9 @@ pub fn answer(s: &Screens, problems: &[String], facts: &TrackFacts) -> Value {
     let playlists: Vec<Value> = s
         .playlists
         .iter()
-        .map(|p| json!({ "id": p.id, "title": p.title, "tracks": p.tracks, "order": p.order.name() }))
+        .map(|p| {
+            json!({ "id": p.id, "title": p.title, "tracks": p.tracks, "order": p.order.name(), "play": surfaces_json(p.play) })
+        })
         .collect();
     let radio_tracks: Vec<&str> =
         s.tracks.iter().filter(|t| t.play & RADIO != 0).map(|t| t.id.as_str()).collect();
@@ -850,6 +898,16 @@ fn near_names(name: &str, list: &[String]) -> String {
 
 /// A refusal when `value` names something `key` does not take: the words are separated by commas
 /// and read without case, as the game reads them; the game would drop the others silently.
+/// One of `allowed`, any case, as the game reads it; the refusal names them.
+fn one_of(key: &str, value: &str, allowed: &[&str]) -> Result<String, String> {
+    let v = value.trim();
+    allowed
+        .iter()
+        .find(|a| a.eq_ignore_ascii_case(v))
+        .map(|a| (*a).to_owned())
+        .ok_or_else(|| format!("{key} takes {}, not '{v}'", allowed.join(" or ")))
+}
+
 fn words_refusal(key: &str, value: &str, allowed: &[&str]) -> Option<String> {
     let bad = split(value, ',').into_iter().find(|w| !allowed.iter().any(|a| a.eq_ignore_ascii_case(w)))?;
     Some(format!("{key} takes {} (comma separated), not '{bad}'", allowed.join(", ")))
@@ -996,14 +1054,55 @@ impl Cx<'_> {
         if let Some(v) = arg(self.args, "camera") {
             d.camera = v.trim().to_owned();
         }
-        if let Some(v) = arg(self.args, "weather").map(|v| v.trim().to_owned()) {
-            if !v.is_empty() && self.known.has_weather(&v) == Some(false) {
-                let near = near_names(&v, self.known.weathers.as_deref().unwrap_or_default());
-                self.err = format!(
-                    "weather: there is no weather '{v}' - neither the linked game nor the module has one{near}"
-                );
-            } else {
-                d.weather = v;
+        if let Some(v) = arg(self.args, "weather").map(|v| split(&v, ',').join(", ")) {
+            match split(&v, ',').into_iter().find(|w| self.known.has_weather(w) == Some(false)) {
+                Some(bad) => {
+                    let near = near_names(&bad, self.known.weathers.as_deref().unwrap_or_default());
+                    self.err = format!(
+                        "weather: there is no weather '{bad}' - neither the linked game nor the module has one{near}"
+                    );
+                }
+                None => d.weather = v,
+            }
+        }
+        if let Some(v) = arg(self.args, "clock") {
+            match one_of("clock", &v, &["run", "stop"]) {
+                Ok(w) => d.clock_stops = w == "stop",
+                Err(why) => self.err = why,
+            }
+        }
+        if let Some(f) = arg_float(self.args, "clock_speed") {
+            d.clock_speed = f.clamp(0.01, 1000.0);
+        }
+        if let Some(v) = arg(self.args, "date").map(|v| v.trim().to_ascii_lowercase()) {
+            match crate::validate::date_reads(&v) {
+                Some(crate::validate::ScreenDate::Player) => d.date.clear(),
+                Some(_) => d.date = v,
+                None => {
+                    self.err = format!("date takes player, computer or a day of the year MM-DD, not '{v}'")
+                }
+            }
+        }
+        if let Some(v) = arg(self.args, "days") {
+            match one_of("days", &v, &["run", "stop"]) {
+                Ok(w) => d.days_run = w == "run",
+                Err(why) => self.err = why,
+            }
+        }
+        if let Some(f) = arg_float(self.args, "weather_hours") {
+            d.weather_hours = f.clamp(0.05, 240.0);
+        }
+        if let Some(v) = arg(self.args, "weather_order") {
+            match one_of("weather_order", &v, &["list", "shuffle"]) {
+                Ok(w) => d.weather_shuffle = w == "shuffle",
+                Err(why) => self.err = why,
+            }
+        }
+        if let Some(v) = arg(self.args, "weather_engine") {
+            match one_of("weather_engine", &v, &["player", "atmosfear", "climate"]) {
+                Ok(w) if w == "player" => d.weather_engine.clear(),
+                Ok(w) => d.weather_engine = w,
+                Err(why) => self.err = why,
             }
         }
         if let Some(v) = arg(self.args, "levels") {
@@ -1022,6 +1121,13 @@ impl Cx<'_> {
             } else {
                 "tracks".clone_into(&mut d.music);
                 d.tracks = split(&v, ',');
+            }
+        }
+        if let Some(v) = arg(self.args, "playlists") {
+            let ids = split(&v, ',');
+            match ids.iter().find(|id| others.playlist(id).is_none()) {
+                Some(id) => self.err = format!("playlists: the module has no playlist '{id}'"),
+                None => d.playlists = ids,
             }
         }
         if let Some(why) = arg(self.args, "hide")
@@ -1165,6 +1271,12 @@ impl Cx<'_> {
             match v.as_str() {
                 "shuffle" | "list" => p.order = Order::parse(&v),
                 _ => self.err = format!("order takes shuffle or list, not '{v}'"),
+            }
+        }
+        if let Some(v) = arg(self.args, "play") {
+            match words_refusal("play", &v, &["loading", "menu", "pause", "radio"]) {
+                Some(why) => self.err = why,
+                None => p.play = crate::model::plays(&v.to_ascii_lowercase()),
             }
         }
     }
@@ -1406,7 +1518,7 @@ fn run(cx: &mut Cx<'_>, s: &mut Screens) -> Result<(), String> {
         },
         "playlist_remove" => {
             if s.playlist(&id).is_some() {
-                s.playlists.retain(|p| p.id != id);
+                s.remove_playlist(&id);
             } else {
                 cx.err = format!("no playlist '{id}'");
             }

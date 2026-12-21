@@ -112,6 +112,71 @@ impl Skeleton {
     pub fn skinning(&self, model: &[XMat4]) -> Vec<XMat4> {
         model.iter().zip(&self.bind).map(|(m, b)| XMat4::mul_43(m, &XMat4::invert_43(b))).collect()
     }
+
+    /// Every bone's model-space transform in the first frame of the cycle `name`, taken from the
+    /// first set that has it, as the game looks the sets through: by the exact name, else by the
+    /// name in any case (a library key is lower case). `None` when no set has the cycle.
+    #[must_use]
+    pub fn cycle_start(&self, sets: &[MotionSet], name: &str) -> Option<Vec<XMat4>> {
+        let found = |exact: bool| {
+            sets.iter().find_map(|set| {
+                let at = if exact {
+                    set.cycle(name).map(|(_, at)| at)
+                } else {
+                    let def = set.defs.iter().find(|d| d.is_cycle() && d.name.eq_ignore_ascii_case(name))?;
+                    set.motions.iter().position(|m| m.name.eq_ignore_ascii_case(&def.name))
+                };
+                at.map(|at| (set, at))
+            })
+        };
+        let (set, motion) = found(true).or_else(|| found(false))?;
+        Some(self.model(&self.locals(set, &self.slots_of(set), motion, 0.0)))
+    }
+}
+
+/// The model with every vertex where `skin` (the [`Skeleton::skinning`] of a pose) puts it: the
+/// weighted sum of its bones' matrices applied to it, as the game skins a vertex. A vertex that
+/// names no bone of the list stays where it is.
+#[must_use]
+pub fn posed(visual: &Visual, skin: &[XMat4]) -> Visual {
+    let mut out = visual.clone();
+    pose_into(&mut out, skin);
+    out
+}
+
+fn pose_into(visual: &mut Visual, skin: &[XMat4]) {
+    if let Some(vb) = &mut visual.vertices {
+        vb.vertices = skinned(&vb.vertices, skin).into();
+    }
+    for child in &mut visual.children {
+        pose_into(child, skin);
+    }
+}
+
+fn skinned(vertices: &[crate::Vertex], skin: &[XMat4]) -> Vec<crate::Vertex> {
+    vertices
+        .iter()
+        .map(|v| {
+            let mut v = *v;
+            let (mut p, mut n, mut t, mut b, mut total) =
+                (Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, 0.0);
+            for (bone, w) in v.bones.iter().zip(v.weights) {
+                let Some(m) = skin.get(usize::from(*bone)).filter(|_| w > 0.0) else { continue };
+                p += m.transform_tiny(v.position) * w;
+                n += m.transform_dir(v.normal) * w;
+                t += m.transform_dir(v.tangent) * w;
+                b += m.transform_dir(v.binormal) * w;
+                total += w;
+            }
+            if total > 0.0 {
+                v.position = p / total;
+                v.normal = n.try_normalize().unwrap_or(v.normal);
+                v.tangent = t.try_normalize().unwrap_or(v.tangent);
+                v.binormal = b.try_normalize().unwrap_or(v.binormal);
+            }
+            v
+        })
+        .collect()
 }
 
 /// Every bone's model-space transform: its parent's times its own, parents worked out first
@@ -189,6 +254,41 @@ mod tests {
         // a bone without keys stands at rest
         let none = s.locals(&set, &[Some(0), None], 0, 0.0);
         assert_eq!(none[1], s.rest[1]);
+    }
+
+    #[test]
+    fn a_model_posed_by_a_cycles_first_frame_moves_its_vertices_with_their_bones() {
+        let s = skeleton();
+        let mut set = sample_set();
+        // frame 0 of `idle` holds the arm a metre over the root, by its own key
+        let turned = s.cycle_start(std::slice::from_ref(&set), "IDLE").expect("found in any case");
+        assert!((origin_of(&turned, 1).unwrap() - Vec3::Y).length() < 1e-5);
+        assert!(s.cycle_start(std::slice::from_ref(&set), "run").is_none());
+        set.defs.clear();
+        assert!(s.cycle_start(std::slice::from_ref(&set), "idle").is_none(), "a cycle is a definition");
+        // a vertex on the arm, half on the root: the skin moves it by the weighted bones
+        let bone_moved = |x: f32| {
+            let mut model = s.bind.clone();
+            model[1] = XMat4::translation(Vec3::new(x, 1.0, 0.0));
+            s.skinning(&model)
+        };
+        let vertex = |bones: [u16; 4], weights: [f32; 4]| crate::Vertex {
+            position: Vec3::new(0.0, 1.0, 0.0),
+            normal: Vec3::Y,
+            bones,
+            weights,
+            ..crate::Vertex::default()
+        };
+        let vertices = [
+            vertex([1, 0, 0, 0], [1.0, 0.0, 0.0, 0.0]),
+            vertex([1, 0, 0, 0], [0.5, 0.5, 0.0, 0.0]),
+            vertex([9, 0, 0, 0], [1.0, 0.0, 0.0, 0.0]),
+        ];
+        let moved = skinned(&vertices, &bone_moved(2.0));
+        let at: Vec<Vec3> = moved.iter().map(|v| v.position).collect();
+        assert!((at[0] - Vec3::new(2.0, 1.0, 0.0)).length() < 1e-5);
+        assert!((at[1] - Vec3::new(1.0, 1.0, 0.0)).length() < 1e-5);
+        assert_eq!(at[2], Vec3::new(0.0, 1.0, 0.0), "a bone the skeleton lacks leaves its vertex");
     }
 
     #[test]

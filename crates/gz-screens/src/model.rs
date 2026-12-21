@@ -102,6 +102,8 @@ pub struct Screen {
     pub music: String,
     /// The tracks of `music = tracks`.
     pub tracks: Vec<String>,
+    /// The module's playlists it plays beside those tracks (`playlists`), each in its own order.
+    pub playlists: Vec<String>,
     pub hide: u32,
     /// The module cares that it is seen: it comes before every screen that does not.
     pub important: bool,
@@ -111,10 +113,27 @@ pub struct Screen {
     pub world: String,
     /// A `[camera:<name>]` of that level's `overlay.things`; empty: its first one.
     pub camera: String,
-    /// The level's time of day, as written (`HH:MM`); empty: the player's clock.
+    /// Where the level's clock starts, as written (`HH:MM`); empty: the computer's clock.
     pub time: String,
-    /// A weather of the game; empty: the one the game runs.
+    /// The level's clock stands at `time` (`clock = stop`) instead of running on.
+    pub clock_stops: bool,
+    /// Seconds of the level's clock per real second while it runs.
+    pub clock_speed: f32,
+    /// The level's date, as written: `player` or empty (the season of the game's options),
+    /// `computer` (the computer's calendar) or a day `MM-DD`.
+    pub date: String,
+    /// With a day of its own and a running clock, the date goes on at midnight (`days = run`).
+    pub days_run: bool,
+    /// The weathers the level goes through, as written (comma separated); empty: the one the game
+    /// runs.
     pub weather: String,
+    /// Hours of the level's clock each weather of a list lasts.
+    pub weather_hours: f32,
+    /// The list goes in a new order each pass (`weather_order = shuffle`).
+    pub weather_shuffle: bool,
+    /// Who drives the weather, as written: empty or `player` (the game's options), `atmosfear` or
+    /// `climate`.
+    pub weather_engine: String,
     /// Bottom first.
     pub layers: Vec<Layer>,
 }
@@ -129,13 +148,21 @@ impl Default for Screen {
             weight: 1.0,
             music: "any".to_owned(),
             tracks: Vec::new(),
+            playlists: Vec::new(),
             hide: 0,
             important: false,
             dates: String::new(),
             world: String::new(),
             camera: String::new(),
             time: String::new(),
+            clock_stops: false,
+            clock_speed: 1.0,
+            date: String::new(),
+            days_run: false,
             weather: String::new(),
+            weather_hours: WEATHER_HOURS,
+            weather_shuffle: false,
+            weather_engine: String::new(),
             layers: Vec::new(),
         }
     }
@@ -213,8 +240,9 @@ impl Order {
     }
 }
 
-/// A station of the radio: a named list of the module's tracks.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// A named list of the module's tracks, played in its order where `play` says - the loading
+/// screen, the menus, the radio as a station the player picks - and where a screen names it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Playlist {
     pub id: String,
     /// What the player reads: text or a string table id; empty: the id.
@@ -222,6 +250,21 @@ pub struct Playlist {
     /// Track ids, in order.
     pub tracks: Vec<String>,
     pub order: Order,
+    /// The surfaces whose music it is and [`RADIO`]; a file that says nothing makes it a station of
+    /// the radio alone, as playlists were before they played anywhere else.
+    pub play: u32,
+}
+
+impl Default for Playlist {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            title: String::new(),
+            tracks: Vec::new(),
+            order: Order::Shuffle,
+            play: RADIO,
+        }
+    }
 }
 
 /// The module's screens and music. The policy's sides are [`SIDES`]: `[0]` the loading screen,
@@ -313,11 +356,11 @@ pub fn split(s: &str, sep: char) -> Vec<String> {
         .collect()
 }
 
-/// The surfaces of a file's `show` / `play`: names separated by `,`.
+/// The surfaces of a file's `show` / `play`: names separated by `,`, in any case as the game reads them.
 #[must_use]
 pub fn surfaces(value: &str) -> u32 {
     split(value, ',').iter().fold(0, |m, n| {
-        m | match n.as_str() {
+        m | match n.to_ascii_lowercase().as_str() {
             "loading" => LOADING,
             "menu" => MENU,
             "pause" => PAUSE,
@@ -330,7 +373,7 @@ pub fn surfaces(value: &str) -> u32 {
 #[must_use]
 pub fn plays(value: &str) -> u32 {
     split(value, ',').iter().fold(0, |m, n| {
-        m | match n.as_str() {
+        m | match n.to_ascii_lowercase().as_str() {
             "radio" => RADIO,
             other => surfaces(other),
         }
@@ -378,6 +421,28 @@ fn unique_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
     id
 }
 
+/// Hours of the level's clock each weather of a screen's list lasts when the screen does not say.
+pub const WEATHER_HOURS: f32 = 3.0;
+
+/// The game's reading of a number key: the number clamped to its range, `fallback` when the value
+/// does not start with one.
+fn number_or(val: &str, fallback: f32, lo: f32, hi: f32) -> f32 {
+    let t = val.trim();
+    if t.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '+' | '.')) {
+        (atof(t) as f32).clamp(lo, hi)
+    } else {
+        fallback
+    }
+}
+
+impl Screen {
+    /// The weathers of `weather`, in order.
+    #[must_use]
+    pub fn weathers(&self) -> Vec<String> {
+        split(&self.weather, ',')
+    }
+}
+
 /// What the game reads as yes: `true`, `1`, `yes`, `on`, any case.
 #[must_use]
 pub fn is_yes(val: &str) -> bool {
@@ -396,7 +461,14 @@ fn parse_screen_key(s: &mut Screen, key: &str, val: &str) {
         "world" => s.world = val.to_owned(),
         "camera" => s.camera = val.to_owned(),
         "time" => s.time = val.to_owned(),
+        "clock" => s.clock_stops = val.eq_ignore_ascii_case("stop"),
+        "clock_speed" => s.clock_speed = number_or(val, 1.0, 0.01, 1000.0),
+        "date" => s.date = val.to_owned(),
+        "days" => s.days_run = val.eq_ignore_ascii_case("run"),
         "weather" => s.weather = val.to_owned(),
+        "weather_hours" => s.weather_hours = number_or(val, WEATHER_HOURS, 0.05, 240.0),
+        "weather_order" => s.weather_shuffle = val.eq_ignore_ascii_case("shuffle"),
+        "weather_engine" => s.weather_engine = val.to_owned(),
         "music" => {
             s.tracks.clear();
             if val.is_empty() || val == "any" {
@@ -408,6 +480,7 @@ fn parse_screen_key(s: &mut Screen, key: &str, val: &str) {
                 s.tracks = split(val, ',');
             }
         }
+        "playlists" => s.playlists = split(val, ','),
         "hide" => {
             s.hide = split(val, ',').iter().fold(0, |m, n| {
                 m | match n.as_str() {
@@ -456,6 +529,7 @@ fn parse_playlist_key(p: &mut Playlist, key: &str, val: &str) {
         "title" => p.title = gz_mod::text::text_value(val),
         "tracks" => p.tracks = split(val, ','),
         "order" => p.order = Order::parse(val),
+        "play" => p.play = plays(val),
         _ => {}
     }
 }
@@ -658,6 +732,9 @@ impl Screens {
         } else if d.music != "any" {
             out.push(row("music", &d.music));
         }
+        if !d.playlists.is_empty() {
+            out.push(row("playlists", &d.playlists.join(", ")));
+        }
         if d.hide != 0 {
             let names: Vec<&str> =
                 [(HIDE_BAR, "bar"), (HIDE_PERCENT, "percent"), (HIDE_STAGE, "stage"), (HIDE_TIP, "tip")]
@@ -667,12 +744,34 @@ impl Screens {
                     .collect();
             out.push(row("hide", &names.join(", ")));
         }
-        for (key, value) in
-            [("world", &d.world), ("camera", &d.camera), ("time", &d.time), ("weather", &d.weather)]
-        {
+        for (key, value) in [("world", &d.world), ("camera", &d.camera), ("time", &d.time)] {
             if !value.trim().is_empty() {
                 out.push(row(key, value.trim()));
             }
+        }
+        if d.clock_stops {
+            out.push(row("clock", "stop"));
+        }
+        if d.clock_speed != 1.0 {
+            out.push(row("clock_speed", &number(d.clock_speed)));
+        }
+        if !d.date.trim().is_empty() {
+            out.push(row("date", d.date.trim()));
+        }
+        if d.days_run {
+            out.push(row("days", "run"));
+        }
+        if !d.weather.trim().is_empty() {
+            out.push(row("weather", d.weather.trim()));
+        }
+        if d.weather_hours != WEATHER_HOURS {
+            out.push(row("weather_hours", &number(d.weather_hours)));
+        }
+        if d.weather_shuffle {
+            out.push(row("weather_order", "shuffle"));
+        }
+        if !d.weather_engine.trim().is_empty() {
+            out.push(row("weather_engine", d.weather_engine.trim()));
         }
         for l in &d.layers {
             out.push(row("layer", &l.file));
@@ -733,6 +832,10 @@ impl Screens {
         out.push(row("tracks", &p.tracks.join(", ")));
         if p.order == Order::List {
             out.push(row("order", "list"));
+        }
+        if p.play != RADIO {
+            let plays = if p.play == 0 { "none".to_owned() } else { surfaces_text(p.play) };
+            out.push(row("play", &plays));
         }
         out
     }
@@ -805,18 +908,27 @@ impl Screens {
     }
 
     #[must_use]
+    /// A playlist by its id, in any case as the game reads section names.
     pub fn playlist(&self, id: &str) -> Option<&Playlist> {
-        self.playlists.iter().find(|p| p.id == id)
+        self.playlists.iter().find(|p| p.id.eq_ignore_ascii_case(id))
     }
 
     pub fn playlist_mut(&mut self, id: &str) -> Option<&mut Playlist> {
-        self.playlists.iter_mut().find(|p| p.id == id)
+        self.playlists.iter_mut().find(|p| p.id.eq_ignore_ascii_case(id))
     }
 
     /// A playlist id made of `base` that no playlist has.
     #[must_use]
     pub fn new_playlist_id(&self, base: &str) -> String {
         unique_id(base, |id| self.playlist(id).is_some())
+    }
+
+    /// Takes a playlist out, and out of every screen that names it.
+    pub fn remove_playlist(&mut self, id: &str) {
+        self.playlists.retain(|p| p.id != id);
+        for d in &mut self.screens {
+            d.playlists.retain(|p| p != id);
+        }
     }
 
     /// Takes a track out, and out of every screen and playlist that names it.

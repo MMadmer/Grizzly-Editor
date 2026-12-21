@@ -63,7 +63,8 @@ What a module places over a level:
   **sound sources**, **particle effects** and **environment modifiers** (`point = "env_mod"`).
 - **decor models** (`models` of `decor.lua`: a `visual` - a model of the game by its name, `dynamics\guitar`,
   or a model asset -, a `cycle` of its own motions played over and over at `speed`, and a `parent` decor model
-  with the `bone` it hangs on, placed where it hangs in the parent's rest pose): drawn and shadowed, never
+  with the `bone` it hangs on, placed where it hangs in the first frame of the parent's cycle - the editor
+  shows every decor model in that frame, as the game starts it): drawn and shadowed, never
   collided with, never saved - a guitar in a sitting stalker's hands. **cameras** (`cameras` of `decor.lua`:
   a place, the way it looks along its forward axis and a `fov`): what a main menu screen that stands on the
   level looks from (`mod.ltx [screen.<id>] world` and `camera`).
@@ -282,7 +283,10 @@ return {
 - **A model of the game placed as a static object** (`ref = "<name>.ogf"`, or a static `.meshasset` over one)
   is compiled into the level's geometry. Its parts name the shader the model was made for (`models\model`);
   the build compiles such a surface with the game's shader for level geometry that treats the texture's alpha
-  the same way and says which in the step's `notes` - nothing to write. `asset.find kind=shader` says what
+  the same way and says which in the step's `notes` - nothing to write. Its faces too small for a level to light
+  (the tip of a log a model draws in millimetres, as drawn or once the compiler has welded the points millimetres
+  apart) are left out, counted in the same `notes`: a game's model
+  never stops the compiler with invalid faces. `asset.find kind=shader` says what
   each shader is for (`draws`: `level`, `model`, `other`; `as_level` for a model's).
 - **A model the game draws nothing for** (`invisible` on its card: a stash's case, a collider) is there and
   unseen. A stash is such a case put inside something that is drawn - a crate, a locker; anything else that

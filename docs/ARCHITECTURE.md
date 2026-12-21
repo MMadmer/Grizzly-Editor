@@ -102,7 +102,8 @@ timeout answers `code: running` with its job, never a guess.
   Text is UTF-8 inside; cp1251 is converted explicitly where the game's files are read or written.
 - **Every writer passes one guard** (`gz_editor::fsx::WriteGuard`): nothing under the linked game's root, judged
   as written and where the path really is, except the module's `modules\<id>` (with its stage in
-  `modules\.new`) and the flat `gamedata_<id>`. The editor's library is written through a guard of its own
+  `modules\.new`), the flat `gamedata_<id>` and whatever really lies in the open project: a project is its author's
+  wherever it is kept, inside the game's folder too (a link in it still carries no write into the game). The editor's library is written through a guard of its own
   (`gz_project::library_guard`): nothing under any game this editor knows, with no exception.
 - **The editor's own updates** (`gz-update`, `docs/UPDATES.md`): one archive per release, a ranged delta, a
   journalled swap with rollback.

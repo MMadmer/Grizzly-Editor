@@ -59,6 +59,10 @@ pub mod light_flags {
 pub const LT_POINT: u32 = 1;
 pub const LT_SPOT: u32 = 2;
 pub const LT_DIRECT: u32 = 3;
+/// A light that shines steadily in the game.
+pub const FLICKER_NONE: u32 = 0;
+/// A light that flickers in the game as an open fire's does (the game's `FireLight`).
+pub const FLICKER_FIRE: u32 = 1;
 
 /// The fuzzy light data.
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +94,10 @@ pub struct LightData {
     pub anim_ref: SmolStr,
     pub falloff_tex: SmolStr,
     pub fuzzy: Option<Fuzzy>,
+    /// How its light lives in the game: [`FLICKER_NONE`] or [`FLICKER_FIRE`].
+    pub flicker: u32,
+    /// The fuel bed's diameter of a light that flickers as a fire, m.
+    pub fire_size: f32,
 }
 
 impl Default for LightData {
@@ -108,6 +116,8 @@ impl Default for LightData {
             anim_ref: SmolStr::default(),
             falloff_tex: SmolStr::default(),
             fuzzy: None,
+            flicker: FLICKER_NONE,
+            fire_size: 0.6,
         }
     }
 }

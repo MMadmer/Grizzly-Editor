@@ -51,7 +51,7 @@ pub use motion::{
 pub use obb::{min_box, rapid_box};
 pub use optimize::{optimize_faces, optimize_vertices};
 pub use restate::{BoneChange, Restate, Restated, restate};
-pub use skeleton::{Skeleton, origin_of};
+pub use skeleton::{Skeleton, origin_of, posed};
 pub use vertex::{Vertex, VertexBuffer, VertexFormat};
 pub use vipm::{Swr, VipmResult, vipm_convert};
 pub use visual::{BufferRef, LodFacet, LodVertex, SlideWindow, SlideWindows, TreeDef, Visual};

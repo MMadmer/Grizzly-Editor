@@ -461,3 +461,128 @@ fn a_screen_on_a_level_is_checked_against_what_is_known() {
     assert!(found.iter().any(|i| i.code == "W426" && i.text.contains("menu-worlds")));
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn a_screen_on_a_level_says_its_clock_its_date_and_its_weathers() {
+    let text = "[module]\r\nid = od\r\n\r\n\
+[screen.eve]\r\nshow = menu\r\nworld = od_camp\r\ntime = 23:00\r\nclock = stop\r\ndate = 12-31\r\n\
+weather = w_snow, w_storm\r\nweather_hours = 1.5\r\nweather_order = shuffle\r\nweather_engine = atmosfear\r\n";
+    let mut doc = ManifestDoc::parse(text);
+    let s = Screens::parse(&doc);
+    let d = s.screen("eve").unwrap();
+    assert!(d.clock_stops && !d.days_run && d.weather_shuffle);
+    assert_eq!((d.date.as_str(), d.weather_hours, d.clock_speed), ("12-31", 1.5, 1.0));
+    assert_eq!(d.weathers(), ["w_snow", "w_storm"]);
+    assert_eq!(d.weather_engine, "atmosfear");
+    // the model writes what it read, and the same model writes the same file
+    apply(&mut doc, &s);
+    assert_eq!(Screens::parse(&doc), s);
+    let once = doc.to_string();
+    apply(&mut doc, &s);
+    assert_eq!(doc.to_string(), once);
+    let mut t = s.clone();
+    let e = t.screens.iter_mut().find(|d| d.id == "eve").unwrap();
+    e.clock_stops = false;
+    e.weather_hours = crate::model::WEATHER_HOURS;
+    e.weather_engine.clear();
+    e.clock_speed = 60.0;
+    apply(&mut doc, &t);
+    let written = doc.to_string();
+    assert!(
+        !written.contains("clock ")
+            && !written.contains("weather_hours")
+            && !written.contains("weather_engine")
+    );
+    assert!(written.contains("clock_speed       = 60\r\n"), "{written}");
+    assert_eq!(Screens::parse(&doc), t);
+    // the dates as the game reads them
+    use crate::validate::{ScreenDate, date_reads};
+    assert_eq!(date_reads(""), Some(ScreenDate::Player));
+    assert_eq!(date_reads("Computer"), Some(ScreenDate::Computer));
+    assert_eq!(date_reads("01-01"), Some(ScreenDate::Day(0)));
+    assert_eq!(date_reads("12-31"), Some(ScreenDate::Day(364)));
+    assert_eq!(date_reads("02-30"), None);
+    assert_eq!(date_reads("winter"), None);
+}
+
+#[test]
+fn a_screen_s_date_and_weathers_are_checked() {
+    let base = std::env::temp_dir().join(format!("gz-screens-date-{}", std::process::id()));
+    std::fs::create_dir_all(&base).unwrap();
+    let text = "[module]\r\nid = od\r\n\r\n\
+[screen.good]\r\nshow = menu\r\nworld = od_camp\r\ndate = 12-31\r\ndays = run\r\nweather = w_storm, w_snow\r\n\r\n\
+[screen.bad]\r\nshow = menu\r\nworld = od_camp\r\ndate = 02-30\r\ndays = run\r\nweather = w_storm, w_none\r\n";
+    let doc = ManifestDoc::parse(text);
+    let s = Screens::parse(&doc);
+    let known = Known {
+        own_levels: vec!["od_camp".to_owned()],
+        weathers: Some(vec!["w_storm".to_owned(), "w_snow".to_owned()]),
+        abilities: Some(Abilities { screen_rules: true, menu_worlds: true }),
+        ..Known::default()
+    };
+    let found = crate::validate::issues(&base, &s, &|_| false, &known, &free);
+    let codes = |id: &str| -> Vec<&str> {
+        found.iter().filter(|i| i.text.starts_with(&format!("screen {id}:"))).map(|i| i.code).collect()
+    };
+    assert!(codes("good").is_empty(), "{found:?}");
+    assert_eq!(codes("bad"), ["E427", "W428", "E424"]);
+    let at = |code: &str| found.iter().find(|i| i.code == code).map(|i| doc.locate(&i.spot).map(|p| p.line));
+    assert_eq!(at("E427"), Some(Some(14)));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_playlist_plays_where_it_says_and_with_the_screens_that_name_it() {
+    let text = "[module]\r\nid = od\r\n\r\n\
+[screen.camp]\r\nshow = menu\r\nplaylists = camp, gone\r\n\r\n\
+[track.a]\r\nsound = od\\a\r\n\r\n\
+[playlist.camp]\r\ntracks = a\r\nplay = menu, pause\r\n\r\n\
+[playlist.station]\r\ntracks = a\r\n\r\n\
+[playlist.quiet]\r\ntracks = a\r\nplay = none\r\n";
+    let mut doc = ManifestDoc::parse(text);
+    let mut s = Screens::parse(&doc);
+    // `play` left out: a station of the radio alone, as playlists were before
+    assert_eq!(s.playlist("station").map(|p| p.play), Some(RADIO));
+    assert_eq!(s.playlist("camp").map(|p| p.play), Some(MENU | PAUSE));
+    assert_eq!(s.playlist("quiet").map(|p| p.play), Some(0));
+    assert_eq!(
+        s.screen("camp").map(|d| d.playlists.clone()),
+        Some(vec!["camp".to_owned(), "gone".to_owned()])
+    );
+    // read and written back the same
+    apply(&mut doc, &s);
+    assert_eq!(Screens::parse(&doc), s);
+    assert!(doc.to_string().contains("play              = none"), "{doc}");
+    // a playlist nobody has at the screen's line, one that plays nowhere at its own
+    let found = crate::validate::issues(std::path::Path::new("."), &s, &|_| false, &Known::default(), &free);
+    let line =
+        |code: &str| found.iter().find(|i| i.code == code).and_then(|i| doc.locate(&i.spot)).map(|p| p.line);
+    assert_eq!(line("E429"), Some(6));
+    assert_eq!(line("W430"), Some(20));
+    // a game that reads neither says so at both
+    let old =
+        Known { abilities: Some(Abilities { screen_rules: false, menu_worlds: false }), ..Known::default() };
+    let found = crate::validate::issues(std::path::Path::new("."), &s, &|_| false, &old, &free);
+    assert!(found.iter().filter(|i| i.code == "W426").count() >= 2, "{found:?}");
+    // a playlist taken out leaves the screens that named it
+    s.remove_playlist("camp");
+    assert_eq!(s.screen("camp").map(|d| d.playlists.clone()), Some(vec!["gone".to_owned()]));
+    // a playlist the radio alone plays writes no play
+    s.playlist_mut("quiet").unwrap().play = RADIO;
+    apply(&mut doc, &s);
+    assert!(!doc.to_string().contains("play              = none"), "{doc}");
+}
+
+#[test]
+fn the_words_and_the_playlists_are_read_in_any_case_as_the_game_reads_them() {
+    let text = "[module]\r\nid = od\r\n\r\n\
+[screen.camp]\r\nshow = Menu\r\nplaylists = Camp\r\n\r\n\
+[track.a]\r\nsound = od\\a\r\n\r\n\
+[playlist.camp]\r\ntracks = a\r\nplay = Menu, PAUSE\r\n";
+    let doc = ManifestDoc::parse(text);
+    let s = Screens::parse(&doc);
+    assert_eq!(s.playlist("camp").map(|p| p.play), Some(MENU | PAUSE));
+    assert_eq!(s.playlist("CAMP").map(|p| p.play), Some(MENU | PAUSE));
+    let found = crate::validate::issues(std::path::Path::new("."), &s, &|_| false, &Known::default(), &free);
+    assert!(!found.iter().any(|i| i.code == "E429" || i.code == "W430"), "{found:?}");
+}

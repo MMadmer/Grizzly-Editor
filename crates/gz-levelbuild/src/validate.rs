@@ -310,13 +310,15 @@ pub fn validate(
             if !checked.insert(d.reference.to_ascii_lowercase()) {
                 continue;
             }
-            // the engine and compiler shaders of each surface must agree
+            // the engine and compiler shaders of each surface must agree; a compiled model's surface is judged by
+            // the level shader the build compiles it with (`Engine::level_shader`), not the model's own
             for s in &lo.object.surfaces {
+                let shader = engine.level_shader(&s.shader);
                 let xrlc = engine.xrlc_flags(&s.shader_xrlc);
-                match (engine.has_shader(&s.shader), xrlc) {
+                match (engine.has_shader(shader), xrlc) {
                     (true, Some(flags)) => {
                         let vertex_lit = flags & ShaderXrlc::LIGHT_VERTEX != 0;
-                        if lmapped(engine, &s.shader).is_some_and(|lm| lm == vertex_lit) {
+                        if lmapped(engine, shader).is_some_and(|lm| lm == vertex_lit) {
                             log.info(format!(
                                 "Object '{}': the engine shader '{}' does not fit the compiler shader '{}'.",
                                 lo.name, s.shader, s.shader_xrlc
@@ -401,6 +403,53 @@ mod tests {
         ));
         // the scene fails for having no scene object, not for its sound
         assert!(!found(&r).iter().any(|f| f.severity == Severity::Error && f.text.contains("ound")));
+    }
+
+    #[test]
+    fn a_compiled_models_part_is_judged_by_the_level_shader_it_is_built_with() {
+        // a part of a compiled model names the shader the model was made for; the build compiles it with the
+        // library's level shader that treats the alpha the same way, and the check reads it the same way
+        let blender = |class: &[u8; 8], name: &str| {
+            let mut class_id = *class;
+            class_id.reverse();
+            gz_fmt_xr::Blender {
+                class_id,
+                name: name.into(),
+                computer: "".into(),
+                time: 0,
+                version: 0,
+                props: Vec::new(),
+            }
+        };
+        let mut xrlc = gz_lc_light::default_shader();
+        xrlc.name_raw = [0; 128];
+        xrlc.name_raw[..7].copy_from_slice(b"default");
+        let engine = Engine {
+            shaders: Some(gz_fmt_xr::Shaders {
+                blenders: vec![blender(b"MODEL   ", "models\\model"), blender(b"LM      ", "default")],
+                ..gz_fmt_xr::Shaders::default()
+            }),
+            xrlc: Some(gz_fmt_xr::ShadersXrlc { shaders: vec![xrlc] }),
+            materials: None,
+        };
+        let mut model = crate::prj::terrain_fixture::ground_model();
+        for s in &mut model.surfaces {
+            s.shader = "models\\model".into();
+            s.shader_xrlc = "default".into();
+        }
+        let lib = Library::new(Vec::new());
+        let pit = Arc::new(LibraryObject::provided("props\\pit.ogf", model));
+        lib.add_provider(Arc::new(move |k: &str| (k == "props\\pit.ogf").then(|| pit.clone())));
+        lib.prefetch(&["props\\pit.ogf".into()]);
+        let mut s = SceneState::default();
+        s.insert(Object::new(
+            ObjClass::SceneObject,
+            "pit",
+            ObjData::SceneObject(gz_scene::objects::SceneObjectData::library("props\\pit.ogf")),
+        ));
+        let check = |n: &str| (format!("gamedata\\textures\\{n}"), false);
+        let r = validate(&s, &lib, &engine, Tests::BUILD, &check);
+        assert!(!found(&r).iter().any(|f| f.text.contains("shader")), "{:?}", found(&r));
     }
 
     #[test]

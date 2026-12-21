@@ -12,7 +12,7 @@ use gz_fmt_level::{
 use gz_fmt_object::{Mesh, ObjectFlags, Surface, SurfaceFlags, VMapKind};
 use gz_scene::library::LibraryObject;
 use gz_scene::math::{Mat4, xform_box};
-use gz_scene::objects::{LT_POINT, SO_USE_SURFACE, light_flags, terrain};
+use gz_scene::objects::{FLICKER_NONE, LT_POINT, SO_USE_SURFACE, light_flags, terrain};
 use gz_scene::{ObjClass, ObjData, Object, SceneState};
 
 use crate::hemi::{HEMI_1, HEMI_2, HEMI_3};
@@ -324,6 +324,11 @@ struct Builder {
     /// The shaders for models the scene's static surfaces named, each with the shader for level
     /// geometry it was compiled with.
     twins: Vec<(String, String)>,
+    /// The faces of those surfaces left out: what a model draws and the compiler refuses on a
+    /// level (`gz_lc_light::takes_face`), as drawn or once its weld has moved their corners.
+    slivers: u32,
+    /// Whether each of `faces` is a part of a compiled model's.
+    model_faces: Vec<bool>,
 }
 
 struct Ctx<'a> {
@@ -333,6 +338,41 @@ struct Ctx<'a> {
 }
 
 impl Builder {
+    /// A compiled model's faces the compiler's weld squeezes under the least area it takes are left
+    /// out, as the weld will run over these very vertices (one it folds into a line it drops by itself).
+    /// The vertices stay: the weld, which reads their box, comes out the same.
+    fn squeezed_out(&mut self, weld: f32) {
+        if !self.model_faces.contains(&true) {
+            return;
+        }
+        let Some(to) = gz_lc::weld_targets(&self.verts, weld, &|| false) else { return };
+        let at = |v: u32| to.get(v as usize).copied().unwrap_or(v);
+        let mut keep = Vec::with_capacity(self.faces.len());
+        for (f, &model) in self.faces.iter().zip(&self.model_faces) {
+            let w = f.v.map(at);
+            let squeezed = model
+                && w[0] != w[1]
+                && w[1] != w[2]
+                && w[2] != w[0]
+                && !gz_lc_light::takes_face(
+                    &w.map(|v| self.verts.get(v as usize).copied().unwrap_or(Vec3::ZERO)),
+                    &f.t,
+                );
+            keep.push(!squeezed);
+        }
+        let dropped = keep.iter().filter(|k| !**k).count();
+        if dropped == 0 {
+            return;
+        }
+        self.slivers += dropped as u32;
+        let mut k = keep.iter();
+        self.faces.retain(|_| *k.next().unwrap_or(&true));
+        let mut k = keep.iter();
+        self.smgroups.retain(|_| *k.next().unwrap_or(&true));
+        let mut k = keep.iter();
+        self.model_faces.retain(|_| *k.next().unwrap_or(&true));
+    }
+
     fn light_control(&mut self, name: &str) -> u32 {
         if let Some(i) = self.controls.iter().position(|c| c == name) {
             return i as u32;
@@ -445,7 +485,7 @@ impl Builder {
         surfaces: &[Surface],
         mesh: &Mesh,
         sector: u16,
-        out: &mut (Vec<Vec3>, Vec<BuildFace>, Vec<u32>),
+        out: &mut (Vec<Vec3>, Vec<BuildFace>, Vec<u32>, Vec<bool>),
     ) -> Result<()> {
         let offs = out.0.len() as u32;
         out.0.extend(mesh.points.iter().map(|p| parent.transform_tiny(*p)));
@@ -491,6 +531,9 @@ impl Builder {
                     surf.name
                 )));
             }
+            // a part of a compiled model is level geometry: a sliver a model draws and the compiler
+            // refuses on a level - a point of a log, a seam mapped to one texel - is left out
+            let model = !cx.engine.level_shader(&surf.shader).eq_ignore_ascii_case(&surf.shader);
             let mut invalid = 0u32;
             for &fi in sf.faces.iter() {
                 let Some(face) = mesh.faces.get(fi as usize) else { continue };
@@ -502,23 +545,31 @@ impl Builder {
                     invalid += 1;
                     continue;
                 }
-                let sg = mesh.smooth_groups.get(fi as usize).copied().unwrap_or(0);
-                let mut f = BuildFace { material: m_id as u16, material_game: gm_id, ..BuildFace::default() };
-                for k in 0..3 {
-                    f.v[k] = face.v[k].point + offs;
-                    f.t[k] = corner_uv(mesh, face.v[k].vmref);
+                let t = face.v.map(|v| corner_uv(mesh, v.vmref));
+                if model && !gz_lc_light::takes_face(&p, &t) {
+                    self.slivers += 1;
+                    continue;
                 }
+                let sg = mesh.smooth_groups.get(fi as usize).copied().unwrap_or(0);
+                let f = BuildFace {
+                    material: m_id as u16,
+                    material_game: gm_id,
+                    v: face.v.map(|c| c.point + offs),
+                    t,
+                };
                 out.1.push(f);
                 out.2.push(sg & !(1 << 3));
+                out.3.push(model);
                 if surf.flags.contains(SurfaceFlags::TWO_SIDED) {
                     let mut b =
                         BuildFace { material: m_id as u16, material_game: gm_id, ..BuildFace::default() };
                     for k in 0..3 {
                         b.v[k] = face.v[2 - k].point + offs;
-                        b.t[k] = corner_uv(mesh, face.v[2 - k].vmref);
+                        b.t[k] = t[2 - k];
                     }
                     out.1.push(b);
                     out.2.push(sg | (1 << 3));
+                    out.3.push(model);
                 }
             }
             if invalid > 0 {
@@ -580,12 +631,13 @@ impl Builder {
             std::mem::take(&mut self.verts),
             std::mem::take(&mut self.faces),
             std::mem::take(&mut self.smgroups),
+            std::mem::take(&mut self.model_faces),
         );
         for m in &lo.object.meshes {
             let sector = sectors.of_mesh(&o.name, &m.name);
             let r = self.mesh(cx, world, world, o, lo, &surfaces, m, sector, &mut out);
             if let Err(e) = r {
-                (self.verts, self.faces, self.smgroups) = out;
+                (self.verts, self.faces, self.smgroups, self.model_faces) = out;
                 self.log.error(e.0.clone());
                 return Err(BuildError::new(format!("{}\nThe object '{}' could not be built.", e.0, o.name)));
             }
@@ -593,7 +645,7 @@ impl Builder {
                 stat.add_svert(world.transform_tiny(*p));
             }
         }
-        (self.verts, self.faces, self.smgroups) = out;
+        (self.verts, self.faces, self.smgroups, self.model_faces) = out;
         Ok(())
     }
 
@@ -811,7 +863,7 @@ impl Builder {
         // the sectors a light of the level's own file shines in: only a point light is written
         // there (below), so no other kind is asked for one - or refused for standing in none
         let mut dyn_sectors: Vec<u16> = Vec::new();
-        if e.flags & light_flags::AFFECT_DYNAMIC != 0 && e.kind == LT_POINT {
+        if e.flags & light_flags::AFFECT_DYNAMIC != 0 && e.kind == LT_POINT && e.flicker == FLICKER_NONE {
             if sectors.list.is_empty() {
                 dyn_sectors.push(sectors.default);
             } else {
@@ -863,11 +915,12 @@ impl Builder {
                 None => self.lights_static.push(BuildLight { controller, light }),
             }
         }
-        // what shines in the game from the level's own file is a point light: the game loads
-        // every light of that file as one, and takes a directional one for the level's sun. A
-        // spot light that shines in the game is the level things' (`gz-export-level`'s
-        // `things`), a directional one is the scene's sun setting and nothing else.
-        if e.flags & light_flags::AFFECT_DYNAMIC != 0 && e.kind == LT_POINT {
+        // what shines in the game from the level's own file is a steady point light: the game
+        // loads every light of that file as one, and takes a directional one for the level's sun.
+        // A spot light and a flickering light that shine in the game are the level things'
+        // (`gz-export-level`'s `things`), a directional one is the scene's sun setting and
+        // nothing else.
+        if e.flags & light_flags::AFFECT_DYNAMIC != 0 && e.kind == LT_POINT && e.flicker == FLICKER_NONE {
             let mut s = [0u16; 16];
             for (slot, v) in s.iter_mut().zip(&dyn_sectors) {
                 *slot = *v;
@@ -1127,7 +1180,7 @@ fn build(
                                 } else {
                                     b.lod(&cx, &made.base, sector)?.unwrap_or(u16::MAX)
                                 };
-                                let mut out = (Vec::new(), Vec::new(), Vec::new());
+                                let mut out = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
                                 for m in &lo.object.meshes {
                                     b.mesh(
                                         &cx,
@@ -1252,6 +1305,13 @@ fn build(
             said.join(", ")
         ));
     }
+    b.squeezed_out(opts.build.weld_distance);
+    if b.slivers > 0 {
+        b.log.info(format!(
+            "{} faces of compiled models are too small for level geometry and are left out.",
+            b.slivers
+        ));
+    }
     let p = &opts.build;
     let project = BuildProject {
         version: XRCL_CURRENT_VERSION,
@@ -1351,18 +1411,22 @@ pub fn export_obj(
         let fail =
             |e: BuildError| BuildError::new(format!("{}\nThe object '{}' could not be built.", e.0, o.name));
         if is_static(&lo.object) {
-            let mut out =
-                (std::mem::take(&mut b.verts), std::mem::take(&mut b.faces), std::mem::take(&mut b.smgroups));
+            let mut out = (
+                std::mem::take(&mut b.verts),
+                std::mem::take(&mut b.faces),
+                std::mem::take(&mut b.smgroups),
+                std::mem::take(&mut b.model_faces),
+            );
             for m in &lo.object.meshes {
                 let sector = sectors.of_mesh(&o.name, &m.name);
                 b.mesh(&cx, &tm, &world, o, &lo, &surfaces, m, sector, &mut out).map_err(fail)?;
             }
-            (b.verts, b.faces, b.smgroups) = out;
+            (b.verts, b.faces, b.smgroups, b.model_faces) = out;
             objects += 1;
         } else if is_mu_static(&lo.object) {
             let first = lo.object.meshes.first().map_or(String::new(), |m| m.name.to_string());
             let sector = sectors.of_mesh(&o.name, &first);
-            let mut out = (Vec::new(), Vec::new(), Vec::new());
+            let mut out = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             for m in &lo.object.meshes {
                 b.mesh(&cx, &tm, &world, o, &lo, &surfaces, m, sector, &mut out).map_err(fail)?;
             }
@@ -1661,6 +1725,76 @@ mod piece_tests {
             scene.insert(o);
         }
         scene
+    }
+
+    #[test]
+    fn a_compiled_models_slivers_are_left_out_of_the_level_and_said() {
+        // the box of the fixture with two more faces: a point of a log, three millimetres across,
+        // and a thin face whose tip the weld moves onto a point four millimetres off - onto its base
+        let (mut engine, look) = fixture();
+        let lo = look("props\\box").unwrap();
+        let mut object = lo.object.clone();
+        let mesh = &mut object.meshes[0];
+        let mut points = mesh.points.to_vec();
+        points.extend([Vec3::new(0.0, 3.0, 0.0), Vec3::new(0.003, 3.0, 0.0), Vec3::new(0.0, 3.003, 0.0)]);
+        points.extend([
+            Vec3::new(0.1, 4.0, 0.0),
+            Vec3::new(0.0, 4.0, 0.0),
+            Vec3::new(0.2, 4.0, 0.0),
+            Vec3::new(0.1, 4.004, 0.0),
+            // (the level reaches higher: the weld's grid does not split those two points)
+            Vec3::new(0.0, 10.0, 0.0),
+        ]);
+        mesh.points = Arc::from(points);
+        // a texture spread over every face, as a model's is
+        mesh.vmaps = vec![gz_fmt_object::VMap {
+            name: "uv".into(),
+            kind: VMapKind::Uv,
+            polymap: false,
+            values: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+            vindices: vec![0, 1, 2],
+            pindices: Vec::new(),
+        }];
+        mesh.vmrefs = (0..3u32)
+            .map(|index| std::iter::once(gz_fmt_object::VMapPt { vmap: 0, index }).collect())
+            .collect();
+        let mut faces: Vec<MFace> = mesh
+            .faces
+            .iter()
+            .map(|f| MFace { v: [0, 1, 2].map(|k| FaceVert { point: f.v[k].point, vmref: k as u32 }) })
+            .collect();
+        faces.push(MFace { v: [0, 1, 2].map(|k| FaceVert { point: 8 + k, vmref: k }) });
+        faces.push(MFace { v: [0, 1, 2].map(|k| FaceVert { point: 12 + k, vmref: k }) });
+        mesh.faces = Arc::from(faces);
+        mesh.smooth_groups = Arc::from(vec![0u32; 14]);
+        mesh.surf_faces[0].faces = Arc::from((0..14).collect::<Vec<u32>>());
+        let shaders = engine.shaders.as_mut().unwrap();
+        shaders.blenders[0].class_id = *b"      ML";
+        let mut model = shaders.blenders[0].clone();
+        model.class_id = *b"   LEDOM";
+        model.name = "models\\model".into();
+        shaders.blenders.push(model);
+        let built = |shader: &str| {
+            let mut o = object.clone();
+            o.surfaces[0].shader = shader.into();
+            let lo = Arc::new(LibraryObject::from_object("props\\box", PathBuf::new(), o));
+            let look = move |_: &str| Some(lo.clone());
+            let mut s = SceneState::default();
+            s.insert(Object::new(
+                ObjClass::SceneObject,
+                "pit",
+                ObjData::SceneObject(SceneObjectData::library("props\\box")),
+            ));
+            compile_until(&s, &look, &engine, &|_| None, crate::NEVER).unwrap()
+        };
+        // a compiled model's part: the slivers are left out, and the build says so
+        let c = built("models\\model");
+        assert_eq!(c.project.faces.len(), 12);
+        assert!(c.log.iter().any(|f| f.text.contains("2 faces of compiled models")), "{:?}", c.log);
+        // the author's own geometry keeps them: the compiler names them as invalid faces to fix
+        let c = built("default");
+        assert_eq!(c.project.faces.len(), 14);
+        assert!(!c.log.iter().any(|f| f.text.contains("compiled models")));
     }
 
     #[test]

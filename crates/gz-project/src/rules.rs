@@ -98,12 +98,25 @@ pub fn is_level_build_name(name: &str) -> bool {
 }
 
 /// A project-relative path (either separator) that is a level build's own file:
-/// `gamedata\levels\<level>\build.prj` and the like. Never shipped.
+/// `gamedata\levels\<level>\build.prj` and the like, and `gamedata\spawns\editor.spawn` - the
+/// spawn Play starts the game on; a game with the module reads the module's spawn layer and
+/// never that file. Never shipped.
 #[must_use]
 pub fn is_level_build_file(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
-    matches!(parts.as_slice(), [g, l, _, name]
-        if g.eq_ignore_ascii_case("gamedata") && l.eq_ignore_ascii_case("levels") && is_level_build_name(name))
+    match parts.as_slice() {
+        [g, l, _, name] => {
+            g.eq_ignore_ascii_case("gamedata")
+                && l.eq_ignore_ascii_case("levels")
+                && is_level_build_name(name)
+        }
+        [g, s, name] => {
+            g.eq_ignore_ascii_case("gamedata")
+                && s.eq_ignore_ascii_case("spawns")
+                && name.eq_ignore_ascii_case("editor.spawn")
+        }
+        _ => false,
+    }
 }
 
 /// A media asset (`*.meshasset`, `*.texasset`, `*.sndasset`), by its file name: the build
@@ -186,6 +199,8 @@ mod tests {
             "gamedata/levels/l01_escape/build.state",
             "GameData\\Levels\\x\\BUILD.LIGHTS",
             "gamedata\\levels\\x\\level_stat.tga",
+            "gamedata\\spawns\\editor.spawn",
+            "GameData/Spawns/Editor.Spawn",
         ] {
             assert!(is_level_build_file(p), "{p}");
         }
@@ -196,6 +211,8 @@ mod tests {
             "gamedata\\build.prj",
             "levels\\x\\build.prj",
             "gamedata\\levels\\x\\meshes\\build.prj",
+            "gamedata\\spawns\\all.spawn",
+            "gamedata\\spawns\\x\\editor.spawn",
         ] {
             assert!(!is_level_build_file(p), "{p}");
         }

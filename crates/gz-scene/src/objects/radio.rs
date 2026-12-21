@@ -280,7 +280,7 @@ impl RadioCx {
     pub fn choices(&self, current: &str) -> Vec<PlaysChoice> {
         let own = |v: &str, l: &str| PlaysChoice { value: v.to_owned(), label: l.to_owned(), data: false };
         let mut out = vec![own("", PLAYER_CHOICE)];
-        for p in self.playlists.iter() {
+        for p in self.playlists.iter().filter(|p| p.radio) {
             let label = if p.title.is_empty() { p.id.clone() } else { p.title.clone() };
             out.push(PlaysChoice { value: p.id.clone(), label, data: true });
         }
@@ -377,10 +377,11 @@ mod tests {
         let cx = RadioCx {
             radios: Arc::new(Radios::unlinked()),
             module: "my_mod".into(),
-            playlists: Arc::from(vec![gz_mod::RadioPlaylist {
-                id: "road".into(),
-                title: "Road Songs".into(),
-            }]),
+            playlists: Arc::from(vec![
+                gz_mod::RadioPlaylist { id: "road".into(), title: "Road Songs".into(), radio: true },
+                // a playlist of the menu alone is no radio's
+                gz_mod::RadioPlaylist { id: "menu".into(), title: "Menu".into(), radio: false },
+            ]),
         };
         let labels: Vec<String> = cx.choices("").iter().map(|c| c.label.clone()).collect();
         assert_eq!(labels, [PLAYER_CHOICE, "Road Songs", GAME_MUSIC, SILENCE]);
@@ -393,6 +394,7 @@ mod tests {
         assert!(cx.pick("no such thing").is_err());
         assert_eq!(cx.missing("gone"), Some("gone"));
         assert_eq!(cx.missing("road"), None);
+        assert_eq!(cx.missing("menu"), Some("menu"));
         assert_eq!(cx.missing("other.x"), None);
         assert_eq!(cx.section("road").as_deref(), Ok("[xms_radio]\r\nplaylist = my_mod.road\r\n"));
         assert_eq!(cx.section("off").as_deref(), Ok("[xms_radio]\r\nplaylist = off\r\n"));

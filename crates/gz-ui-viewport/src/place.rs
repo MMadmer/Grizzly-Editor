@@ -24,9 +24,11 @@ use crate::service::Viewport;
 /// The surface name of the Place panel's rows.
 pub const SURFACE: &str = "place";
 
-/// The uses of a shape a placeable names as its reference (`shape:ai_map_bounds`): a box that
-/// `scene.place` makes with that `usage`.
-pub const SHAPE_USES: [&str; 2] = ["ai_map_bounds", "level_bound"];
+/// The uses of a shape a placeable names as its reference (`shape:ai_map_bounds`): a shape that
+/// `scene.place` makes with that `usage`, with whether it is a box (a patch of trodden snow is a
+/// circle).
+pub const SHAPE_USES: [(&str, bool); 3] =
+    [("ai_map_bounds", true), ("level_bound", true), ("trodden_snow", false)];
 
 /// A kind of thing `scene.place` places.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -214,8 +216,9 @@ impl Placeable {
             // a shape's reference is its form or its use: sphere, box, or a box of a use of its own
             (Kind::Shape, Some(r)) => {
                 let r = r.to_ascii_lowercase();
-                a.insert("box".into(), json!(r != "sphere"));
-                if SHAPE_USES.contains(&r.as_str()) {
+                let used = SHAPE_USES.iter().find(|(u, _)| *u == r);
+                a.insert("box".into(), json!(used.map_or(r != "sphere", |(_, boxed)| *boxed)));
+                if used.is_some() {
                     a.insert("usage".into(), json!(r));
                 }
             }
@@ -542,6 +545,10 @@ mod tests {
             .map(|p| p.args(Vec3::ZERO, None, None))
             .unwrap_or_default();
         assert_eq!((b.get("box"), b.get("usage")), (Some(&json!(true)), Some(&json!("ai_map_bounds"))));
+        let t = Placeable::parse("shape:trodden_snow")
+            .map(|p| p.args(Vec3::ZERO, None, None))
+            .unwrap_or_default();
+        assert_eq!((t.get("box"), t.get("usage")), (Some(&json!(false)), Some(&json!("trodden_snow"))));
         let sphere = Placeable::new(Kind::Shape, Some("sphere")).args(Vec3::ZERO, None, None);
         assert_eq!((sphere.get("box"), sphere.get("usage")), (Some(&json!(false)), None));
         let w = Placeable::new(Kind::Way, None).args(Vec3::ONE, None, None);

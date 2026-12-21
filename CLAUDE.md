@@ -392,7 +392,10 @@ A change of plan is a change of its document first.
   made for (`models\model`), which the game compiles for a model's vertices and draws nothing with on a
   level: the level build compiles such a surface with the game's shader for level geometry that treats the
   texture's alpha the same way (`gz_fmt_xr::Shaders::level_twin` - by the classes and the properties of the
-  game's own `shaders.xr`, never by a list of names) and says so in the step's `notes`. The library's shader
+  game's own `shaders.xr`, never by a list of names) and says so in the step's `notes`. A face of such a part
+  the compiler would refuse on a level (`gz_lc_light::takes_face`: too small to light, its texture coordinates
+  in one point - the tip of a log -, as it is or once the compiler's weld has moved its corners) is left out and counted in the notes; the author's own geometry keeps it,
+  and the compiler names it as an invalid face to fix. The library's shader
   rows say what each is for (`draws`, `alpha`, `as_level`), and `level.inspect part=visuals piece=<name>`
   reads what a piece really holds.
 - **A static object with `stash` bakes an `inventory_box` over itself** (`gz_scene::objects::stash`, the bake's
@@ -533,7 +536,7 @@ A change of plan is a change of its document first.
 - **A height map is a picture of the project** (a 16-bit PNG, a TIFF, `.r16` / `.r32` / `.raw`), copied beside the scene
   by `scene.voxels action=import` and laid by a `heightmap` edit with its low and high; changed, it makes the ground
   again by itself. It does not ship, like every file of a scene.
-- **The scene's header says version 3 only when the scene has a voxel terrain, a decor model or a camera**: every other
+- **The scene's header says version 3 only when the scene has a voxel terrain, a decor model, a camera, a light that flickers as a fire or trodden snow**: every other
   scene stays readable by the released editors (`PLAIN_VERSION`).
 - **The build** writes `level.voxels` and the light's ground (`build.ground`), compiles `level.details` on it and gives
   `level.ai` (version 13) a node in every cell, spares without links where nobody can stand yet: digging changes links
@@ -990,7 +993,9 @@ A change of plan is a change of its document first.
 - **Every writer passes `gz_editor::fsx::WriteGuard`** before it writes - the project's file operations, the scene's own files (Save Scene As and its exports), the module
   build and the flat export, the level exports, the level build, the release stage and Play's
   game root: nothing under the linked game's root, judged as written and where the path really is, but the module's
-  `modules\<id>` (with its stage in `modules\.new`) and the flat `gamedata_<id>`. A level build writes into the open
+  `modules\<id>` (with its stage in `modules\.new`), the flat `gamedata_<id>` and whatever really lies in the open
+  project (`WriteGuard::with_project`: a project is its author's wherever it is kept - the game's official modules are
+  projects in its repository, a checkout inside the game's folder). A level build writes into the open
   project (`gamedata\levels\<level>`, `gamedata\spawns`), never into the game. The editor's library has a guard of
   its own, with no exception: its writers (descriptions, game textures and sounds, `lanims.xr`, imports) pass
   `gz_project::library_guard`, nothing under any game this editor knows is written, and a game's folder is
@@ -1053,7 +1058,8 @@ A change of plan is a change of its document first.
   - the editor's own files and the sources at the root (`is_editor_only`, `is_source_only`: the project file,
     `releases\`, preview.png, the scratch folders; `AGENTS.md`);
   - the level build's own files in `gamedata\levels\<level>\` (`is_level_build_file`: `build.prj`, `build.state`,
-    the other `build.*`, `level_stat.*`) - what the compiler reads, never what the game does;
+    the other `build.*`, `level_stat.*`) - what the compiler reads, never what the game does - and
+    `gamedata\spawns\editor.spawn`, the spawn Play starts the game on (a game with the module reads its spawn layer);
   - **the scenes and what lies in their folders** (`gz-levelbuild`'s `sources.rs`: the `.scene` file, its data files, its
     painted layers, its height maps): what a level is built from, read by no game and refused by the catalog;
   - **media assets and their sources** where they lie (`*.meshasset`, `*.texasset`, `*.sndasset` and the files they
@@ -1881,6 +1887,10 @@ A change of plan is a change of its document first.
   `order = shuffle | list`) is a station the player picks in the game's options, and one radio of a level may be
   bound to a playlist (below, the Level tab); `[radio] music = mix | only`. The tab's Radio Music and Playlists
   edit them by drop, +, a cross and drag.
+- **A playlist plays where its `play` says** (`loading`, `menu`, `pause`, `radio`; left out: a station of the radio
+  alone, as before) and with every screen whose `playlists` names it, in its own order. Shuffled, every track plays
+  once before any plays again; the game keeps where each list stands across its runs (its MODDING.md "Screens and
+  music"). The playlist's card has Plays On, a screen's Music picks tracks and playlists.
 - **A track names its sound**: `sound = <the sound's name>` - a sound asset of the module, or a sound of the game;
   music brought into the tab becomes a sound asset as it is imported, and a track that is still a plain file
   (`file =`) has Make It a Sound. A track has no `copyrighted` and no `streamer`: `screens.set` refuses them in a

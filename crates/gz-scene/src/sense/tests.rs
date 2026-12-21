@@ -775,7 +775,11 @@ fn the_audit_names_a_radio_bound_to_a_playlist_the_module_lacks() {
     let radio = RadioCx {
         radios: Arc::new(Radios::unlinked()),
         module: "my_mod".into(),
-        playlists: Arc::from(vec![RadioPlaylist { id: "road".into(), title: "Road songs".into() }]),
+        playlists: Arc::from(vec![RadioPlaylist {
+            id: "road".into(),
+            title: "Road songs".into(),
+            radio: true,
+        }]),
     };
     let p: super::audit::AuditParams =
         serde_json::from_value(json!({ "checks": ["radio_playlist"] })).expect("read");

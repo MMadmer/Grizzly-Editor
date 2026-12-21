@@ -477,6 +477,9 @@ fn undrawn_models(
                 }
                 (model, "props")
             }
+            ObjData::Decor(d) if !d.is_asset() && !d.visual.trim().is_empty() => {
+                (model_ref(&d.visual), "visual")
+            }
             _ => continue,
         };
         if model.to_ascii_lowercase().contains("collider") || names.undrawn(&model) != Some(true) {
@@ -644,6 +647,30 @@ mod tests {
         // on the object's own line of its file
         assert_eq!(p.file.as_ref().map(gz_base::RelPath::as_str), Some("levels/yard/objects.lua"));
         assert_eq!(p.line, Some(3));
+    }
+
+    #[test]
+    fn a_decor_model_nobody_sees_is_said_at_its_line() {
+        let decor = [
+            r#"{ name = "log", visual = "dynamics\\cache\\log_case", pos = { 0, 0, 0 } },"#,
+            r#"{ name = "seat", visual = "dynamics\\box\\seat", pos = { 1, 0, 0 } },"#,
+        ];
+        let texts = format::Texts {
+            scene: "return {\n  scene = 3,\n}\n".into(),
+            files: vec![(
+                "decor.lua".into(),
+                format!("return {{\n  models = {{\n    {}\n  }},\n}}\n", decor.join("\n    ")),
+            )],
+            layers: Vec::new(),
+        };
+        let main = gz_base::RelPath::new("levels/yard.scene").unwrap();
+        let folder = gz_base::RelPath::new("levels/yard").unwrap();
+        let read = format::read_based(&texts, &main, &folder, None, None, None).unwrap();
+        let mut out = Vec::new();
+        undrawn_models(&read, &folder, &Lists, None, &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!((out[0].code.as_str(), out[0].line), ("S224", Some(3)));
+        assert!(out[0].message.contains("log_case.ogf"), "{}", out[0].message);
     }
 
     /// A story id the module's spawn point carries is named after the module, or it is said at

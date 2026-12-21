@@ -40,6 +40,9 @@ pub enum RayKinds {
     /// What stops a body: the objects with a mesh, only the faces whose surface collides
     /// ([`Library::uses`]) - a tree's leaves, a decal and a ghost wall let the ray through.
     Solid,
+    /// What a picture shows: the objects with a mesh and the decor models, which nothing collides
+    /// with and every eye sees.
+    Drawn,
 }
 
 /// What a scene ray takes: the kinds, visible objects only, `only` a list, never `except`'s.
@@ -59,6 +62,11 @@ impl RayFilter<'_> {
             RayKinds::Meshes | RayKinds::Solid => {
                 matches!(o.class, ObjClass::SceneObject | ObjClass::Terrain | ObjClass::Voxel)
                     || (o.class == ObjClass::SpawnPoint && objects::visual_ref(o).is_some())
+            }
+            RayKinds::Drawn => {
+                matches!(o.class, ObjClass::SceneObject | ObjClass::Terrain | ObjClass::Voxel)
+                    || (o.class == ObjClass::SpawnPoint && objects::visual_ref(o).is_some())
+                    || (o.class == ObjClass::Decor && objects::decor_ref(o).is_some())
             }
             RayKinds::Geometry => match &o.data {
                 ObjData::SceneObject(_)

@@ -1297,7 +1297,7 @@ mod tests {
     }
 
     fn gz_mod_playlist(id: &str) -> gz_scene::objects::radio::RadioPlaylist {
-        gz_scene::objects::radio::RadioPlaylist { id: id.into(), title: String::new() }
+        gz_scene::objects::radio::RadioPlaylist { id: id.into(), title: String::new(), radio: true }
     }
 
     #[test]

@@ -61,11 +61,12 @@ pub fn binding<'a>(text: &'a str, module: &str) -> Result<Binding<'a>, String> {
     }
 }
 
-/// Whether the module declares a playlist of this id (`[playlist.<id>]`, read without case as the
-/// game reads section names).
+/// Whether the module declares a playlist of this id that plays on the radio (`[playlist.<id>]`,
+/// read without case as the game reads section names, whose `play` names `radio` or is left out):
+/// the game plays no other on a radio.
 #[must_use]
 pub fn declares(playlists: &[crate::RadioPlaylist], id: &str) -> bool {
-    playlists.iter().any(|p| p.id.eq_ignore_ascii_case(id))
+    playlists.iter().any(|p| p.radio && p.id.eq_ignore_ascii_case(id))
 }
 
 #[cfg(test)]

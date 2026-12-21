@@ -473,6 +473,7 @@ impl LightData {
             anim_ref: r.r_string(s, "anim_ref_name")?.into(),
             falloff_tex: r.r_string(s, "fallof_texture")?.into(),
             fuzzy,
+            ..Self::default()
         }))
     }
 

@@ -9,6 +9,10 @@ pub const CF_BOX: u8 = 1;
 /// The shape flags: common and level bound.
 pub const SHAPE_COMMON: u8 = 0;
 pub const SHAPE_LEVEL_BOUND: u8 = 1;
+/// Snow trodden down: a camp, a path. A sphere is a patch the size of its circle, a box a path
+/// along its longer side as wide as its shorter one; the game packs the snow there itself
+/// (`overlay.things`, `[trodden:]`).
+pub const SHAPE_TRODDEN_SNOW: u8 = 3;
 
 /// A type and a 64-byte union (a sphere's centre and radius in its
 /// first four floats, or a box matrix). The three padding bytes after the type and the unused

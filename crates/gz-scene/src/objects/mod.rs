@@ -15,12 +15,13 @@ use gz_base::{Blob, SmolStr};
 
 pub use decor::{CameraData, DecorData, decor_ref};
 pub use shape::{
-    CF_BOX, CF_SPHERE, FV_EMITTER, FV_OCCLUSION, FogData, SHAPE_COMMON, SHAPE_LEVEL_BOUND, ShapeData,
-    ShapeDef, SoundEnvData, entity_shapes, shape_defs,
+    CF_BOX, CF_SPHERE, FV_EMITTER, FV_OCCLUSION, FogData, SHAPE_COMMON, SHAPE_LEVEL_BOUND,
+    SHAPE_TRODDEN_SNOW, ShapeData, ShapeDef, SoundEnvData, entity_shapes, shape_defs,
 };
 pub use simple::{
-    Fuzzy, GlowData, GlowShader, KeptObject, LT_DIRECT, LT_POINT, LT_SPOT, LightData, ParticlesData,
-    SO_USE_SURFACE, SO_VISUAL_MODE, SceneObjectData, SoundSrcData, SurfaceOverride, glow_shader, light_flags,
+    FLICKER_FIRE, FLICKER_NONE, Fuzzy, GlowData, GlowShader, KeptObject, LT_DIRECT, LT_POINT, LT_SPOT,
+    LightData, ParticlesData, SO_USE_SURFACE, SO_VISUAL_MODE, SceneObjectData, SoundSrcData, SurfaceOverride,
+    glow_shader, light_flags,
 };
 pub use spawn::{
     ENVMOD_CHOOSE_NAME, EnvMod, ORDER_HOSTILE, ORDER_RUN, PLAYERSTART_CHOOSE_NAME, PointKind,

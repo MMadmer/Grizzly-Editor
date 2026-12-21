@@ -96,7 +96,7 @@ pub use lightmap::{Lightmap, LightmapPage, PackReport, Rect, merge_lightmaps, pa
 pub use mesh::{
     BACKFACE_FLAG, Basis, DeflId, EDGE2IDX, EDGE2IDX3, Face, FaceFlags, FaceId, IDX2EDGE, Mesh, MeshErrors,
     NO_SM_GROUP, NO_VERT, PoolSim, Smoothing, Tcf, VertId, Vertex, area_of, barycentric,
-    connect_by_edge_flags, is_inside, is_soft_edge,
+    connect_by_edge_flags, is_inside, is_soft_edge, takes_face,
 };
 pub use mu::{
     MuEnv, MuModel, MuReference, MuSamples, Subdiv, cache_opacity, light_mu, linear_regression,

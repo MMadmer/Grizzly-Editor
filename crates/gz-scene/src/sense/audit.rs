@@ -47,7 +47,11 @@ pub const CHECKS: [(&str, &str, &str); 21] = [
     ("S211", "terrain_border", "a terrain whose border stands more than 0.5 m off the ground around it"),
     ("S212", "terrain_unmade", "a terrain whose model cannot be made from what its file says"),
     ("S213", "terrain_bare", "a terrain that wears the ground's look with no ground under it"),
-    ("S214", "radio_playlist", "a radio bound to a playlist the module's mod.ltx does not declare"),
+    (
+        "S214",
+        "radio_playlist",
+        "a radio bound to a playlist the module's mod.ltx does not declare for the radio",
+    ),
     (
         "S215",
         "in_geometry",
@@ -620,7 +624,7 @@ pub fn audit_with(
                         code: "S214",
                         object: o.id,
                         text: format!(
-                            "{} plays the playlist '{id}', which mod.ltx does not declare: the radio plays the player's station; add [playlist.{id}] (Mod > Screens & Music) or pick another in Radio\\Plays",
+                            "{} plays the playlist '{id}', which mod.ltx does not declare for the radio: the radio plays the player's station; add [playlist.{id}] with a `play` that names `radio` (left out, it does; Mod > Screens & Music) or pick another in Radio\\Plays",
                             o.name
                         ),
                     });

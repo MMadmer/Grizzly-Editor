@@ -53,7 +53,7 @@ escape\\\n",
     out.push_str(&format!(
         "```\n\n\
 Every file is Lua data (`return {{ ... }}` of literals). The `.scene` starts with the header `{HEADER} = {PLAIN_VERSION}`, \
-or `{HEADER} = {VERSION}` when the scene has a voxel terrain, a decor model or a camera (an editor from before there were any refuses that one by its number); \
+or `{HEADER} = {VERSION}` when the scene has a voxel terrain, a decor model, a camera, a light that flickers as a fire or a patch of trodden snow (an editor from before there were any refuses that one by its number); \
 the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of \
 does not exist. A key at its default is not written, and a key the editor does not know is kept where it is \
 through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.\n\n\
@@ -187,7 +187,9 @@ fn kind_text(class: ObjClass) -> &'static str {
             "Sound environments: boxes that change how sound echoes. `pos`, `rot` and `scale` say the box (a unit box scaled: `scale = { 12, 4, 7 }` is 12 x 4 x 7 m). Inside it the game plays `inner`; straight above it, `outer`. `asset.find kind=sound_env` lists the game's environments. They reach the game through the level's `overlay.things`, on a level of the module's own and over a level of the game alike."
         }
         ObjClass::Particles => "Particle effects placed in the level.",
-        ObjClass::Shape => "Shapes: volumes of spheres and boxes (and the level's bound).",
+        ObjClass::Shape => {
+            "Shapes: volumes of spheres and boxes (and the level's bound). One of usage `trodden_snow` is snow trodden down - a camp, a path: a sphere is a patch the size of its circle, a box a path along its longer side as wide as its shorter one; the game packs the snow there with a ragged edge and a few prints past it (`overlay.things` `[trodden:]`, over a level of the game and on a level of the module's own alike)."
+        }
         ObjClass::FogVolume => {
             "Fog volumes: one box each (`pos`, `rot`, `scale`: a unit box scaled). An emitter's box fills with fog that flows by its `profile`; the occlusion volumes of its `group` are what the fog flows around. A group has one emitter. The fog fills its whole box and is lit by the lights around it: a small box in a still place reads as mist, a large one as smoke. The game shows it with volumetric fog on."
         }
@@ -207,7 +209,7 @@ fn kind_text(class: ObjClass) -> &'static str {
             "The voxel terrain: the ground of a level of the module's own, one per level, which the game draws by distance, stands people on and lets be dug while it runs. `pos` is the middle of its area and the height of its flat ground; `edits` make the rest, each in metres of the world. It neither turns nor scales, stands in no group, and a level of the game takes none (`S234`: a `terrain` changes the game's ground). The linked game makes it (`voxel-terrain` among its abilities). A scene that holds one says `scene = 3`; one that holds none stays `scene = 2`."
         }
         ObjClass::Decor => {
-            "Decor models: a model of the game or of the project that stands in the level, its `cycle` played over and over - a guitar in the hands, a pot over a fire. One with a `parent` hangs on a bone of another decor model and moves with it; it stands in the scene where it hangs in the parent's rest pose. Nothing collides with one and no save holds it: it is decor. They reach the game through the level's `overlay.things` (`[model:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`."
+            "Decor models: a model of the game or of the project that stands in the level, its `cycle` played over and over - a guitar in the hands, a pot over a fire. The editor shows a model in the first frame of its cycle, where the game starts it. One with a `parent` hangs on a bone of another decor model and moves with it; it stands in the scene where it hangs in the parent's first frame. Nothing collides with one and no save holds it: it is decor. They reach the game through the level's `overlay.things` (`[model:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`."
         }
         ObjClass::Camera => {
             "Cameras: a place to look at the level from, and where it looks (the object's turn: it looks along its forward axis, and its bank tilts the picture). A screen of the main menu that stands on the level names one (`mod.ltx [screen.<id>] camera`); with none named it takes the first. They reach the game through the level's `overlay.things` (`[camera:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`."

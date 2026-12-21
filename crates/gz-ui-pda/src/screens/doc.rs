@@ -372,6 +372,22 @@ fn name_combo(
     items.get(i).map(|it| it.id.clone())
 }
 
+/// One of a few fixed words, shown by its label. Returns the word picked when it changes.
+fn choice_combo(
+    ui: &mut Ui,
+    salt: (&str, &str),
+    current: &str,
+    choices: &[(&str, &'static str)],
+) -> Option<String> {
+    let items: Vec<gz_ui::pick::PickItem> =
+        choices.iter().map(|(word, label)| gz_ui::pick::PickItem::new(*word, Tx::from(*label))).collect();
+    let label = choices.iter().find(|(w, _)| *w == current).map_or(Tx::raw(current), |(_, l)| Tx::from(*l));
+    let list = PickList::new(("gz-ui-pda.choice", salt.0, salt.1), &items).current(current).without_search();
+    let i = Combo::new(("gz-ui-pda.choice", salt.0, salt.1), label).show(ui, list)?;
+    let word = items.get(i)?.id.clone();
+    (word != current).then_some(word)
+}
+
 /// The sentence under Dates: the days the screen shows on, or why the game would not read them.
 fn dates_line(dates: &str) -> (Tone, Tx<'static>) {
     const MONTHS: [&str; 12] =
@@ -414,7 +430,10 @@ fn music_label(d: &Screen) -> Tx<'static> {
     match d.music.as_str() {
         "none" => Tx::from("Silence"),
         "video" => Tx::from("The Video's Own Sound"),
-        "tracks" => Tx::raw(d.tracks.join(", ")),
+        _ if d.music == "tracks" || !d.playlists.is_empty() => {
+            let tracks = if d.music == "tracks" { d.tracks.as_slice() } else { &[] };
+            Tx::raw(tracks.iter().chain(&d.playlists).cloned().collect::<Vec<_>>().join(", "))
+        }
         _ => Tx::from("Any Track"),
     }
 }
@@ -1034,7 +1053,7 @@ impl Frame<'_> {
                     self.view.sel_playlist.clear();
                 }
                 self.out.changes.push(change(move |s| {
-                    s.playlists.retain(|x| x.id != id);
+                    s.remove_playlist(&id);
                     Selection::default()
                 }));
             }
@@ -1119,8 +1138,32 @@ impl Frame<'_> {
                     },
                 );
                 g.row(
+                    "Plays On",
+                    "Where this playlist plays: on the surfaces, and as a station of the radio. Leave all off to play it only with the screens that name it.",
+                    PropFlags::NONE,
+                    0,
+                    |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            let mut play = pl.play;
+                            let mut changed = mask_check(ui, "Loading", &mut play, LOADING, false);
+                            changed |= mask_check(ui, "Main Menu", &mut play, MENU, false);
+                            changed |= mask_check(ui, "Pause Menu", &mut play, PAUSE, false);
+                            changed |= mask_check(ui, "Radio", &mut play, RADIO, false);
+                            if changed {
+                                let pid = id.clone();
+                                self.out.changes.push(change(move |s| {
+                                    if let Some(p) = s.playlist_mut(&pid) {
+                                        p.play = play;
+                                    }
+                                    Selection::default()
+                                }));
+                            }
+                        });
+                    },
+                );
+                g.row(
                     "Shuffle",
-                    "Every track once a pass, in a new order each pass. Off: in this order, round and round.",
+                    "Every track once before any plays again, in a new order each pass; the game keeps its place across its runs. Off: in this order, round and round.",
                     PropFlags::INLINE,
                     0,
                     |ui| {
@@ -1503,8 +1546,8 @@ impl Frame<'_> {
         }
     }
 
-    /// What plays with the screen: the kit's combo over Any Track, Silence, the video's own sound
-    /// and the tracks of the surface; a track is ticked on and off.
+    /// What plays with the screen: the kit's combo over Any Track, Silence, the video's own sound,
+    /// the tracks and the playlists of the module; a track or a playlist is ticked on and off.
     fn music_combo(&mut self, ui: &mut Ui, d: &Screen) {
         let id = d.id.clone();
         let loading = self.view.surface == 0;
@@ -1522,7 +1565,19 @@ impl Frame<'_> {
                 "Pick to play it with this screen"
             }));
         }
-        let current = if d.music == "tracks" { String::new() } else { d.music.clone() };
+        let first_playlist = items.len();
+        for p in &self.s.playlists {
+            let on = d.playlists.contains(&p.id);
+            let name = if p.title.is_empty() { p.id.as_str() } else { p.title.as_str() };
+            let label = if on { format!("\u{2713} {name}") } else { format!("   {name}") };
+            items.push(PickItem::new(p.id.clone(), Tx::raw(label)).icon(Icon::Menu).detail(if on {
+                "This playlist plays with this screen, in its own order: pick to take it off"
+            } else {
+                "Pick to play this playlist with this screen, in its own order"
+            }));
+        }
+        let current =
+            if d.music == "tracks" || !d.playlists.is_empty() { String::new() } else { d.music.clone() };
         let picked = Combo::new(("gz-ui-pda.music", &id), music_label(d)).show(
             ui,
             PickList::new(("gz-ui-pda.music_list", &id), &items).current(&current).without_search(),
@@ -1533,6 +1588,21 @@ impl Frame<'_> {
             set_screen(&id, move |d| {
                 d.music.clone_from(&value);
                 d.tracks.clear();
+                d.playlists.clear();
+            })
+        } else if i >= first_playlist {
+            let Some(p) = items.get(i).map(|it| it.id.clone()) else { return };
+            let on = d.playlists.contains(&p);
+            set_screen(&id, move |d| {
+                if on {
+                    d.playlists.retain(|x| *x != p);
+                } else if !d.playlists.contains(&p) {
+                    d.playlists.push(p.clone());
+                }
+                // silence and the video's sound play no playlist
+                if d.music == "none" || d.music == "video" {
+                    "any".clone_into(&mut d.music);
+                }
             })
         } else {
             let Some(t) = items.get(i).map(|it| it.id.clone()) else { return };
@@ -1630,7 +1700,7 @@ impl Frame<'_> {
         let id = d.id.clone();
         let mode = self.mode.to_owned();
         PropertyGrid::new("screen").label_frac(0.28).show(ui, |g: &mut Grid<'_>| {
-            g.row("Music", "What plays with this screen. Any Track is the shuffle of this surface; pick tracks to tie them to the screen.", PropFlags::NONE, 0, |ui| self.music_combo(ui, d));
+            g.row("Music", "What plays with this screen. Any Track is the shuffle of this surface; pick tracks or playlists to tie them to the screen.", PropFlags::NONE, 0, |ui| self.music_combo(ui, d));
             g.row("Important", "While it may show, the game draws it instead of the screens that are not important: a holiday's screen over the rest.", PropFlags::INLINE, 0, |ui| {
                 let mut on = d.important;
                 if switch(ui, &mut on).changed() {
@@ -1771,20 +1841,198 @@ impl Frame<'_> {
                 }
             });
         });
-        g.row("Time", "The time of day on the level, HH:MM. Empty: the game's.", PropFlags::NONE, 0, |ui| {
+        g.row(
+            "Time",
+            "Where the level's clock starts, HH:MM. Empty: the computer's clock.",
+            PropFlags::NONE,
+            0,
+            |ui| {
+                ui.add_enabled_ui(on_level, |ui| {
+                    if let Some(v) = typed_field(ui, self.edit, &format!("{id}.time"), &d.time) {
+                        self.out.changes.push(set_screen(&id, move |d| d.time.clone_from(&v)));
+                    }
+                });
+            },
+        );
+        g.row(
+            "Clock Runs",
+            "On: the time of day goes on from Time. Off: it stands there, and so does a list of weathers.",
+            PropFlags::INLINE,
+            0,
+            |ui| {
+                ui.add_enabled_ui(on_level, |ui| {
+                    let mut on = !d.clock_stops;
+                    if switch(ui, &mut on).changed() {
+                        self.out.changes.push(set_screen(&id, move |d| d.clock_stops = !on));
+                    }
+                });
+            },
+        );
+        if !d.clock_stops {
+            g.row("Clock Speed", "Seconds of the level's clock per real second.", PropFlags::NONE, 0, |ui| {
+                ui.add_enabled_ui(on_level, |ui| {
+                    let key = format!("{id}.clock_speed");
+                    if let Some(v) = edited_number(ui, self.edit, &key, d.clock_speed, 0.1, "x", 0.01, 1000.0)
+                    {
+                        self.out.changes.push(set_screen(&id, move |d| d.clock_speed = v));
+                    }
+                });
+            });
+        }
+        self.date_rows(g, d, on_level);
+        self.weather_rows(g, d, on_level);
+    }
+
+    /// Date and Days Go On: the level's season, snow, ice and moon.
+    fn date_rows(&mut self, g: &mut Grid<'_>, d: &Screen, on_level: bool) {
+        use gz_screens::validate::{ScreenDate, date_reads};
+        let id = d.id.clone();
+        let date = date_reads(&d.date);
+        g.row("Date", "The level's date: its season, snow, ice and moon. The Game's Season: what the game's options choose. The Computer's Calendar: today, whatever they choose. A Day of Its Own: the day written beside it, MM-DD.", PropFlags::NONE, 0, |ui| {
             ui.add_enabled_ui(on_level, |ui| {
-                if let Some(v) = typed_field(ui, self.edit, &format!("{id}.time"), &d.time) {
-                    self.out.changes.push(set_screen(&id, move |d| d.time.clone_from(&v)));
-                }
+                ui.horizontal(|ui| {
+                    let current = match date {
+                        Some(ScreenDate::Player) => "player",
+                        Some(ScreenDate::Computer) => "computer",
+                        _ => "day",
+                    };
+                    let picked = choice_combo(
+                        ui,
+                        ("date", &id),
+                        current,
+                        &[("player", "The Game's Season"), ("computer", "The Computer's Calendar"), ("day", "A Day of Its Own")],
+                    );
+                    match picked.as_deref() {
+                        Some("player") => self.out.changes.push(set_screen(&id, |d| d.date.clear())),
+                        Some("computer") => self.out.changes.push(set_screen(&id, |d| "computer".clone_into(&mut d.date))),
+                        Some("day") if current != "day" => {
+                            self.out.changes.push(set_screen(&id, |d| "01-01".clone_into(&mut d.date)));
+                        }
+                        _ => {}
+                    }
+                    if current == "day"
+                        && let Some(v) = typed_field(ui, self.edit, &format!("{id}.date"), &d.date)
+                    {
+                        self.out.changes.push(set_screen(&id, move |d| d.date.clone_from(&v)));
+                    }
+                });
             });
         });
+        if matches!(date, Some(ScreenDate::Day(_))) && !d.clock_stops {
+            g.row(
+                "Days Go On",
+                "On: the date goes on at midnight as the clock runs. Off: the day is held.",
+                PropFlags::INLINE,
+                0,
+                |ui| {
+                    ui.add_enabled_ui(on_level, |ui| {
+                        let mut on = d.days_run;
+                        if switch(ui, &mut on).changed() {
+                            self.out.changes.push(set_screen(&id, move |d| d.days_run = on));
+                        }
+                    });
+                },
+            );
+        }
+    }
+
+    /// Weather, its list, how long each lasts, their order and who drives them.
+    fn weather_rows(&mut self, g: &mut Grid<'_>, d: &Screen, on_level: bool) {
+        let id = d.id.clone();
+        let known = self.known;
         let weathers = known.and_then(|k| k.weathers.clone()).unwrap_or_default();
-        g.row("Weather", "The weather on the level: one of the linked game's or the module's. The Game's: the weather the game runs at the moment.", PropFlags::NONE, 0, |ui| {
+        let list = d.weathers();
+        g.row("Weather", "The weathers on the level, each one of the linked game's or the module's: several follow one another, each blended into the next. The Game's: the weather the game runs at the moment.", PropFlags::NONE, 0, |ui| {
             ui.add_enabled_ui(on_level, |ui| {
-                let weather = d.weather.trim();
-                let unknown = !weather.is_empty() && known.and_then(|k| k.has_weather(weather)) == Some(false);
-                if let Some(v) = name_combo(ui, ("weather", &id), weather, "The Game's", &weathers, unknown) {
-                    self.out.changes.push(set_screen(&id, move |d| d.weather.clone_from(&v)));
+                ui.vertical(|ui| {
+                    let shown: Vec<String> = if list.is_empty() { vec![String::new()] } else { list.clone() };
+                    for (i, weather) in shown.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            let unknown = !weather.is_empty() && known.and_then(|k| k.has_weather(weather)) == Some(false);
+                            let salt = format!("{id}.{i}");
+                            if let Some(v) = name_combo(ui, ("weather", &salt), weather, "The Game's", &weathers, unknown) {
+                                self.out.changes.push(set_screen(&id, move |d| {
+                                    let mut all = d.weathers();
+                                    if all.is_empty() {
+                                        all.push(String::new());
+                                    }
+                                    all[i] = v.clone();
+                                    d.weather = all.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
+                                }));
+                            }
+                            if list.len() > 1
+                                && icon_button_sized(ui, Icon::Close, "Take this weather off the list.", false, true, 22.0, metrics::GLYPH_ROW)
+                                    .clicked()
+                            {
+                                self.out.changes.push(set_screen(&id, move |d| {
+                                    let mut all = d.weathers();
+                                    if i < all.len() {
+                                        all.remove(i);
+                                    }
+                                    d.weather = all.join(", ");
+                                }));
+                            }
+                        });
+                    }
+                    if !list.is_empty()
+                        && gz_ui::Button::new("Add Weather").kind(Kind::Ghost).icon(Icon::Plus).show(ui).clicked()
+                    {
+                        let next = weathers.iter().find(|w| !list.contains(w)).cloned().unwrap_or_default();
+                        if !next.is_empty() {
+                            self.out.changes.push(set_screen(&id, move |d| {
+                                let mut all = d.weathers();
+                                all.push(next.clone());
+                                d.weather = all.join(", ");
+                            }));
+                        }
+                    }
+                });
+            });
+        });
+        if list.len() > 1 && !d.clock_stops {
+            g.row(
+                "Each Weather Lasts",
+                "Hours of the level's clock each weather of the list lasts before it blends into the next.",
+                PropFlags::NONE,
+                0,
+                |ui| {
+                    ui.add_enabled_ui(on_level, |ui| {
+                        let key = format!("{id}.weather_hours");
+                        if let Some(v) =
+                            edited_number(ui, self.edit, &key, d.weather_hours, 0.1, "h", 0.05, 240.0)
+                        {
+                            self.out.changes.push(set_screen(&id, move |d| d.weather_hours = v));
+                        }
+                    });
+                },
+            );
+            g.row(
+                "Shuffle Weathers",
+                "On: the weathers come in a new order each pass. Off: in the order of the list.",
+                PropFlags::INLINE,
+                0,
+                |ui| {
+                    ui.add_enabled_ui(on_level, |ui| {
+                        let mut on = d.weather_shuffle;
+                        if switch(ui, &mut on).changed() {
+                            self.out.changes.push(set_screen(&id, move |d| d.weather_shuffle = on));
+                        }
+                    });
+                },
+            );
+        }
+        g.row("Weather Engine", "Who drives the weather on the level. The Game's Options: what the player chose. AtmosFear: its own graphs and the season's snow. Climate: the Zone's climate.", PropFlags::NONE, 0, |ui| {
+            ui.add_enabled_ui(on_level, |ui| {
+                let current = if d.weather_engine.trim().is_empty() { "player" } else { d.weather_engine.trim() };
+                if let Some(v) = choice_combo(
+                    ui,
+                    ("weather_engine", &id),
+                    current,
+                    &[("player", "The Game's Options"), ("atmosfear", "AtmosFear"), ("climate", "Climate")],
+                ) {
+                    self.out.changes.push(set_screen(&id, move |d| {
+                        d.weather_engine = if v == "player" { String::new() } else { v.clone() };
+                    }));
                 }
             });
         });
@@ -1873,7 +2121,7 @@ impl Frame<'_> {
                     self.out.changes.push(set_track(&id, move |t| t.volume = v * 0.01));
                 }
             });
-            g.row("Weight", "How often this track comes up against the others.", PropFlags::NONE, 0, |ui| {
+            g.row("Weight", "On the radio's common music, how often this track comes up against the others; in a shuffled list, how early in a pass it plays.", PropFlags::NONE, 0, |ui| {
                 let key = format!("track.{id}.weight");
                 if let Some(v) = edited_number(ui, self.edit, &key, t.weight, 0.05, "", 0.0, 100.0) {
                     self.out.changes.push(set_track(&id, move |t| t.weight = v));

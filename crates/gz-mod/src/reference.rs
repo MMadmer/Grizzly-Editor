@@ -125,7 +125,12 @@ const SURFACE_WORDS: &[&str] = &["loading", "menu", "pause"];
 const PLAYS: &str = "loading, menu, pause, radio";
 const PLAY_WORDS: &[&str] = &["loading", "menu", "pause", "radio"];
 const ORDER_WORDS: &[&str] = &["shuffle", "list"];
+const PLAYLIST_PLAYS: &str = "loading, menu, pause, radio | none";
+const PLAYLIST_PLAY_WORDS: &[&str] = &["loading", "menu", "pause", "radio", "none"];
 const MIX_ONLY: &[&str] = &["mix", "only"];
+const CLOCK_WORDS: &[&str] = &["run", "stop"];
+const LIST_SHUFFLE: &[&str] = &["list", "shuffle"];
+const ENGINE_WORDS: &[&str] = &["player", "atmosfear", "climate"];
 const LOOP_NEXT: &[&str] = &["loop", "next"];
 const FIT_WORDS: &[&str] = &["cover", "contain", "stretch"];
 const HIDE_WORDS: &[&str] = &["bar", "percent", "stage", "tip"];
@@ -548,19 +553,75 @@ pub const SECTIONS: &[SectionDoc] = &[
                 "empty: the level's first",
                 "Where the main menu looks from: a camera the level's overlay.things gives ([camera:<name>], a camera of the module's scene).",
             ),
-            key("time", "HH:MM", "empty: the game's", "The time of day on the level behind the main menu."),
+            key(
+                "time",
+                "HH:MM",
+                "empty: the computer's clock",
+                "Where the clock of the level behind the main menu starts.",
+            ),
+            key(
+                "clock",
+                "run | stop",
+                "run",
+                "run: the level's time of day goes on from time; stop: it stands there.",
+            ).judged(Check::Choice(CLOCK_WORDS)),
+            key(
+                "clock_speed",
+                "a number, 0 to 1000 (0.01 at the least)",
+                "1",
+                "Seconds of the level's clock per real second while it runs.",
+            ).judged(Check::Range(0, 1000)),
+            key(
+                "date",
+                "player | computer | MM-DD",
+                "player",
+                "The level's date - its season, snow, ice and moon: the season the game's options choose, the \
+                 computer's calendar whatever they choose, or a day of the screen's own.",
+            ),
+            key(
+                "days",
+                "run | stop",
+                "stop",
+                "With a day MM-DD and a running clock: run lets the date go on at midnight; stop holds the day.",
+            ).judged(Check::Choice(CLOCK_WORDS)),
             key(
                 "weather",
-                "a weather of the game",
-                "empty: the level's",
-                "The weather on the level behind the main menu, by its name under configs\\environment\\weathers.",
+                "weathers of the game, comma separated",
+                "empty: the one the game runs",
+                "The weather on the level behind the main menu, by its name under configs\\environment\\weathers; \
+                 several: the level goes through them, each blended into the next.",
             ),
+            key(
+                "weather_hours",
+                "a number, 0 to 240 (0.05 at the least)",
+                "3",
+                "Hours of the level's clock each weather of a list lasts.",
+            ).judged(Check::Range(0, 240)),
+            key(
+                "weather_order",
+                "list | shuffle",
+                "list",
+                "list: the weathers in the order written; shuffle: in a new order each pass.",
+            ).judged(Check::Choice(LIST_SHUFFLE)),
+            key(
+                "weather_engine",
+                "player | atmosfear | climate",
+                "player",
+                "Who drives the weather: the game's options, AtmosFear's own graphs and the season's snow, or the \
+                 climate, whatever the player chose.",
+            ).judged(Check::Choice(ENGINE_WORDS)),
             key(
                 "music",
                 "any | none | video | track ids, comma separated",
                 "any",
                 "any: the surface's music. none: silence. video: the video's own sound (loading only). \
                  Otherwise the tracks that play with this screen.",
+            ),
+            key(
+                "playlists",
+                "playlist ids, comma separated",
+                "empty",
+                "The module's playlists that play with this screen, beside the tracks music names, each in its own order.",
             ),
             key(
                 "hide",
@@ -612,15 +673,22 @@ pub const SECTIONS: &[SectionDoc] = &[
                 "empty: only where a screen or a playlist names it",
                 "The shuffles it joins: the surfaces', and radio - the music the radios of the world play among the game's own.",
             ).judged(Check::Words(PLAY_WORDS)),
-            key("weight", "a number, 0 to 1000", "1", "How often it comes up against the others.")
-                .judged(Check::Range(0, 1000)),
+            key(
+                "weight",
+                "a number, 0 to 1000",
+                "1",
+                "On the radio's common music, how often it comes up against the others; in a shuffled list of the \
+                 menus and the loading screen, where every track plays once before any plays again, how early in a \
+                 pass. 0: never.",
+            )
+            .judged(Check::Range(0, 1000)),
             key("volume", "0 to 1", "1", "How loud.").judged(Check::Range(0, 1)),
         ],
     },
     SectionDoc {
         name: "playlist.<id>",
         reader: Reader::Screens,
-        summary: "A station of the radio: a named list of the module's tracks. The player tunes the radios to it in the game's sound options, and a radio of a level may name it. The id takes a-z, 0-9 and _.",
+        summary: "A named list of the module's tracks, played where its play says: the loading screen, the menus, and the radio as a station the player tunes the radios to in the game's sound options (a radio of a level may name it too). A screen's playlists key plays it with that screen. The id takes a-z, 0-9 and _.",
         keys: &[
             key(
                 "title",
@@ -638,8 +706,15 @@ pub const SECTIONS: &[SectionDoc] = &[
                 "order",
                 "shuffle | list",
                 "shuffle",
-                "shuffle: every track once a pass, in a new order each pass. list: in this order, round and round.",
+                "shuffle: every track once before any plays again, in a new order each pass. list: in this order, round \
+                 and round. The game keeps where the list stands across its runs.",
             ).judged(Check::Choice(ORDER_WORDS)),
+            key(
+                "play",
+                PLAYLIST_PLAYS,
+                "radio",
+                "Where it plays: the surfaces', and radio - a station of the radio. none: only where a screen names it.",
+            ).judged(Check::Words(PLAYLIST_PLAY_WORDS)),
         ],
     },
     SectionDoc {
@@ -950,11 +1025,8 @@ mod tests {
         }
         for k in &keys {
             assert!(
-                SECTIONS
-                    .iter()
-                    .filter(|d| d.reader == Reader::Manifest)
-                    .flat_map(|d| d.keys)
-                    .any(|d| d.key == k),
+                // (a key of a section another reader owns - a playlist's `play` - has its words there)
+                SECTIONS.iter().flat_map(|d| d.keys).any(|d| d.key == k),
                 "the model reads the key '{k}', the reference has no words for it"
             );
         }

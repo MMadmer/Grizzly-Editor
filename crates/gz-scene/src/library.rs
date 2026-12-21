@@ -103,6 +103,9 @@ pub struct LibraryObject {
     /// The faces that stop a body, when they are not the drawn ones: a ray against what is
     /// solid ([`crate::pick::RayKinds::Solid`]) and the facts read these instead.
     pub solid: Option<Arc<SolidMesh>>,
+    /// A compiled model's bones, whose object carries no skeleton: each bone's name and where it
+    /// stands at rest in the model's space - what the game hangs an attached model on.
+    pub rest_bones: Option<Arc<[(SmolStr, gz_fmt_object::Mat4)]>>,
     /// The uses the library's rule told, with the rule's revision they were told at.
     uses: Mutex<Option<(u64, Arc<[SurfaceUse]>)>>,
 }
@@ -155,8 +158,21 @@ impl LibraryObject {
             published: None,
             stated_uses: None,
             solid: None,
+            rest_bones: None,
             uses: Mutex::new(None),
         }
+    }
+
+    /// Where the bone `name` (any case) stands in the model's space: at rest in the object's own
+    /// skeleton, else among a compiled model's bones - at rest, or in the first frame of the
+    /// cycle a posed reference (`<name>.ogf#<cycle>`) names.
+    #[must_use]
+    pub fn bone_at_rest(&self, name: &str) -> Option<gz_fmt_object::Mat4> {
+        let bones = &self.object.bones;
+        if let Some(at) = bones.iter().position(|b| b.name.eq_ignore_ascii_case(name)) {
+            return gz_fmt_object::rest_pose(bones).world.get(at).copied();
+        }
+        self.rest_bones.as_ref()?.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, m)| *m)
     }
 
     /// The object with faces of its own that stop a body; the drawn ones then stop nothing.
@@ -724,6 +740,24 @@ pub fn list_groups(root: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_compiled_model_says_where_its_bones_stand_at_rest() {
+        let mut hand = gz_fmt_object::Mat4::IDENTITY;
+        hand.set_c(Vec3::new(0.3, 1.2, 0.1));
+        let mut made = LibraryObject::provided("actors\\stalker.ogf", EditObject::default());
+        assert_eq!(made.bone_at_rest("bip01_l_hand"), None);
+        made.rest_bones = Some(
+            vec![
+                (SmolStr::new("bip01"), gz_fmt_object::Mat4::IDENTITY),
+                (SmolStr::new("bip01_l_hand"), hand),
+            ]
+            .into(),
+        );
+        // found in any case, as the game finds a bone
+        assert_eq!(made.bone_at_rest("Bip01_L_Hand"), Some(hand));
+        assert_eq!(made.bone_at_rest("bip01_r_hand"), None);
+    }
 
     #[test]
     fn names_are_normalized() {

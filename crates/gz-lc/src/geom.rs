@@ -118,6 +118,50 @@ pub fn pre_optimize(
     Ok(())
 }
 
+/// A cell of `PreOptimize`'s grid: the one `p` lies in, or with `further` the one `eps` further on
+/// each axis, where X-Ray's compiler also puts a vertex it keeps.
+fn grid_cell((vmin, scale, eps): (Vec3, Vec3, Vec3), p: Vec3, further: bool) -> [u32; 3] {
+    let p = if further { p + eps } else { p };
+    [
+        i_floor((p.x - vmin.x) * scale.x) as u32,
+        i_floor((p.y - vmin.y) * scale.y) as u32,
+        i_floor((p.z - vmin.z) * scale.z) as u32,
+    ]
+}
+
+/// Where `PreOptimize`'s weld sends each point of the list: the index of the point it goes to, its
+/// own when it is kept; `None` when `stop` says so.
+fn weld_to(
+    points: &[Vec3],
+    weld: f32,
+    grid: (Vec3, Vec3, Vec3),
+    stop: &(dyn Fn() -> bool + Sync),
+) -> Option<Vec<u32>> {
+    let pred = |b: Vec3, v: Vec3| {
+        if !((b.x - v.x).abs() < weld && (b.y - v.y).abs() < weld && (b.z - v.z).abs() < weld) {
+            return false;
+        }
+        let (c, a, e) = (grid_cell(grid, v, false), grid_cell(grid, b, false), grid_cell(grid, b, true));
+        (0..3).all(|k| c[k] == a[k] || c[k] == e[k])
+    };
+    greedy_weld(points, None, weld, pred, stop)
+}
+
+/// Where the compiler's weld will send each vertex of a build project (`build.prj`'s list, in its
+/// order, the box being theirs): the index of the vertex it goes to, its own when it is kept. What a
+/// build can ask before it writes the project; `None` when `stop` says so.
+#[must_use]
+pub fn weld_targets(points: &[Vec3], weld: f32, stop: &(dyn Fn() -> bool + Sync)) -> Option<Vec<u32>> {
+    let mut bb = gz_fmt_level::Aabb::INVALID;
+    for p in points {
+        bb.modify(*p);
+    }
+    if weld <= 0.0 {
+        return Some((0..points.len() as u32).collect());
+    }
+    weld_to(points, weld, weld_grid(&bb), stop)
+}
+
 /// `PreOptimize`'s weld: in list order, a vertex goes to the first vertex kept before it that lies
 /// within the weld distance on every axis and whose cells of the grid (its own and the one `eps`
 /// further on each axis) hold its own cell; it is kept when there is none, and the faces move to the
@@ -130,21 +174,9 @@ fn weld_vertices(
     ctl: &Ctl<'_>,
 ) -> Result<()> {
     let _ = &log;
-    let cell = |p: Vec3| {
-        [
-            i_floor((p.x - vmin.x) * scale.x) as u32,
-            i_floor((p.y - vmin.y) * scale.y) as u32,
-            i_floor((p.z - vmin.z) * scale.z) as u32,
-        ]
-    };
-    // the cell `eps` further, where X-Ray's compiler also puts a vertex it keeps
-    let shifted = |p: Vec3| {
-        [
-            i_floor((p.x + eps.x - vmin.x) * scale.x) as u32,
-            i_floor((p.y + eps.y - vmin.y) * scale.y) as u32,
-            i_floor((p.z + eps.z - vmin.z) * scale.z) as u32,
-        ]
-    };
+    let grid = (vmin, scale, eps);
+    let cell = |p: Vec3| grid_cell(grid, p, false);
+    let shifted = |p: Vec3| grid_cell(grid, p, true);
     let in_grid = |c: [u32; 3]| c[0] <= HDIM_X as u32 && c[1] <= HDIM_Y as u32 && c[2] <= HDIM_Z as u32;
     let outside = || Error::Invalid("A vertex lies outside the level's box (PreOptimize).".into());
     let list = g.mesh.vertices().to_vec();
@@ -163,15 +195,8 @@ fn weld_vertices(
         // a vertex goes to the first kept one within the weld distance whose cells hold its own cell
         let points: Vec<Vec3> = alive.iter().map(|&(_, p)| p).collect();
         let to: Vec<u32> = if weld > 0.0 {
-            let pred = |b: Vec3, v: Vec3| {
-                if !((b.x - v.x).abs() < weld && (b.y - v.y).abs() < weld && (b.z - v.z).abs() < weld) {
-                    return false;
-                }
-                let (c, a, e) = (cell(v), cell(b), shifted(b));
-                (0..3).all(|k| c[k] == a[k] || c[k] == e[k])
-            };
             let stop = || ctl.cancelled();
-            let Some(to) = greedy_weld(&points, None, weld, pred, &stop) else {
+            let Some(to) = weld_to(&points, weld, grid, &stop) else {
                 ctl.check()?;
                 return Err(gz_lc_light::LcError::Cancelled.into());
             };

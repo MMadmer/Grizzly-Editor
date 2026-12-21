@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 
 use gz_scene::math::{Mat4, Vec3, box_parts};
 use gz_scene::objects::{
-    CF_BOX, CameraData, DecorData, FV_EMITTER, FV_OCCLUSION, GlowShader, LT_DIRECT, LT_SPOT, PointKind,
-    ShapeData, decor, env_flags, glow_shader, light_flags,
+    CF_BOX, CameraData, DecorData, FLICKER_FIRE, FLICKER_NONE, FV_EMITTER, FV_OCCLUSION, GlowShader,
+    LT_DIRECT, LT_SPOT, PointKind, SHAPE_TRODDEN_SNOW, ShapeData, decor, env_flags, glow_shader, light_flags,
 };
 use gz_scene::{ObjData, Object, SceneState};
 
@@ -40,8 +40,9 @@ pub trait Models {
     /// The name the game knows a model asset of the project by - a dynamic model asset the
     /// module build publishes as a model of its own; `None` when it publishes none.
     fn published(&self, reference: &str) -> Option<String>;
-    /// Where a bone of a model stands in the model's rest pose, in the model's space; `None`
-    /// when the model or the bone is not there.
+    /// Where a bone of a model stands in the pose the reference names (the first frame of a
+    /// cycle, `<name>.ogf#<cycle>`; else at rest), in the model's space; `None` when the model or
+    /// the bone is not there.
     fn bone(&self, reference: &str, bone: &str) -> Option<Mat4>;
 }
 
@@ -65,10 +66,7 @@ impl Models for gz_scene::library::Library {
     }
 
     fn bone(&self, reference: &str, bone: &str) -> Option<Mat4> {
-        let model = self.load(reference).ok()?;
-        let bones = &model.object.bones;
-        let at = bones.iter().position(|b| b.name.eq_ignore_ascii_case(bone))?;
-        gz_fmt_object::rest_pose(bones).world.get(at).copied()
+        self.load(reference).ok()?.bone_at_rest(bone)
     }
 }
 
@@ -101,6 +99,7 @@ pub struct Counts {
     pub sound_envs: u32,
     pub models: u32,
     pub cameras: u32,
+    pub trodden: u32,
 }
 
 impl Counts {
@@ -111,7 +110,7 @@ impl Counts {
 
     /// The counts by the names the answers use.
     #[must_use]
-    pub fn named(&self) -> [(&'static str, u32); 9] {
+    pub fn named(&self) -> [(&'static str, u32); 10] {
         [
             ("sounds", self.sounds),
             ("particles", self.particles),
@@ -122,6 +121,7 @@ impl Counts {
             ("sound_envs", self.sound_envs),
             ("models", self.models),
             ("cameras", self.cameras),
+            ("trodden", self.trodden),
         ]
     }
 }
@@ -133,6 +133,9 @@ pub struct Things {
     pub counts: Counts,
     pub warnings: Vec<String>,
 }
+
+/// The radius of a patch of trodden snow the game takes, metres (its reader clamps to it).
+const TRODDEN_RADIUS: (f32, f32) = (0.3, 50.0);
 
 /// `<project>\levels\<level>\overlay.things`.
 #[must_use]
@@ -245,6 +248,40 @@ fn boxes_of(o: &Object, shape: &ShapeData) -> (Vec<BoxSaid>, bool) {
         })
         .collect();
     (boxes, spheres)
+}
+
+/// The patches of trodden snow a shape of an object makes: a sphere the disc of its circle, a box the
+/// path along its longer side, as wide as its shorter one (the box's height says nothing). Each is
+/// where it starts, where it ends (the start again for a disc) and its radius.
+fn trodden_of(o: &Object, shape: &ShapeData) -> Vec<(Vec3, Vec3, f32)> {
+    let world = o.world();
+    let row = |m: &Mat4, i: usize| Vec3::new(m.0[i][0], m.0[i][1], m.0[i][2]);
+    shape
+        .shapes
+        .iter()
+        .map(|sh| {
+            if sh.kind == CF_BOX {
+                let m = Mat4::mul_43(&world, &sh.matrix());
+                let (x, y, z, mut c) = (row(&m, 0), row(&m, 1), row(&m, 2), row(&m, 3));
+                // the path lies on the box's base: the game measures a roof over it from there
+                c.y -= 0.5 * (x.y.abs() + y.y.abs() + z.y.abs());
+                let flat = |v: Vec3| Vec3::new(v.x, 0.0, v.z);
+                let (long, short) = if flat(x).length() >= flat(z).length() {
+                    (flat(x), flat(z))
+                } else {
+                    (flat(z), flat(x))
+                };
+                let radius = short.length() * 0.5;
+                let half = (long.length() * 0.5 - radius).max(0.0);
+                let along = long.normalize_or_zero() * half;
+                (c - along, c + along, radius)
+            } else {
+                let c = world.transform_tiny(sh.center());
+                let scale = (row(&world, 0).length() + row(&world, 2).length()) * 0.5;
+                (c, c, sh.radius() * scale)
+            }
+        })
+        .collect()
 }
 
 /// A name of the game's own as its reader of the file takes one: letters, digits and
@@ -527,11 +564,11 @@ pub fn text_with(scene: &SceneState, over: Over, opts: &Options<'_>) -> Option<T
             }
             // a light that shines in the game; one that only lights the lightmaps is baked. The
             // game has one directional light, the level's sun: a directional object is none here.
-            // A level of the module's own carries its point lights itself.
+            // A level of the module's own carries its steady point lights itself.
             ObjData::Light(l)
                 if l.flags & light_flags::AFFECT_DYNAMIC != 0
                     && l.kind != LT_DIRECT
-                    && (game || l.kind == LT_SPOT) =>
+                    && (game || l.kind == LT_SPOT || l.flicker != FLICKER_NONE) =>
             {
                 let r = o.rotation();
                 let c = Vec3::new(l.color[0], l.color[1], l.color[2]) * l.brightness;
@@ -546,6 +583,12 @@ pub fn text_with(scene: &SceneState, over: Over, opts: &Options<'_>) -> Option<T
                     num(l.range),
                     num(l.cone),
                 );
+                if l.flags & light_flags::CAST_SHADOW != 0 {
+                    out.push_str("shadows = 1\r\n");
+                }
+                if l.flicker == FLICKER_FIRE {
+                    let _ = write!(out, "flicker = fire\r\nfire_size = {}\r\n", num(l.fire_size));
+                }
                 n.lights += 1;
             }
             ObjData::Spawn(d) if game && d.kind == PointKind::EnvMod => {
@@ -666,6 +709,34 @@ pub fn text_with(scene: &SceneState, over: Over, opts: &Options<'_>) -> Option<T
                     n.sound_envs += 1;
                 }
             }
+            ObjData::Shape(s) if s.usage == SHAPE_TRODDEN_SNOW => {
+                for (k, (from, to, radius)) in trodden_of(o, s).into_iter().enumerate() {
+                    let name = if k == 0 {
+                        block_name(&o.name)
+                    } else {
+                        format!("{}_{}", block_name(&o.name), k + 1)
+                    };
+                    if !(TRODDEN_RADIUS.0..=TRODDEN_RADIUS.1).contains(&radius) {
+                        warnings.push(format!(
+                            "The trodden snow {} is {} m across: the game takes {} to {} m, and makes it so.",
+                            o.name,
+                            num(radius * 2.0),
+                            num(TRODDEN_RADIUS.0 * 2.0),
+                            num(TRODDEN_RADIUS.1 * 2.0)
+                        ));
+                    }
+                    let _ = write!(
+                        out,
+                        "\r\n[trodden:{name}]\r\nposition = {}\r\nradius = {}\r\n",
+                        vec3(from),
+                        num(radius)
+                    );
+                    if to.distance(from) > 1e-3 {
+                        let _ = write!(out, "to = {}\r\n", vec3(to));
+                    }
+                    n.trodden += 1;
+                }
+            }
             // a level of the module's own carries its fog volumes in its own file
             ObjData::FogVolume(f) if game => {
                 let group = fog.entry(f.group_id).or_default();
@@ -778,20 +849,101 @@ mod tests {
     }
 
     #[test]
+    fn trodden_snow_is_a_patch_of_a_sphere_and_a_path_of_a_box() {
+        use gz_scene::objects::ShapeDef;
+        let mut s = SceneState::default();
+        let mut put = |name: &str, shapes: Vec<ShapeDef>, at: Vec3, authored: bool| {
+            let data = ShapeData { shapes, usage: SHAPE_TRODDEN_SNOW };
+            let mut o = Object::new(ObjClass::Shape, name, ObjData::Shape(data));
+            o.xform.position = at;
+            o.marks.authored = authored;
+            s.insert(o);
+        };
+        put("camp", vec![ShapeDef::sphere(Vec3::ZERO, 2.5)], Vec3::new(1.0, 0.0, 2.0), true);
+        // a box 6 m along x, 1 m across and half a metre high: a path of half a metre's radius between
+        // x = -2.5 and 2.5 on the box's base
+        let mut m = Mat4::IDENTITY;
+        (m.0[0][0], m.0[1][1], m.0[2][2]) = (6.0, 0.5, 1.0);
+        put("path", vec![ShapeDef::boxed(&m)], Vec3::new(0.0, 1.0, 10.0), true);
+        put("tiny", vec![ShapeDef::sphere(Vec3::ZERO, 0.1)], Vec3::ZERO, true);
+        // a shape of no use of the snow's is no snow, and one of the level's is not the module's
+        put("theirs", vec![ShapeDef::sphere(Vec3::ZERO, 2.0)], Vec3::ZERO, false);
+        let mut plain = Object::new(ObjClass::Shape, "volume", ObjData::Shape(ShapeData::unit_box()));
+        plain.marks.authored = true;
+        s.insert(plain);
+        let game = text(&s, Over::Game).unwrap();
+        assert_eq!(game.counts, Counts { trodden: 3, ..Counts::default() });
+        let t = &game.text;
+        // a patch says no `to`: it ends where it starts
+        assert!(t.contains("[trodden:camp]\r\nposition = 1, 0, 2\r\nradius = 2.5\r\n\r\n"), "{t}");
+        assert!(
+            t.contains(
+                "[trodden:path]\r\nposition = -2.5, 0.75, 10\r\nradius = 0.5\r\nto = 2.5, 0.75, 10\r\n"
+            ),
+            "{t}"
+        );
+        assert!(!t.contains("theirs") && !t.contains("volume"), "{t}");
+        assert!(
+            game.warnings.iter().any(|w| w.contains("tiny") && w.contains("0.6 to 100 m")),
+            "{:?}",
+            game.warnings
+        );
+        // a level of the module's own carries it in the same file
+        let own = text(&s, Over::Own).unwrap();
+        assert_eq!(own.counts.trodden, 4);
+    }
+
+    #[test]
+    fn a_fire_light_flickers_on_a_level_of_the_modules_own_too() {
+        let mut s = SceneState::default();
+        let mut put = |name: &str, data: LightData| {
+            let mut o = Object::new(ObjClass::Light, name, ObjData::Light(data));
+            o.xform.position = Vec3::new(0.0, 0.7, 2.0);
+            o.marks.authored = true;
+            s.insert(o);
+        };
+        let fire = LightData {
+            flags: light_flags::AFFECT_DYNAMIC | light_flags::CAST_SHADOW,
+            range: 12.0,
+            flicker: FLICKER_FIRE,
+            fire_size: 0.8,
+            ..LightData::default()
+        };
+        put("campfire", fire);
+        // a steady point light of the module's own level is the level's file's, not this one's
+        put("lamp", LightData { flags: light_flags::AFFECT_DYNAMIC, ..LightData::default() });
+        let own = text(&s, Over::Own).unwrap();
+        assert_eq!(own.counts, Counts { lights: 1, ..Counts::default() });
+        let t = &own.text;
+        assert!(t.contains("[light:campfire]\r\ntype = point\r\n") && !t.contains("[light:lamp]"), "{t}");
+        assert!(t.contains("shadows = 1\r\nflicker = fire\r\nfire_size = 0.8\r\n"), "{t}");
+        // over a level of the game both shine from the file, and only the fire flickers
+        let game = text(&s, Over::Game).unwrap();
+        assert_eq!(game.counts.lights, 2);
+        let lamp = game.text.split("[light:lamp]").nth(1).unwrap();
+        assert!(!lamp.contains("flicker") && !lamp.contains("shadows"), "{}", game.text);
+    }
+
+    #[test]
     fn decor_models_and_cameras_are_said_as_the_game_reads_them() {
         use gz_scene::objects::{CameraData, DecorData};
 
-        /// A guitar whose `hand` bone stands half a metre over its pivot, published under the
-        /// module's name when it is a model asset.
+        /// A guitar whose `hand` bone stands half a metre over its pivot in the first frame of its
+        /// `idle` and a quarter at rest, published under the module's name when it is a model asset.
         struct Guitar;
         impl Models for Guitar {
             fn published(&self, reference: &str) -> Option<String> {
                 (reference == "models/statue.meshasset").then(|| "mymod\\statue".to_owned())
             }
             fn bone(&self, reference: &str, bone: &str) -> Option<Mat4> {
+                let up = match reference {
+                    "dynamics\\guitar.ogf#idle" => 0.5,
+                    "dynamics\\guitar.ogf" => 0.25,
+                    _ => return None,
+                };
                 let mut m = Mat4::IDENTITY;
-                m.set_c(Vec3::new(0.0, 0.5, 0.0));
-                (reference == "dynamics\\guitar.ogf" && bone == "hand").then_some(m)
+                m.set_c(Vec3::new(0.0, up, 0.0));
+                (bone == "hand").then_some(m)
             }
         }
         let mut s = SceneState::default();
@@ -817,7 +969,7 @@ mod tests {
             Vec3::new(1.0, 2.0, 3.0),
             true,
         );
-        // where it hangs in the parent's rest pose: on the bone itself
+        // where it hangs in the first frame of the parent's cycle: on the bone itself
         put(
             ObjClass::Decor,
             "pick",

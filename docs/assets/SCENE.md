@@ -28,7 +28,7 @@ escape\
   wallmarks.bin     the wallmarks layer (binary)
 ```
 
-Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`, or `scene = 3` when the scene has a voxel terrain, a decor model or a camera (an editor from before there were any refuses that one by its number); the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
+Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`, or `scene = 3` when the scene has a voxel terrain, a decor model, a camera, a light that flickers as a fire or a patch of trodden snow (an editor from before there were any refuses that one by its number); the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
 
 Positions are metres, angles degrees, colours `{ r, g, b }` from 0 to 1. Things are named, never numbered: an object's `name` is unique in the scene (in any case; the case written is kept), and whatever points at an object - a group's members, a sector's meshes, a portal's sectors, a way's links - names it. A number is the shortest text that reads back to the very value; the few values a number of the file cannot be are words: `"-0"`, `"nan"`, `"inf"`, `"-inf"`.
 
@@ -158,6 +158,8 @@ The lights the build bakes and the game shines. Every kind is baked into the lig
 | `animated` | boolean | false | Its colour animation plays in the game. |
 | `breaking` | boolean | false | It flickers out now and then. |
 | `shadows` | boolean | false | Objects cast shadows in it. |
+| `flicker` | `"none"` `"fire"` | "none" | How its light lives in the game: steady, or flickering as an open fire's - the flame puffing about twice a second, brighter and yellower, then dimmer and redder. A light that flickers shines through the level's `overlay.things`. |
+| `fire_size` | number (m) | 0.6 | The width of the fire's bed: a larger fire puffs slower (1.5 / sqrt(size) times a second). |
 | `fuzzy` | `{ shape = "sphere" \| "box", radius = m, box = { x, y, z }, points = { { x, y, z }, ... } }` | none | A point light spread over random points of a sphere or a box, for softer lightmaps. |
 | `light_flags` | integer | 0 | Bits of the light's flags no key names, kept as they were. |
 
@@ -211,12 +213,12 @@ Particle effects placed in the level.
 
 ## Shapes - `shapes` of `shapes.lua`
 
-Shapes: volumes of spheres and boxes (and the level's bound).
+Shapes: volumes of spheres and boxes (and the level's bound). One of usage `trodden_snow` is snow trodden down - a camp, a path: a sphere is a patch the size of its circle, a box a path along its longer side as wide as its shorter one; the game packs the snow there with a ragged edge and a few prints past it (`overlay.things` `[trodden:]`, over a level of the game and on a level of the module's own alike).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `shapes` | a list of `{ kind = "sphere", center = { x, y, z }, radius = m }` and `{ kind = "box", size = { x, y, z }, center = { x, y, z } }` - the box's sides in metres, `rot = { x, y, z }` (deg) to turn it, or its three axes `x`, `y`, `z` instead of `size`; `center` is where it stands from the object, left out at it | none | The spheres and boxes it is made of, in its own coordinates. |
-| `usage` | `"common"` `"level_bound"` `"ai_map_bounds"` | "common" | What the shape is for: a volume of its own, the bound of the level, or the AI Map Bounds the AI map is generated inside. |
+| `usage` | `"common"` `"level_bound"` `"ai_map_bounds"` `"trodden_snow"` | "common" | What the shape is for: a volume of its own, the bound of the level, the AI Map Bounds the AI map is generated inside, or snow trodden down - a camp, a path - that the game packs where the shape lies. |
 
 ## Fog Volumes - `volumes` of `fog.lua`
 
@@ -316,15 +318,15 @@ The voxel terrain: the ground of a level of the module's own, one per level, whi
 
 ## Decor Models - `models` of `decor.lua`
 
-Decor models: a model of the game or of the project that stands in the level, its `cycle` played over and over - a guitar in the hands, a pot over a fire. One with a `parent` hangs on a bone of another decor model and moves with it; it stands in the scene where it hangs in the parent's rest pose. Nothing collides with one and no save holds it: it is decor. They reach the game through the level's `overlay.things` (`[model:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`.
+Decor models: a model of the game or of the project that stands in the level, its `cycle` played over and over - a guitar in the hands, a pot over a fire. The editor shows a model in the first frame of its cycle, where the game starts it. One with a `parent` hangs on a bone of another decor model and moves with it; it stands in the scene where it hangs in the parent's first frame. Nothing collides with one and no save holds it: it is decor. They reach the game through the level's `overlay.things` (`[model:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `visual` | string (visual) | - | The model: one of the game's by its name under `meshes` without `.ogf` (`dynamics\guitar`), or a model asset of the project by its path (`models/guitar.meshasset`). A model nobody has stands nowhere (`S220`). |
-| `cycle` | string (skeletonanims) | - | One of the model's own motions, played over and over by the game's clock; left out: the model stands still. |
+| `cycle` | string (skeletonanims) | - | One of the model's own motions, played over and over by the game's clock; left out: the model stands still. The editor shows the model in the cycle's first frame, where the game starts it. |
 | `speed` | number | 1 | How fast the motion plays: 1 as made, 0 stopped. |
 | `parent` | string (decor) | - | Another decor model of the scene this one hangs on, by its name: it moves with that model's `bone`. Left out: it stands by itself. |
-| `bone` | string (skeletonbones) | - | The parent's bone it hangs on. The model stands in the scene where it hangs in the parent's rest pose; the level build writes its place against the bone. |
+| `bone` | string (skeletonbones) | - | The parent's bone it hangs on. The model stands in the scene where it hangs in the first frame of the parent's cycle (its rest pose when it plays none) and keeps that place on the bone while the cycle plays; the level build writes its place against the bone. |
 
 ## Cameras - `cameras` of `decor.lua`
 

@@ -219,6 +219,20 @@ mod cards {
         /// Whether to snap to the ground.
         #[serde(default)]
         snap: bool,
+        /// How large: one number, or one per axis.
+        #[serde(default)]
+        size: Option<Size>,
+    }
+
+    /// One number, or one per axis.
+    #[derive(Debug, Deserialize, JsonSchema)]
+    #[serde(untagged)]
+    #[allow(dead_code)]
+    enum Size {
+        /// The same along every axis.
+        One(f32),
+        /// One per axis.
+        Each(Vec<f32>),
     }
 
     #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -238,7 +252,7 @@ mod cards {
             Spec::write("scene.place", "Places things in the scene.").example("kind=object position=1,2,3"),
             |_ed, p: Place, _| async move {
                 Ok(json!({ "kind": format!("{:?}", p.kind), "position": p.position, "count": p.count,
-                           "names": p.names, "snap": p.snap }))
+                           "names": p.names, "snap": p.snap, "size": format!("{:?}", p.size) }))
             },
         );
         reg.cmd_sync(
@@ -273,6 +287,19 @@ mod cards {
         assert_eq!(reply["count"], 4);
         assert_eq!(reply["names"], json!(["a", "b"]));
         assert_eq!(reply["snap"], true);
+        // a value of one of several forms is read as the first it fits
+        for (text, read) in [
+            ("60", "Some(One(60.0))"),
+            ("8, 6", "Some(Each([8.0, 6.0]))"),
+            ("[2,3]", "Some(Each([2.0, 3.0]))"),
+        ] {
+            let reply = rt.block_on(ed.call(
+                "scene.place",
+                args(json!({ "kind": "light", "position": "0,0,0", "size": text })),
+                Origin::Mcp,
+            ));
+            assert_eq!(reply["size"], read, "{reply}");
+        }
         // and as JSON gives them, a null meaning "not given"
         let reply = rt.block_on(ed.call(
             "scene.place",
@@ -368,7 +395,7 @@ mod cards {
         let shape = Shape::of::<Place>();
         assert_eq!(
             shape.params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
-            ["kind", "position", "count", "names", "snap"]
+            ["kind", "position", "count", "names", "snap", "size"]
         );
     }
 

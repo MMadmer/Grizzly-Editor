@@ -17,7 +17,11 @@ use crate::doc::with_level;
 use crate::layout::PanelId;
 use crate::outliner_model::{Sort, Visibility, compute, types_to_hide};
 use crate::place::{Category, Inputs, PlacePanel, What};
+
 use gz_ui_viewport::place::{Kind, Placeable};
+
+/// The uses of a shape the Place panel places with `place=shape usage=`.
+const PLACED_USES: [&str; 2] = ["ai_map_bounds", "trodden_snow"];
 
 pub(crate) fn register(reg: &mut Registry) {
     reg.cmd(
@@ -76,7 +80,7 @@ struct ViewParams {
     /// With `place=shape`: a box instead of a sphere.
     #[serde(default)]
     r#box: bool,
-    /// With `place=shape`: what the shape is for (`ai_map_bounds`).
+    /// With `place=shape`: what the shape is for (`ai_map_bounds`, `trodden_snow`).
     #[serde(default)]
     usage: Option<String>,
     /// A Place category to open or fold with `open`: recent, objects, lights, spawn_points,
@@ -152,12 +156,13 @@ fn pick_of(p: &ViewParams) -> Result<Option<Option<What>>, CmdError> {
             "There is no kind {word} to place: object, group, light, glow, sound, sound_env, particles, shape, fog, spawn or way."
         ))
     })?;
-    if kind == Kind::Shape && p.usage.as_deref() == Some("ai_map_bounds") {
-        return Ok(Some(Some(What::Place(Placeable::new(kind, Some("ai_map_bounds"))))));
+    if let Some(u) = p.usage.as_deref().filter(|u| kind == Kind::Shape && PLACED_USES.contains(u)) {
+        return Ok(Some(Some(What::Place(Placeable::new(kind, Some(u))))));
     }
     if let Some(u) = &p.usage {
         return Err(CmdError::invalid(format!(
-            "usage={u} is not a shape the Place panel places: ai_map_bounds is"
+            "usage={u} is not a shape the Place panel places: {} are",
+            PLACED_USES.join(", ")
         )));
     }
     let reference = match kind {

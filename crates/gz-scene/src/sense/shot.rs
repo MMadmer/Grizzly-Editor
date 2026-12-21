@@ -170,6 +170,37 @@ pub fn size_px(area: [f32; 4], px: u32) -> [u32; 2] {
 }
 
 /// Draws the map of a request and answers it. Blocking: call it on the CPU pool.
+/// The outlines of a shape's parts on the ground: a sphere's circle, a box's base as it is turned.
+fn shape_outlines(o: &crate::model::Object, shape: &crate::objects::ShapeData) -> Vec<Vec<[f32; 2]>> {
+    const ROUND: usize = 32;
+    let world = o.world();
+    shape
+        .shapes
+        .iter()
+        .map(|sh| {
+            if sh.kind == crate::objects::CF_BOX {
+                let m = crate::math::Mat4::mul_43(&world, &sh.matrix());
+                [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+                    .map(|(x, z)| {
+                        let p = m.transform_tiny(Vec3::new(x, -0.5, z));
+                        [p.x, p.z]
+                    })
+                    .to_vec()
+            } else {
+                let c = world.transform_tiny(sh.center());
+                let axis = |i: usize| Vec3::new(world.0[i][0], world.0[i][1], world.0[i][2]).length();
+                let r = sh.radius() * (axis(0) + axis(2)) * 0.5;
+                (0..ROUND)
+                    .map(|k| {
+                        let a = std::f32::consts::TAU * k as f32 / ROUND as f32;
+                        [c.x + r * a.cos(), c.z + r * a.sin()]
+                    })
+                    .collect()
+            }
+        })
+        .collect()
+}
+
 pub fn shot_map(sc: &Scene<'_>, p: &MapParams) -> Result<Value, CmdError> {
     let area = area_of(sc, p)?;
     let px = p.px.unwrap_or(1024);
@@ -189,7 +220,7 @@ pub fn shot_map(sc: &Scene<'_>, p: &MapParams) -> Result<Value, CmdError> {
     let only = ids_named(sc.state, p.only.as_deref())?;
     let except = ids_named(sc.state, p.except.as_deref())?.unwrap_or_default();
     let highlight = ids_named(sc.state, p.highlight.as_deref())?.unwrap_or_default();
-    let filter = RayFilter { kinds: RayKinds::Meshes, only: only.as_deref(), except: &except };
+    let filter = RayFilter { kinds: RayKinds::Drawn, only: only.as_deref(), except: &except };
     // a side under 16 px would be drawn wider than it is, at another scale than the answer says
     let (dx, dz) = (area[2] - area[0], area[3] - area[1]);
     if dx.min(dz) * px as f32 / dx.max(dz) < 16.0 {
@@ -301,18 +332,12 @@ pub fn shot_map(sc: &Scene<'_>, p: &MapParams) -> Result<Value, CmdError> {
                     }
                 }
             }
-            ObjData::Shape(_) | ObjData::SoundEnv(_) | ObjData::FogVolume(_) => {
-                if let Some(b) = sc.world_box(o) {
-                    lines.push(MapLine {
-                        points: vec![
-                            [b.min.x, b.min.z],
-                            [b.max.x, b.min.z],
-                            [b.max.x, b.max.z],
-                            [b.min.x, b.max.z],
-                        ],
-                        closed: true,
-                        way: false,
-                    });
+            ObjData::Shape(shape)
+            | ObjData::SoundEnv(crate::objects::SoundEnvData { shape, .. })
+            | ObjData::FogVolume(crate::objects::FogData { shape, .. }) => {
+                // each sphere a circle, each box its turned outline
+                for points in shape_outlines(o, shape) {
+                    lines.push(MapLine { points, closed: true, way: false });
                 }
             }
             _ => {}
