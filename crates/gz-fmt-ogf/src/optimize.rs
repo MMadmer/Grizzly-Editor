@@ -12,6 +12,10 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 const VALENCE_BOOST: [f32; 5] = [0.0, 0.68, 1.0, 1.1, 1.15];
 const CUTOFF_FACTOR: f32 = 2.0;
 const EXPENSIVE_FACTOR: f32 = 1.5;
+/// The look-ahead searches one placed face may cost. Where a face has no free neighbour the search
+/// weighs every free face at every depth, which grows as the faces to the power of the depth: a
+/// log of 240 faces took minutes. Past this the search weighs the faces it meets by themselves.
+const SEARCH_BUDGET: u32 = 4096;
 /// `c_ctiCacheTypeSize`: FIFO length and miss score.
 const CACHE_TYPES: [(usize, f32); 2] = [(20, 0.95), (3, 0.05)];
 const UNUSED: u16 = 0xFFFF;
@@ -273,6 +277,8 @@ struct Optimizer {
     result: Vec<u16>,
     lookahead: i32,
     cutoff: i32,
+    /// The look-ahead searches the face being placed has cost.
+    spent: u32,
 }
 
 impl Optimizer {
@@ -345,6 +351,7 @@ impl Optimizer {
         let mut best = input_best;
         let average = (best - current) / la as f32;
         let expensive = average * EXPENSIVE_FACTOR;
+        self.spent += 1;
 
         let mut local = Vec::new();
         let prev = self.cache.last().unwrap_or([UNUSED; 3]);
@@ -401,7 +408,7 @@ impl Optimizer {
             self.use_tri(cur);
             self.cache.add(self.tris[cur].index, false);
             self.tris[cur].used = true;
-            if la > 1 {
+            if la > 1 && self.spent < SEARCH_BUDGET {
                 score = self.lookahead_score(la - 1, score, best, out + 3);
             }
             if score < best {
@@ -518,6 +525,7 @@ impl Optimizer {
         let mut num_tris = countdown;
         let mut out = 0usize;
         loop {
+            self.spent = 0;
             let mut la = countdown.min(self.lookahead);
             if num_tris > 100 && current < 50.0 && la > 2 {
                 la = 2;
@@ -667,6 +675,7 @@ pub(crate) fn optimise_tri_list(indices: &mut [u16], mode: u32) {
         result: vec![0; n * 3],
         lookahead,
         cutoff,
+        spent: 0,
     };
     // a sum of steps under 10 each never reaches the search's bound of 1e10 (see `best_order_cheap`)
     if lookahead == 1 && n < 1 << 24 {
@@ -748,6 +757,18 @@ mod tests {
     }
 
     #[test]
+    fn faces_that_share_no_vertex_are_ordered_in_a_moment() {
+        // no face has a free neighbour: the search weighs every free face at every depth
+        let idx: Vec<u16> = (0..90 * 3).collect();
+        let started = std::time::Instant::now();
+        let remap = optimize_faces(&idx);
+        assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+        let mut seen = remap;
+        seen.sort_unstable();
+        assert_eq!(seen, (0..90).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn vertices_follow_their_first_use() {
         // 2 -> 0, 0 -> 1, then the unused 1 and 3 in their own order
         assert_eq!(optimize_vertices(&[2, 0, 2], 4), vec![1, 2, 0, 3]);
@@ -777,6 +798,7 @@ mod tests {
                 result: vec![0; n * 3],
                 lookahead: 1,
                 cutoff: 4,
+                spent: 0,
             };
             if cheap {
                 o.best_order_cheap();
