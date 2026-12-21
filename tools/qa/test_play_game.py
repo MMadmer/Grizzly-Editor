@@ -134,7 +134,7 @@ SCENES["none"] = {"stock": True, "noscene": True, "level": "qa_no_level"}
 SCENES["voxels"] = {"voxels": True, "level": "qa_voxels", "done": "[qa] voxels done"}
 SCENE = "mp_test"
 # the settings the game's own QA forces (Run-NqQa.ps1, Update-QaUserLtx): a window, no sound, no pause
-USER_LTX = {"renderer": "renderer_r4", "vid_mode": "1024x768", "vid_window_mode": "st_opt_windowed",
+USER_LTX = {"vid_mode": "1024x768", "vid_window_mode": "st_opt_windowed",
             "rs_fullscreen": "off", "rs_v_sync": "off", "rs_fps_limit": "60", "g_pause_in_background": "0",
             # the player's own "off" would undo the command line's, and a window nobody looks at would stand paused
             "rs_always_active": "on",
