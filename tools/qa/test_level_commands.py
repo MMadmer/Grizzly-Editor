@@ -24,7 +24,9 @@
   C  level.compile on a folder: refused for a folder that holds no build.prj, naming it; the level folder compiled
      again, waited for with job.wait, its report naming the compiler's phases and files
   E  level.export: the static geometry as OBJ, the spawn layer of one object named, the visuals - models that name
-     the editor that built them and neither this computer nor this user
+     the editor that built them and neither this computer nor this user; a decor model and a camera reach the
+     level's overlay.things as [model:] and [camera:] with the game's keys (or, for a game that does not state
+     level-models, a warning naming it)
   Y  Play takes no folder it did not make: level.play start / root with root= a folder that is a project, inside one,
      holds a file of somebody else's, is the editor's or relative - every one refused before anything is built or
      written, the folders unchanged, no game started
@@ -420,6 +422,26 @@ def phase_e() -> None:
     check(r.get("ok") and models and not named and stamped == len(models),
           "E level.export kind=visuals: %d models name the editor and neither this computer nor this user" % len(models),
           short({"answer": r, "named": named[:3], "stamped": stamped}))
+    # a decor model and a camera are the level's things: the spawn layer's build writes them
+    decor = (cmd("scene.place", kind="decor", ref="dynamics\\equipment_cache\\equipment_box_01", position=[1, 0.5, 1])
+             .get("object") or {}).get("name")
+    camera = (cmd("scene.place", kind="camera", position=[0, 3, -4]).get("object") or {}).get("name")
+    if not check(decor and camera, "E a decor model and a camera are placed", "%s %s" % (decor, camera)):
+        return
+    cmd("scene.set", objects=[decor], set={"cycle": "idle", "speed": 0.5})
+    built = cmd("level.build", only="spawn_layer", force=True, timeout=600)
+    things = os.path.join(CTX.project, "levels", CTX.level, "overlay.things")
+    body = open(things, encoding="utf-8").read() if os.path.isfile(things) else ""
+    warned = "level-models" in json.dumps(cmd("level.problems", limit=1000))
+    if "[model:" in body or not warned:
+        check(built.get("ok") and ("[model:%s]" % decor) in body and "visual = dynamics\\equipment_cache\\equipment_box_01" in body
+              and "motion = idle" in body and "speed = 0.5" in body and ("[camera:%s]" % camera) in body
+              and "direction = " in body and "fov = 55" in body,
+              "E the decor model and the camera reach overlay.things with the game's keys", short(built) + " " + body[-400:])
+    else:
+        check(built.get("ok") and "[model:" not in body, "E a game that does not state level-models: both left out, said by name",
+              short(built))
+    cmd("scene.delete", objects=[decor, camera])
 
 
 # ---- D: the doors -------------------------------------------------------------------------------------------------

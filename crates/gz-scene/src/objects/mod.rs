@@ -1,6 +1,7 @@
 //! The data of the kinds of objects, and their boxes. Their keys in the scene's files are
 //! `crate::format::fields`; the X-Ray SDK importer reads them in `crate::sdk::objects`.
 
+pub mod decor;
 pub mod radio;
 mod shape;
 mod simple;
@@ -12,6 +13,7 @@ mod way;
 
 use gz_base::{Blob, SmolStr};
 
+pub use decor::{CameraData, DecorData, decor_ref};
 pub use shape::{
     CF_BOX, CF_SPHERE, FV_EMITTER, FV_OCCLUSION, FogData, SHAPE_COMMON, SHAPE_LEVEL_BOUND, ShapeData,
     ShapeDef, SoundEnvData, entity_shapes, shape_defs,
@@ -79,6 +81,8 @@ pub fn default_data(class: ObjClass) -> ObjData {
         ObjClass::FogVolume => ObjData::FogVolume(FogData::default()),
         ObjClass::Terrain => ObjData::Terrain(Box::default()),
         ObjClass::Voxel => ObjData::Voxel(Box::default()),
+        ObjClass::Decor => ObjData::Decor(DecorData::default()),
+        ObjClass::Camera => ObjData::Camera(CameraData::default()),
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => {
             ObjData::Kept(KeptObject::Stream { why: "not an object class".into(), body: Blob::from(&[][..]) })
         }
@@ -177,6 +181,13 @@ pub fn world_box(state: &SceneState, obj: &Object, local_ref: &dyn Fn(&str) -> O
             Some(b)
         }
         ObjData::Particles(_) => Some(point_box(p, PSOBJECT_SIZE)),
+        // a decor model is as large as its model, once it is loaded
+        ObjData::Decor(_) => Some(
+            decor_ref(obj)
+                .and_then(|r| local_ref(&r))
+                .map_or_else(|| point_box(p, decor::CAMERA_SIZE), |b| xform_box(&b, &obj.world())),
+        ),
+        ObjData::Camera(_) => Some(point_box(p, decor::CAMERA_SIZE)),
         ObjData::Kept(_) => Some(point_box(p, VIS_RADIUS)),
     }
 }

@@ -45,6 +45,9 @@ The Level tab's left panel and World Outliner (level.view answers what they draw
   N  the modes' panels: Paint > AI Map (its nodes counted, an AI Map Bounds volume placed from it), Foliage, Decals;
      Zones with its first line; the Colour Indices dialog; pictures of each at 1600 x 900 and 1280 x 720
 
+  E  a decor model of a game model and a camera placed (scene.place kind=decor / camera): Details names their keys,
+     a save writes them into decor.lua (models, cameras), the scene follows the file edited from outside, the audit
+     finds nothing on either (a camera stands in the air by design), the viewport draws them
   S  a screenshot is current: the scene opened again, ONE shot.window and ONE shot.viewport right after it
      show the scene (the viewport is not flat) and say nothing is pending
   (The level compiler and Play's roots are test_level_commands.py's.)
@@ -68,14 +71,14 @@ import qa
 from qa import check, cmd, short
 
 
-PHASES = "FOKXRALMGQHBPVDWTUNSZ"
+PHASES = "FOKXRALMGQHBPVDWETUNSZ"
 # what opening the Escape scene may take: its load is measured here, not in a benchmark of its own
 OPEN_BUDGET_S = 30
 SCENE = "rawdata/levels/l01_escape.scene"
 LEVEL = "rawdata/levels/l01_escape.level"
 # open ground of Escape east of the village, no tree over it; every phase works round a point of its own
 SPOTS = {"Q": (-112.0, -150.0), "H": (-127.0, -140.0), "R": (-119.0, -162.0), "A": (-130.0, -147.0), "L": (-125.0, -156.0), "M": (-100.0, -154.0), "G": (-119.0, -136.0),
-         "P": (-101.0, -136.0), "U": (-104.0, -170.0), "V": (-130.0, -166.0), "D": (-110.0, -190.0), "W": (-110.0, -190.0)}
+         "P": (-101.0, -136.0), "U": (-104.0, -170.0), "E": (-121.0, -176.0), "V": (-130.0, -166.0), "D": (-110.0, -190.0), "W": (-110.0, -190.0)}
 BOX = "dynamics\\equipment_cache\\equipment_box_01"
 CABINET = "statics\\shkaf\\cabinet_village_140x210_ph"
 TERRAIN = "scenes\\escape\\escape_terrain"
@@ -1152,12 +1155,57 @@ def phase_z() -> None:
           "Z discard=true drops it through the destroy door", short(dropped))
 
 
+# ---- E: decor models and cameras -------------------------------------------------------------------------------
+
+def properties(name: str) -> dict:
+    got = (cmd("scene.get", objects=[name]).get("objects") or [{}])[0]
+    return {p.get("key"): p for p in got.get("properties") or []}
+
+
+def phase_e() -> None:
+    x, y, z = look_down("E")
+    before = picture("e_before")
+    d = cmd("scene.place", kind="decor", ref=BOX, position=[x, y + 0.5, z])
+    dname = (d.get("object") or {}).get("name") or ""
+    check(d.get("ok") and dname, "E scene.place kind=decor places a decor model of a game model", short(d))
+    c = cmd("scene.place", kind="camera", position=[x + 3.0, y + 4.0, z + 3.0], rotation=[-30.0, 225.0, 0.0])
+    cname = (c.get("object") or {}).get("name") or ""
+    check(c.get("ok") and cname, "E scene.place kind=camera places a camera", short(c))
+    rows = properties(dname)
+    check(all(k in rows for k in ("visual", "cycle", "speed", "parent")) and "equipment_box_01" in str(rows["visual"].get("value")),
+          "E Details names a decor model's keys, its model among them", short(sorted(rows)))
+    rows = properties(cname)
+    check("fov" in rows and str(rows["fov"].get("value")).startswith("55"), "E a camera's field of view is 55 until it is set",
+          short(rows.get("fov")))
+    cmd("scene.set", objects=[cname], set={"fov": 70})
+    _, got = until_changed("e_placed", before, share=0.002)
+    check(got > 0.002, "E the viewport draws the decor model and the camera (%.2f %% of the picture changed)" % (got * 100))
+    saved = cmd("scene.save", path=SCENE, timeout=120)
+    body = read("decor.lua") if os.path.isfile(folder("decor.lua")) else ""
+    check(saved.get("ok") and "models" in body and "cameras" in body and dname in body and cname in body
+          and "equipment_box_01" in body and re.search(r"fov\s*=\s*70", body),
+          "E a save writes both into decor.lua", short(saved) + " " + body[:300])
+    # an agent edits the file: the open scene follows it
+    write("decor.lua", re.sub(r"fov\s*=\s*70", "fov = 40", body))
+    took = qa.until(lambda: str(properties(cname).get("fov", {}).get("value")).startswith("40"), 10)
+    check(took, "E the camera follows decor.lua edited from outside", short(properties(cname).get("fov")))
+    audit = cmd("scene.audit", objects=[dname, cname], timeout=120)
+    found = audit.get("problems") or []
+    check(audit.get("ok") and not found, "E the audit finds nothing on a decor model and a camera in the air", short(found))
+    cmd("scene.delete", objects=[dname, cname])
+    # the Place panel offers both, dragged as the viewport's own payloads
+    rows = {r["item"]: r for r in items(view(place_search="Decor Model")) + items(view(place_search="Camera"))}
+    check((rows.get("Decor Model") or {}).get("payload") == "decor" and (rows.get("Camera") or {}).get("payload") == "camera",
+          "E the Place panel offers Decor Model and Camera", short(sorted(rows)))
+    view(place_search="")
+
+
 def job_of(job_id: int) -> dict:
     return next((j for j in cmd("job.list").get("jobs", []) if j.get("id") == job_id), {})
 
 
 STEPS = {"F": phase_f, "O": phase_o, "K": phase_k, "X": phase_x, "R": phase_r, "A": phase_a, "L": phase_l, "M": phase_m, "G": phase_g, "Q": phase_q, "H": phase_h, "B": phase_b, "P": phase_p, "V": phase_v, "D": phase_d,
-         "W": phase_w, "T": phase_t, "U": phase_u, "N": phase_n, "S": phase_s, "Z": phase_z}
+         "W": phase_w, "E": phase_e, "T": phase_t, "U": phase_u, "N": phase_n, "S": phase_s, "Z": phase_z}
 
 
 def run(ctx: qa.Run) -> None:

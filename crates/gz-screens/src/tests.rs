@@ -3,6 +3,7 @@ use gz_mod::{ManifestDoc, edit};
 
 use super::*;
 use crate::model::{HIDE_BAR, HIDE_TIP, LOADING, MENU, Order, PAUSE, Playlist, RADIO};
+use crate::validate::{Abilities, Known, bad_dates, time_reads};
 
 /// Every sound free and nobody's asset: what a check without a project reads.
 fn free(_: &str) -> Facts {
@@ -26,8 +27,11 @@ fn apply(doc: &mut ManifestDoc, s: &Screens) {
 #[test]
 fn the_model_reads_the_file() {
     let s = Screens::parse(&ManifestDoc::parse(TEXT));
-    assert_eq!(s.only_screens, [true, false]);
-    assert_eq!(s.next_track, [false, true]);
+    assert_eq!(s.only_screens, [true, false, false]);
+    assert_eq!(s.next_track, [false, true, false]);
+    // the pause menu says nothing of its own: it follows the main menu
+    assert_eq!(s.pause_stated, 0);
+    assert!(s.next_track_of(2) && !s.only_screens_of(2));
     let night = s.screen("night").unwrap();
     assert_eq!(night.show, LOADING | PAUSE);
     assert_eq!(night.levels, ["l01_escape", "l02_garbage"]);
@@ -76,8 +80,8 @@ fn a_changed_model_writes_its_sections_in_its_order() {
         },
     );
     s.remove_track("rain");
-    s.only_screens = [false, false];
-    s.next_track = [false, false];
+    s.only_screens = [false; 3];
+    s.next_track = [false; 3];
     apply(&mut doc, &s);
     let text = doc.to_string();
     assert!(!text.contains("[screens]"));
@@ -186,8 +190,8 @@ fn validation_says_what_is_wrong() {
         tracks: vec![Track { id: "t".into(), file: "screens\\t.wav".into(), ..Track::default() }],
         ..Screens::default()
     };
-    let levels = vec!["l01_escape".to_owned()];
-    let out = validate(&base, &s, &|_| false, Some(&levels), &free);
+    let known = Known { game_levels: Some(vec!["l01_escape".to_owned()]), ..Known::default() };
+    let out = validate(&base, &s, &|_| false, &known, &free);
     let codes: Vec<&str> = out.iter().map(|l| l.get(..4).unwrap()).collect();
     assert_eq!(codes, ["W406", "W405", "E402", "E401", "E404", "W411", "W407", "E403", "E409", "W410"]);
     assert_eq!(out[0], "W406 screen empty: it has no layers, so it is never shown");
@@ -203,7 +207,7 @@ fn a_problem_carries_its_section_and_key_and_the_document_puts_it_at_the_line() 
     let base = std::env::temp_dir().join(format!("gz-screens-spots-{}", std::process::id()));
     std::fs::create_dir_all(base.join("art")).unwrap();
     std::fs::write(base.join("art").join("a.dds"), b"DDS ").unwrap();
-    let found = crate::validate::issues(&base, &s, &|_| false, None, &free);
+    let found = crate::validate::issues(&base, &s, &|_| false, &Known::default(), &free);
     let at = |code: &str, text: &str| {
         let i = found
             .iter()
@@ -225,7 +229,7 @@ fn a_problem_carries_its_section_and_key_and_the_document_puts_it_at_the_line() 
     assert_eq!(at("E401", "track t1").1, Some(19));
     // the same problems as lines are what the answers have always said
     let lines: Vec<String> = found.iter().map(gz_mod::Issue::line).collect();
-    assert_eq!(lines, validate(&base, &s, &|_| false, None, &free));
+    assert_eq!(lines, validate(&base, &s, &|_| false, &Known::default(), &free));
     // and as problems of the manifest's check they carry the spot
     let p = found[0].problem();
     assert_eq!(gz_mod::Spot::of(&p), Some(found[0].spot.clone()));
@@ -309,7 +313,7 @@ fn the_radio_says_what_is_wrong_at_its_lines() {
         "od\\a" => Facts { asset: Some("sounds/a.sndasset".into()), ..free(n) },
         _ => free(n),
     };
-    let found = crate::validate::issues(&base, &s, &|_| false, None, &sounds);
+    let found = crate::validate::issues(&base, &s, &|_| false, &Known::default(), &sounds);
     let at = |code: &str, text: &str| {
         let i = found
             .iter()
@@ -346,4 +350,114 @@ fn a_playlist_written_by_hand_takes_a_change() {
     s.playlist_mut("road_songs").unwrap().tracks = vec!["night".into(), "calm".into()];
     apply(&mut doc, &s);
     assert!(doc.to_string().contains("tracks            = night, calm"), "{}", doc);
+}
+
+const PAUSE_TEXT: &str = "[module]\r\nid = od\r\n\r\n\
+[screens]\r\nmenu_screens = only\r\npause_music = only\r\nmenu_music_end = next\r\npause_music_end = loop\r\n\r\n\
+[screen.camp]\r\nshow = menu\r\nimportant = true\r\ndates = 12-24..01-07, 10-31\r\nworld = od_camp\r\ncamera = fire\r\ntime = 21:30\r\nweather = w_storm\r\n";
+
+#[test]
+fn the_pause_menu_follows_the_main_menu_in_what_it_does_not_say() {
+    let mut doc = ManifestDoc::parse(PAUSE_TEXT);
+    let s = Screens::parse(&doc);
+    // pause_screens is not written: the main menu's only
+    assert!(s.only_screens_of(2));
+    // pause_music and pause_music_end are the pause menu's own
+    assert!(s.only_music_of(2) && !s.only_music_of(1));
+    assert!(!s.next_track_of(2) && s.next_track_of(1));
+    assert!(!s.pause_states(crate::model::STATED_SCREENS));
+    assert!(s.pause_states(crate::model::STATED_MUSIC) && s.pause_states(crate::model::STATED_END));
+    // the model writes what it read, and the same model writes the same file
+    apply(&mut doc, &s);
+    assert_eq!(Screens::parse(&doc), s);
+    let once = doc.to_string();
+    apply(&mut doc, &s);
+    assert_eq!(doc.to_string(), once);
+    let mut t = s.clone();
+    for bit in [crate::model::STATED_SCREENS, crate::model::STATED_MUSIC, crate::model::STATED_END] {
+        t.follow_menu(bit);
+    }
+    apply(&mut doc, &t);
+    let text = doc.to_string();
+    assert!(!text.contains("pause_music"), "{text}");
+    assert!(text.contains("menu_screens"));
+    assert_eq!(Screens::parse(&doc), t);
+}
+
+#[test]
+fn a_screen_on_a_level_reads_and_writes_its_keys() {
+    let mut doc = ManifestDoc::parse(PAUSE_TEXT);
+    let s = Screens::parse(&doc);
+    let d = s.screen("camp").unwrap();
+    assert!(d.important);
+    assert_eq!(
+        (d.dates.as_str(), d.world.as_str(), d.camera.as_str(), d.time.as_str(), d.weather.as_str()),
+        ("12-24..01-07, 10-31", "od_camp", "fire", "21:30", "w_storm")
+    );
+    let mut t = s.clone();
+    let c = t.screens.iter_mut().find(|d| d.id == "camp").unwrap();
+    c.important = false;
+    c.weather.clear();
+    apply(&mut doc, &t);
+    let text = doc.to_string();
+    assert!(!text.contains("important") && !text.contains("weather"), "{text}");
+    assert!(text.contains("od_camp\r\n"));
+    assert_eq!(Screens::parse(&doc), t);
+}
+
+#[test]
+fn days_and_times_read_as_the_game_reads_them() {
+    assert_eq!(bad_dates(""), None);
+    assert_eq!(bad_dates("12-24..01-07, 10-31"), None);
+    assert_eq!(bad_dates("13-01"), Some("13-01".to_owned()));
+    assert_eq!(bad_dates("12-24..x, 01-01"), Some("12-24..x".to_owned()));
+    assert_eq!(bad_dates("christmas"), Some("christmas".to_owned()));
+    assert!(time_reads("21:30") && time_reads("0:05") && time_reads("23:59"));
+    assert!(!time_reads("24:00") && !time_reads("12") && !time_reads("noon") && !time_reads("12:60"));
+}
+
+#[test]
+fn a_screen_on_a_level_is_checked_against_what_is_known() {
+    let base = std::env::temp_dir().join(format!("gz-screens-world-{}", std::process::id()));
+    std::fs::create_dir_all(&base).unwrap();
+    let text = "[module]\r\nid = od\r\n\r\n[screens]\r\npause_screens = only\r\n\r\n\
+[screen.good]\r\nshow = menu\r\nworld = od_camp\r\ncamera = fire\r\nweather = w_storm\r\n\r\n\
+[screen.bad]\r\nshow = loading, menu\r\ndates = 13-01\r\ntime = 25:00\r\nworld = nowhere\r\nweather = w_none\r\nimportant = true\r\n\r\n\
+[screen.cam]\r\nshow = menu\r\nworld = l01_escape\r\ncamera = gone\r\n";
+    let doc = ManifestDoc::parse(text);
+    let s = Screens::parse(&doc);
+    let mut known = Known {
+        game_levels: Some(vec!["l01_escape".to_owned()]),
+        own_levels: vec!["od_camp".to_owned()],
+        weathers: Some(vec!["w_storm".to_owned()]),
+        abilities: Some(Abilities { screen_rules: true, menu_worlds: true }),
+        ..Known::default()
+    };
+    known.cameras =
+        Some([("od_camp".into(), vec!["fire".into()]), ("l01_escape".into(), vec!["gate".into()])].into());
+    let found = crate::validate::issues(&base, &s, &|_| false, &known, &free);
+    let codes = |id: &str| -> Vec<&str> {
+        found.iter().filter(|i| i.text.starts_with(&format!("screen {id}:"))).map(|i| i.code).collect()
+    };
+    // a screen on a level needs no layer
+    assert!(codes("good").is_empty(), "{found:?}");
+    assert_eq!(codes("bad"), ["E419", "E420", "W421", "E422", "E424"]);
+    assert_eq!(codes("cam"), ["W425"]);
+    let at = |code: &str| found.iter().find(|i| i.code == code).map(|i| doc.locate(&i.spot).map(|p| p.line));
+    assert_eq!(at("W421"), Some(Some(14)));
+    assert_eq!(at("E419"), Some(Some(15)));
+    // nothing known of the game: a level and a weather of no list are not checked
+    let blind = Known { own_levels: vec!["od_camp".to_owned()], ..Known::default() };
+    let found = crate::validate::issues(&base, &s, &|_| false, &blind, &free);
+    let w423 = found.iter().filter(|i| i.code == "W423").count();
+    assert_eq!(w423, 4, "{found:?}");
+    // a game that reads none of it: each key that would be lost is said once, at its line
+    known.abilities = Some(Abilities::default());
+    let found = crate::validate::issues(&base, &s, &|_| false, &known, &free);
+    let lost: Vec<String> =
+        found.iter().filter(|i| i.code == "W426").map(|i| format!("{:?}", i.spot)).collect();
+    assert_eq!(lost.len(), 5, "{lost:?}");
+    assert!(found.iter().any(|i| i.code == "W426" && i.text.contains("screen-rules")));
+    assert!(found.iter().any(|i| i.code == "W426" && i.text.contains("menu-worlds")));
+    let _ = std::fs::remove_dir_all(&base);
 }

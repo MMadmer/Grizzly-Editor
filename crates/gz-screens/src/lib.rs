@@ -19,7 +19,8 @@
 //!   [`file_kind`], [`FileKind`]. Imports are blocking file work for the IO pool; a drop of
 //!   several files imports them in parallel, and two imports at once never write over each
 //!   other.
-//! - [`validate()`] - `E401`..`E418` with their texts (a track names a sound, whose description
+//! - [`validate()`] - `E401`..`W426` with their texts (a screen's season and level checked against
+//!   what is [`Known`] of the linked game and the project's scenes) (a track names a sound, whose description
 //!   says whether it is copyrighted - a track carries no mark: [`validate::mark_moved`]); [`validate::issues`] the same with the
 //!   section and the key of `mod.ltx` each is about, which the manifest's check puts at their lines.
 //! - [`register`]: `screens.info`, `screens.set`, `screens.import` (music comes in as a sound asset,
@@ -33,11 +34,12 @@ pub mod model;
 pub mod validate;
 
 pub use cmd::{
-    GameLevels, LevelsHook, Sounds, TrackFacts, answer, install, issues, problems, register, track_facts,
+    GameLevels, LevelsHook, Sounds, TrackFacts, answer, install, issues, issues_with, known, problems,
+    problems_with, register, track_facts,
 };
 pub use import::{FileKind, Plan, file_kind, import, is_music, plan};
 pub use model::{Fit, Layer, Order, Playlist, Screen, Screens, Track};
-pub use validate::{issues as validate_issues, validate};
+pub use validate::{Abilities, Known, issues as validate_issues, validate};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

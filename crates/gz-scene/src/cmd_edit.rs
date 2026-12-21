@@ -330,6 +330,11 @@ enum PlaceKind {
     /// The voxel terrain of a level of the module's own: flat ground of `size` round `position`,
     /// with a first palette (`scene.voxels` edits it).
     Voxels,
+    /// A decor model (`ref`: the model - a model of the game by its name under meshes, or a model
+    /// asset of the project by its path), drawn in the level and looped in a motion of its own.
+    Decor,
+    /// A camera: a place to look at the level from, looking along its turn (`rotation`).
+    Camera,
 }
 
 impl PlaceKind {
@@ -348,6 +353,8 @@ impl PlaceKind {
             Self::Way => ObjClass::Way,
             Self::Terrain => ObjClass::Terrain,
             Self::Voxels => ObjClass::Voxel,
+            Self::Decor => ObjClass::Decor,
+            Self::Camera => ObjClass::Camera,
         }
     }
 }
@@ -544,6 +551,7 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
                 let key = match p.kind {
                     PlaceKind::Sound => "sound",
                     PlaceKind::Particles => "ref",
+                    PlaceKind::Decor => "visual",
                     _ => return Err(CmdError::invalid(format!("kind={} takes no ref", class.key()))),
                 };
                 if let Some(f) = fields::object_field(class, key) {

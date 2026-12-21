@@ -11,24 +11,74 @@
 //!   file), the sound environments (the level compiler makes no file of them) and the spot
 //!   lights that shine in the game (the game loads every light of a level's own file as a
 //!   point light).
+//! - On either, the decor models and the cameras: no file of a level carries them. A game reads
+//!   them when it states [`MODELS_ABILITY`]; for any other they are left out with a sentence.
 //!
 //! Blocks of `[kind:name]` with `key = value` lines, numbers separated by commas, metres and
 //! radians as the game holds them. Nothing of the level's own is replaced: the game puts these
 //! beside what the level has.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use gz_scene::math::{Mat4, Vec3, box_parts};
 use gz_scene::objects::{
-    CF_BOX, FV_EMITTER, FV_OCCLUSION, GlowShader, LT_DIRECT, LT_SPOT, PointKind, ShapeData, env_flags,
-    glow_shader, light_flags,
+    CF_BOX, CameraData, DecorData, FV_EMITTER, FV_OCCLUSION, GlowShader, LT_DIRECT, LT_SPOT, PointKind,
+    ShapeData, decor, env_flags, glow_shader, light_flags,
 };
 use gz_scene::{ObjData, Object, SceneState};
 
 /// The ability a game states when it reads the file.
 pub const ABILITY: &str = "level-things";
+/// The ability a game states when it shows the file's decor models and cameras.
+pub const MODELS_ABILITY: &str = gz_game::version::words::LEVEL_MODELS;
+
+/// What the file asks of the models its decor models wear. Its answers may read files: the
+/// writer runs on the IO pool when it is given a library.
+pub trait Models {
+    /// The name the game knows a model asset of the project by - a dynamic model asset the
+    /// module build publishes as a model of its own; `None` when it publishes none.
+    fn published(&self, reference: &str) -> Option<String>;
+    /// Where a bone of a model stands in the model's rest pose, in the model's space; `None`
+    /// when the model or the bone is not there.
+    fn bone(&self, reference: &str, bone: &str) -> Option<Mat4>;
+}
+
+/// No model can be read: a decor model on a bone, or one that wears a model asset, is left out
+/// with a sentence.
+pub struct NoModels;
+
+impl Models for NoModels {
+    fn published(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn bone(&self, _: &str, _: &str) -> Option<Mat4> {
+        None
+    }
+}
+
+impl Models for gz_scene::library::Library {
+    fn published(&self, reference: &str) -> Option<String> {
+        self.load(reference).ok()?.published.as_ref().map(ToString::to_string)
+    }
+
+    fn bone(&self, reference: &str, bone: &str) -> Option<Mat4> {
+        let model = self.load(reference).ok()?;
+        let bones = &model.object.bones;
+        let at = bones.iter().position(|b| b.name.eq_ignore_ascii_case(bone))?;
+        gz_fmt_object::rest_pose(bones).world.get(at).copied()
+    }
+}
+
+/// What a writing takes besides the scene.
+pub struct Options<'a> {
+    /// The models the decor models wear.
+    pub models: &'a dyn Models,
+    /// Whether the game shows decor models and cameras ([`MODELS_ABILITY`]).
+    pub models_shown: bool,
+}
 
 /// Whose level the file is written for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,17 +99,19 @@ pub struct Counts {
     pub glows: u32,
     pub fogs: u32,
     pub sound_envs: u32,
+    pub models: u32,
+    pub cameras: u32,
 }
 
 impl Counts {
     #[must_use]
     pub fn total(&self) -> u32 {
-        self.sounds + self.particles + self.lights + self.envs + self.glows + self.fogs + self.sound_envs
+        self.named().iter().map(|(_, n)| n).sum()
     }
 
     /// The counts by the names the answers use.
     #[must_use]
-    pub fn named(&self) -> [(&'static str, u32); 7] {
+    pub fn named(&self) -> [(&'static str, u32); 9] {
         [
             ("sounds", self.sounds),
             ("particles", self.particles),
@@ -68,6 +120,8 @@ impl Counts {
             ("glows", self.glows),
             ("fogs", self.fogs),
             ("sound_envs", self.sound_envs),
+            ("models", self.models),
+            ("cameras", self.cameras),
         ]
     }
 }
@@ -193,6 +247,185 @@ fn boxes_of(o: &Object, shape: &ShapeData) -> (Vec<BoxSaid>, bool) {
     (boxes, spheres)
 }
 
+/// A name of the game's own as its reader of the file takes one: letters, digits and
+/// `_ - \ / $` and spaces (the game's `plain_name`; change both or neither).
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() < 128
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '\\' | '/' | '$' | ' '))
+}
+
+/// A file name under a folder of the game as its reader takes one: a plain name with dots that
+/// never step up, not from the root (the game's `plain_file`; change both or neither).
+fn plain_file(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() < 128
+        && !name.contains("..")
+        && !name.starts_with(['\\', '/'])
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '\\' | '/' | '.'))
+}
+
+/// The block of a decor model, or the sentence it is left out with. `written` tells whether the
+/// file holds an object of the scene: a parent must be one of its decor models.
+fn decor_block(
+    scene: &SceneState,
+    o: &Object,
+    d: &DecorData,
+    models: &dyn Models,
+    written: &dyn Fn(&Object) -> bool,
+) -> Result<String, String> {
+    let name = &o.name;
+    named_for_the_game("decor model", name)?;
+    if d.visual.trim().is_empty() {
+        return Err(format!("The decor model {name} names no model: it is left out."));
+    }
+    let visual = if d.is_asset() {
+        decor::model_ref(&d.visual).and_then(|r| models.published(&r)).ok_or_else(|| {
+            format!(
+                "The decor model {name} wears the model asset {}, which the module does not publish as a model of its own (only a dynamic model asset is): it is left out.",
+                d.visual
+            )
+        })?
+    } else {
+        d.visual.trim().to_owned()
+    };
+    let visual = visual.replace('/', "\\");
+    let visual = match visual.len().checked_sub(4) {
+        Some(cut) if visual.is_char_boundary(cut) && visual[cut..].eq_ignore_ascii_case(".ogf") => {
+            visual[..cut].to_owned()
+        }
+        _ => visual,
+    };
+    if !plain_file(&visual) {
+        return Err(format!(
+            "The decor model {name} is left out: its model '{}' is no name the game takes (letters, digits, `_`, `-`, `.` and folders, never `..`).",
+            visual.escape_debug()
+        ));
+    }
+    let cycle = d.cycle.trim();
+    if !cycle.is_empty() && !plain_name(cycle) {
+        return Err(format!(
+            "The decor model {name} is left out: its motion '{}' is no name the game takes (letters, digits, `_`, `-`, `$`, spaces and folders).",
+            cycle.escape_debug()
+        ));
+    }
+    let world = o.world();
+    let (place, parent) = if d.parent.trim().is_empty() {
+        let r = o.rotation();
+        (
+            BoxSaid {
+                position: o.position(),
+                rotation: Vec3::new(r.y, r.x, r.z),
+                size: o.scale(),
+                skewed: false,
+            },
+            None,
+        )
+    } else {
+        let parent_name = d.parent.trim();
+        let Some(p) = scene.objects.values().find(|p| p.name == parent_name) else {
+            return Err(format!(
+                "The decor model {name} hangs on {parent_name}, which is no object of the scene: it is left out."
+            ));
+        };
+        let ObjData::Decor(pd) = &p.data else {
+            return Err(format!(
+                "The decor model {name} hangs on {parent_name}, which is no decor model: it is left out."
+            ));
+        };
+        if !written(p) {
+            return Err(format!(
+                "The decor model {name} hangs on {parent_name}, which the file does not hold (it is not the module's own): it is left out."
+            ));
+        }
+        if !plain_name(&block_name(parent_name)) {
+            return Err(format!(
+                "The decor model {name} is left out: the name of {parent_name}, which it hangs on, is no name the game takes for a parent (letters, digits, `_`, `-`, `$`, spaces and folders)."
+            ));
+        }
+        let bone = d.bone.trim();
+        if !plain_name(bone) {
+            return Err(format!(
+                "The decor model {name} hangs on {parent_name} and names no bone of it: it is left out."
+            ));
+        }
+        let on_bone = gz_scene::objects::decor_ref(p)
+            .and_then(|r| models.bone(&r, bone))
+            .ok_or_else(|| {
+                format!(
+                    "The decor model {name} hangs on the bone {bone} of {parent_name}, which its model {} does not have, or the model could not be read: it is left out.",
+                    pd.visual
+                )
+            })?;
+        // the game places it at its parent's place times the bone times its own: its own is
+        // what is left of where it stands in the scene
+        let parent_at = Mat4::mul_43(&p.world(), &on_bone);
+        let local = Mat4::mul_43(&Mat4::invert_43(&parent_at), &world);
+        (box_of(&local), Some((block_name(parent_name), bone.to_owned())))
+    };
+    let s = place.size;
+    let scale = (s.x + s.y + s.z) / 3.0;
+    let mut out = format!(
+        "\r\n[model:{}]\r\nvisual = {visual}\r\nposition = {}\r\nrotation = {}\r\n",
+        block_name(name),
+        vec3(place.position),
+        vec3(place.rotation),
+    );
+    if (scale - 1.0).abs() > 1e-4 {
+        let _ =
+            write!(out, "scale = {}\r\n", num(scale.clamp(decor::DECOR_SCALE_MIN, decor::DECOR_SCALE_MAX)));
+    }
+    if !cycle.is_empty() {
+        let _ = write!(out, "motion = {cycle}\r\n");
+        if (d.speed - 1.0).abs() > 1e-4 {
+            let _ = write!(out, "speed = {}\r\n", num(d.speed.clamp(0.0, decor::DECOR_SPEED_MAX)));
+        }
+    }
+    if let Some((parent, bone)) = parent {
+        let _ = write!(out, "parent = {parent}\r\nbone = {bone}\r\n");
+    }
+    Ok(out)
+}
+
+/// Whether a decor model is scaled the same way in every direction, as the game scales one.
+fn evenly_scaled(o: &Object) -> bool {
+    let s = o.scale();
+    let mid = (s.x + s.y + s.z) / 3.0;
+    [s.x, s.y, s.z].iter().all(|v| (v - mid).abs() <= 1e-3 * mid.abs().max(1.0))
+}
+
+/// The longest name of a block the game's reader keeps whole: a decor model and a camera are
+/// found by theirs (the game's reader of a level's things; change both or neither).
+const BLOCK_NAME_MAX: usize = 64;
+
+/// A decor model or a camera is found in the game by its name, which the game reads up to
+/// [`BLOCK_NAME_MAX`] bytes: a longer one is left out rather than found as another.
+fn named_for_the_game(what: &str, name: &str) -> Result<(), String> {
+    if block_name(name).len() > BLOCK_NAME_MAX {
+        return Err(format!(
+            "The {what} {name} is left out: the game reads a name of {BLOCK_NAME_MAX} bytes at most and finds it by that name."
+        ));
+    }
+    Ok(())
+}
+
+/// The block of a camera, or the sentence it is left out with.
+fn camera_block(o: &Object, c: &CameraData) -> Result<String, String> {
+    named_for_the_game("camera", &o.name)?;
+    let r = o.rotation();
+    let mut out = format!(
+        "\r\n[camera:{}]\r\nposition = {}\r\ndirection = {}\r\nfov = {}\r\n",
+        block_name(&o.name),
+        vec3(o.position()),
+        vec3(direction(r.y, r.x)),
+        num(c.fov.clamp(decor::CAMERA_FOV_MIN, decor::CAMERA_FOV_MAX)),
+    );
+    if r.z.abs() > 1e-4 {
+        let _ = write!(out, "bank = {}\r\n", num(r.z));
+    }
+    Ok(out)
+}
+
 fn box_lines(out: &mut String, b: &BoxSaid) {
     let _ = write!(
         out,
@@ -203,23 +436,54 @@ fn box_lines(out: &mut String, b: &BoxSaid) {
     );
 }
 
-/// The file for what the scene holds; `None` when it holds none of it.
+/// The file for what the scene holds; `None` when it holds none of it. Decor models are written
+/// as a game that shows them reads them, with no model read: one that hangs on a bone or wears a
+/// model asset is left out ([`text_with`] reads them).
 #[must_use]
 pub fn text(scene: &SceneState, over: Over) -> Option<Things> {
+    text_with(scene, over, &Options { models: &NoModels, models_shown: true })
+}
+
+/// The file for what the scene holds, the decor models' models read through `opts`; `None` when
+/// it holds none of it.
+#[must_use]
+pub fn text_with(scene: &SceneState, over: Over, opts: &Options<'_>) -> Option<Things> {
     let mut out = format!("{HEADER}\r\n[things]\r\nversion = {VERSION}\r\n");
     let mut n = Counts::default();
     let mut warnings = Vec::new();
     let game = over == Over::Game;
-    let mut names: Vec<&Object> = scene
-        .objects
-        .values()
-        .filter(|o| !o.marks.base && !o.marks.removed && (!game || o.marks.authored))
-        .map(|o| &**o)
-        .collect();
+    let written = |o: &Object| !o.marks.base && !o.marks.removed && (!game || o.marks.authored);
+    let mut unshown = 0u32;
+    let mut names: Vec<&Object> = scene.objects.values().filter(|o| written(o)).map(|o| &**o).collect();
     names.sort_by_cached_key(|o| o.name.to_lowercase());
+    // the decor models first, by name: one that hangs on a model left out is left out with it,
+    // which the game would do with no more than a line of its log
+    let mut decor_blocks: Vec<Option<Result<String, String>>> = vec![None; names.len()];
+    if opts.models_shown {
+        let mut by_name: HashMap<&str, usize> = HashMap::new();
+        for (i, o) in names.iter().enumerate() {
+            if let ObjData::Decor(d) = &o.data {
+                by_name.entry(o.name.as_str()).or_insert(i);
+                decor_blocks[i] = Some(decor_block(scene, o, d, opts.models, &written));
+            }
+        }
+        loop {
+            let orphan = names.iter().enumerate().find_map(|(i, o)| {
+                let ObjData::Decor(d) = &o.data else { return None };
+                let parent = d.parent.trim();
+                let lost = by_name.get(parent).is_some_and(|&p| matches!(decor_blocks[p], Some(Err(_))));
+                (lost && matches!(decor_blocks[i], Some(Ok(_)))).then_some((i, parent))
+            });
+            let Some((i, parent)) = orphan else { break };
+            decor_blocks[i] = Some(Err(format!(
+                "The decor model {} hangs on {parent}, which is left out: it is left out with it.",
+                names[i].name
+            )));
+        }
+    }
     // the fog volumes by group: the emitter, then what it flows around
     let mut fog: BTreeMap<u32, (Option<&Object>, Vec<&Object>)> = BTreeMap::new();
-    for o in names {
+    for (index, o) in names.into_iter().enumerate() {
         let at = o.position();
         match &o.data {
             ObjData::SoundSrc(s) if game && !s.wav.is_empty() => {
@@ -340,6 +604,30 @@ pub fn text(scene: &SceneState, over: Over) -> Option<Things> {
             ObjData::Glow(_) => {
                 warnings.push(format!("The glow {} names no texture: it is left out.", o.name))
             }
+            ObjData::Decor(_) | ObjData::Camera(_) if !opts.models_shown => unshown += 1,
+            ObjData::Decor(d) => match decor_blocks[index]
+                .take()
+                .unwrap_or_else(|| decor_block(scene, o, d, opts.models, &written))
+            {
+                Ok(block) => {
+                    if !evenly_scaled(o) {
+                        warnings.push(format!(
+                            "The decor model {} is scaled unevenly: the game scales a decor model the same way in every direction, by the middle of the three.",
+                            o.name
+                        ));
+                    }
+                    out.push_str(&block);
+                    n.models += 1;
+                }
+                Err(sentence) => warnings.push(sentence),
+            },
+            ObjData::Camera(c) => match camera_block(o, c) {
+                Ok(block) => {
+                    out.push_str(&block);
+                    n.cameras += 1;
+                }
+                Err(sentence) => warnings.push(sentence),
+            },
             ObjData::SoundEnv(e) => {
                 if e.inner.is_empty() || e.outer.is_empty() {
                     warnings.push(format!(
@@ -417,6 +705,11 @@ pub fn text(scene: &SceneState, over: Over) -> Option<Things> {
         }
         n.fogs += 1;
     }
+    if unshown > 0 {
+        warnings.push(format!(
+            "{unshown} decor model(s) and camera(s) are left out: the linked game does not state {MODELS_ABILITY}, so it shows none of a level's."
+        ));
+    }
     (n.total() > 0 || !warnings.is_empty()).then_some(Things { text: out, counts: n, warnings })
 }
 
@@ -482,6 +775,121 @@ mod tests {
         assert!(super::text(&SceneState::default(), Over::Game).is_none());
         // a level of the module's own carries its sounds, effects and point lights itself
         assert!(super::text(&s, Over::Own).is_none());
+    }
+
+    #[test]
+    fn decor_models_and_cameras_are_said_as_the_game_reads_them() {
+        use gz_scene::objects::{CameraData, DecorData};
+
+        /// A guitar whose `hand` bone stands half a metre over its pivot, published under the
+        /// module's name when it is a model asset.
+        struct Guitar;
+        impl Models for Guitar {
+            fn published(&self, reference: &str) -> Option<String> {
+                (reference == "models/statue.meshasset").then(|| "mymod\\statue".to_owned())
+            }
+            fn bone(&self, reference: &str, bone: &str) -> Option<Mat4> {
+                let mut m = Mat4::IDENTITY;
+                m.set_c(Vec3::new(0.0, 0.5, 0.0));
+                (reference == "dynamics\\guitar.ogf" && bone == "hand").then_some(m)
+            }
+        }
+        let mut s = SceneState::default();
+        let mut put = |class: ObjClass, name: &str, data: ObjData, at: Vec3, authored: bool| {
+            let mut o = Object::new(class, name, data);
+            o.xform.position = at;
+            o.marks.authored = authored;
+            s.insert(o);
+        };
+        let decor = |visual: &str, cycle: &str, parent: &str, bone: &str| {
+            ObjData::Decor(DecorData {
+                visual: visual.into(),
+                cycle: cycle.into(),
+                speed: 0.5,
+                parent: parent.into(),
+                bone: bone.into(),
+            })
+        };
+        put(
+            ObjClass::Decor,
+            "guitar",
+            decor("dynamics/guitar.ogf", "idle", "", ""),
+            Vec3::new(1.0, 2.0, 3.0),
+            true,
+        );
+        // where it hangs in the parent's rest pose: on the bone itself
+        put(
+            ObjClass::Decor,
+            "pick",
+            decor("dynamics\\pick", "", "guitar", "hand"),
+            Vec3::new(1.0, 2.5, 3.0),
+            true,
+        );
+        put(ObjClass::Decor, "lost", decor("dynamics/guitar.ogf", "", "guitar", "neck"), Vec3::ZERO, true);
+        // a model that hangs on one left out goes with it
+        put(ObjClass::Decor, "string", decor("dynamics\\pick", "", "lost", "hand"), Vec3::ZERO, true);
+        put(ObjClass::Decor, "statue", decor("models/statue.meshasset", "", "", ""), Vec3::ZERO, true);
+        put(ObjClass::Decor, "theirs", decor("dynamics\\pick", "", "", ""), Vec3::ZERO, false);
+        put(
+            ObjClass::Camera,
+            "view",
+            ObjData::Camera(CameraData { fov: 60.0 }),
+            Vec3::new(0.0, 5.0, 0.0),
+            true,
+        );
+        // a name longer than the game reads is no name it finds
+        put(ObjClass::Camera, &"c".repeat(65), ObjData::Camera(CameraData { fov: 60.0 }), Vec3::ZERO, true);
+        let mut tilted = Object::new(ObjClass::Camera, "tilted", ObjData::Camera(CameraData { fov: 50.0 }));
+        tilted.xform.rotation = Vec3::new(0.0, 0.0, 0.25);
+        tilted.marks.authored = true;
+        s.insert(tilted);
+
+        let shown = Options { models: &Guitar, models_shown: true };
+        let Things { text, counts: n, warnings } = text_with(&s, Over::Game, &shown).unwrap();
+        assert_eq!(n, Counts { models: 3, cameras: 2, ..Counts::default() });
+        assert!(
+            text.contains("[model:guitar]\r\nvisual = dynamics\\guitar\r\nposition = 1, 2, 3\r\nrotation = 0, 0, 0\r\nmotion = idle\r\nspeed = 0.5\r\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("[model:pick]\r\nvisual = dynamics\\pick\r\nposition = 0, 0, 0\r\nrotation = 0, 0, 0\r\nparent = guitar\r\nbone = hand\r\n"),
+            "{text}"
+        );
+        assert!(text.contains("[model:statue]\r\nvisual = mymod\\statue\r\n"), "{text}");
+        assert!(
+            text.contains("[camera:view]\r\nposition = 0, 5, 0\r\ndirection = 0, 0, 1\r\nfov = 60\r\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "[camera:tilted]\r\nposition = 0, 0, 0\r\ndirection = 0, 0, 1\r\nfov = 50\r\nbank = 0.25\r\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            !text.contains("theirs") && !text.contains("[model:lost]") && !text.contains("[model:string]"),
+            "{text}"
+        );
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert!(warnings.iter().any(|w| w.contains("the bone neck of guitar")), "{warnings:?}");
+        assert!(
+            warnings.iter().any(|w| w.contains("string hangs on lost, which is left out")),
+            "{warnings:?}"
+        );
+        assert!(warnings.iter().any(|w| w.contains("reads a name of 64 bytes at most")), "{warnings:?}");
+
+        // with no model read, what needs one is left out with its sentence
+        let read_none = text_with(&s, Over::Own, &Options { models: &NoModels, models_shown: true }).unwrap();
+        assert_eq!(read_none.counts.models, 2, "{}", read_none.text);
+        assert!(
+            read_none.warnings.iter().any(|w| w.contains("model asset models/statue.meshasset")),
+            "{:?}",
+            read_none.warnings
+        );
+        // a game that shows none of them gets none, and the build says why
+        let unshown = text_with(&s, Over::Game, &Options { models: &Guitar, models_shown: false }).unwrap();
+        assert_eq!(unshown.counts.total(), 0);
+        assert!(unshown.warnings.iter().any(|w| w.contains(MODELS_ABILITY)), "{:?}", unshown.warnings);
     }
 
     #[test]

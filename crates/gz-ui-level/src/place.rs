@@ -403,6 +403,7 @@ pub struct Key {
 fn builtin() -> Vec<Item> {
     use Category as C;
     vec![
+        Item::own(C::Objects, "Decor Model", "", Icon::ModelAsset, What::of(Kind::Decor, None)),
         Item::own(C::Lights, "Light", "", Icon::Light, What::of(Kind::Light, None)),
         Item::own(C::Lights, "Glow", "", Icon::Glow, What::of(Kind::Glow, None)),
         Item::own(
@@ -420,6 +421,7 @@ fn builtin() -> Vec<Item> {
             What::of(Kind::Spawn, Some("env_mod")),
         ),
         Item::own(C::SpawnPoints, "Radio", "radio", Icon::SoundSource, What::of(Kind::Spawn, Some("radio"))),
+        Item::own(C::SpawnPoints, "Camera", "", Icon::Perspective, What::of(Kind::Camera, None)),
         Item::own(
             C::SpawnPoints,
             "Respawn Point",
@@ -1300,12 +1302,12 @@ mod tests {
     fn folded_categories_and_folders_hide_their_rows() {
         let key = Key { open: vec![Category::Objects, Category::Lights], ..Key::default() };
         let r = rows(&inputs(), &key, &FxHashMap::default());
-        // the project's model assets head the objects, outside the library's folders
-        assert_eq!(item_labels(&r), vec!["wall_long", "Light", "Glow"]);
+        // the panel's own Decor Model, then the project's model assets head the objects, outside the library's folders
+        assert_eq!(item_labels(&r), vec!["Decor Model", "wall_long", "Light", "Glow"]);
         let mut folders = FxHashMap::default();
         folders.insert(Category::Objects, ["props".to_owned()].into_iter().collect::<FxHashSet<String>>());
         let r = rows(&inputs(), &key, &folders);
-        assert_eq!(item_labels(&r), vec!["wall_long", "box_wood", "barrel", "Light", "Glow"]);
+        assert_eq!(item_labels(&r), vec!["Decor Model", "wall_long", "box_wood", "barrel", "Light", "Glow"]);
         // a list still being read says so under its open header
         let key = Key { open: vec![Category::Groups], ..Key::default() };
         let r = rows(&inputs(), &key, &FxHashMap::default());

@@ -10,15 +10,245 @@
 //! playlist without tracks, `W414` a playlist's title the game cannot show (outside cp1251);
 //! `W415` a track that names a sound and a file (the sound plays), `E416` a track's sound that
 //! neither the module nor the linked game has, `W417` a track that still says `copyrighted` or
-//! `streamer` (the mark is its sound's), `E418` a track that names no music.
+//! `streamer` (the mark is its sound's), `E418` a track that names no music; `E419` a screen's
+//! `dates` that are no days, `E420` its `time` that is no time of day, `W421` a screen on a level
+//! that names other surfaces than the main menu (the game narrows it), `E422` a level that is no
+//! level name or neither the module's nor the linked game's, `W423` a level or a weather nobody can
+//! check (no linked game), `E424` a weather neither the game nor the module has, `W425` a camera the
+//! level's scenes do not have, `W426` a key the linked game does not read (it lacks `screen-rules`
+//! or `menu-worlds`).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use gz_media::sound::{Facts, Mark};
 use gz_mod::{Issue, Spot};
 
 use crate::import::{FileKind, extension, file_kind};
-use crate::model::{Screens, Track};
+use crate::model::{MENU, Screen, Screens, Track};
+
+/// The ability a game states when it reads the pause menu's keys, `important` and `dates`.
+pub const SCREEN_RULES: &str = gz_game::version::words::SCREEN_RULES;
+/// The ability a game states when a main menu screen may stand on a level (`world`).
+pub const MENU_WORLDS: &str = gz_game::version::words::MENU_WORLDS;
+
+/// What the editor knows of the names a screen's level takes, and of the linked game.
+#[derive(Clone, Debug, Default)]
+pub struct Known {
+    /// The linked game's levels; `None` while they are not known.
+    pub game_levels: Option<Vec<String>>,
+    /// The module's own levels: its scenes that lie over no level of the game, its built levels.
+    pub own_levels: Vec<String>,
+    /// The weathers of the game and of the module; `None` while the game's are not known.
+    pub weathers: Option<Vec<String>>,
+    /// The cameras the module's scenes give a level, by the level's name in lower case; `None`
+    /// while the scenes are not read. The game looks for a screen's camera among its own module's.
+    pub cameras: Option<BTreeMap<String, Vec<String>>>,
+    /// What the linked game states; `None` without a linked game.
+    pub abilities: Option<Abilities>,
+}
+
+/// What the linked game says it reads of the screens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Abilities {
+    pub screen_rules: bool,
+    pub menu_worlds: bool,
+}
+
+impl Known {
+    /// Whether `level` is the module's own or the linked game's; `None` when that cannot be told
+    /// (a level of no list, and the game's not known).
+    #[must_use]
+    pub fn has_level(&self, level: &str) -> Option<bool> {
+        let named = |l: &[String]| l.iter().any(|k| k.eq_ignore_ascii_case(level));
+        if named(&self.own_levels) {
+            return Some(true);
+        }
+        self.game_levels.as_deref().map(named)
+    }
+
+    /// Whether the game or the module has the weather; `None` when it cannot be told.
+    #[must_use]
+    pub fn has_weather(&self, weather: &str) -> Option<bool> {
+        self.weathers.as_deref().map(|w| w.iter().any(|k| k.eq_ignore_ascii_case(weather)))
+    }
+
+    /// Every level a screen may stand on: the module's own first, then the game's, once each.
+    #[must_use]
+    pub fn levels(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for l in self.own_levels.iter().chain(self.game_levels.iter().flatten()) {
+            if !out.iter().any(|k| k.eq_ignore_ascii_case(l)) {
+                out.push(l.clone());
+            }
+        }
+        out
+    }
+}
+
+/// A level's name as the game takes one: a-z, 0-9 and `_` (read lower case).
+#[must_use]
+pub fn plain_level(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// `%d` of C's `sscanf`: white space, a sign, digits; what follows is left.
+fn scan_int(text: &str) -> Option<(i64, &str)> {
+    let t = text.trim_start();
+    let digits_at = usize::from(t.starts_with(['+', '-']));
+    let end = t[digits_at..].find(|c: char| !c.is_ascii_digit()).map_or(t.len(), |e| e + digits_at);
+    if end == digits_at {
+        return None;
+    }
+    Some((t[..end].parse().ok()?, &t[end..]))
+}
+
+/// A day as the game reads one: `MM-DD`, the month 1 to 12, the day 1 to 31.
+fn scan_day(text: &str) -> Option<(i64, i64)> {
+    let (month, rest) = scan_int(text)?;
+    let (day, _) = scan_int(rest.strip_prefix('-')?)?;
+    ((1..=12).contains(&month) && (1..=31).contains(&day)).then_some((month, day))
+}
+
+/// The first part of a `dates` value that is no day and no range of days, as the game reads it
+/// (`MM-DD..MM-DD` and `MM-DD`, separated by commas); `None` when every part reads.
+#[must_use]
+pub fn bad_dates(value: &str) -> Option<String> {
+    crate::model::split(value, ',').into_iter().find(|part| {
+        let ok = match part.split_once("..") {
+            Some((from, to)) => scan_day(from).is_some() && scan_day(to).is_some(),
+            None => scan_day(part).is_some(),
+        };
+        !ok
+    })
+}
+
+/// Whether a `time` reads as the game reads one: `HH:MM`, hours 0 to 23, minutes 0 to 59.
+#[must_use]
+pub fn time_reads(value: &str) -> bool {
+    let Some((hours, rest)) = scan_int(value) else { return false };
+    let Some((minutes, _)) = rest.strip_prefix(':').and_then(scan_int) else { return false };
+    (0..24).contains(&hours) && (0..60).contains(&minutes)
+}
+
+/// The problems of one screen's season and level (`dates`, `time`, `world`, `camera`,
+/// `weather`) and of the keys the linked game does not read.
+fn level_issues(d: &Screen, known: &Known, problems: &mut Vec<Issue>) {
+    let tag = format!("screen {}: ", d.id);
+    let section = format!("screen.{}", d.id);
+    let at = |key: &str| Spot::key(&section, key);
+    let mut said = |code: &'static str, text: String, key: &str| {
+        problems.push(Issue::new(code, format!("{tag}{text}"), at(key)));
+    };
+    if let Some(bad) = bad_dates(&d.dates) {
+        said(
+            "E419",
+            format!(
+                "'{bad}' is no day and no range of days: dates takes MM-DD..MM-DD ranges and MM-DD days, comma separated"
+            ),
+            "dates",
+        );
+    }
+    let time = d.time.trim();
+    if !time.is_empty() && !time_reads(time) {
+        said("E420", format!("'{time}' is no time of day: time takes HH:MM, from 00:00 to 23:59"), "time");
+    }
+    let world = d.world.trim();
+    if !world.is_empty() {
+        if d.show & !MENU != 0 {
+            said(
+                "W421",
+                "it stands on a level, and the game shows such a screen on the main menu only: the other surfaces it names are left out".to_owned(),
+                "show",
+            );
+        }
+        if !plain_level(world) {
+            said(
+                "E422",
+                format!("'{world}' is no level name (a-z, 0-9 and _): the screen stands on no level"),
+                "world",
+            );
+        } else {
+            match known.has_level(world) {
+                Some(true) => {}
+                Some(false) => said(
+                    "E422",
+                    format!(
+                        "there is no level '{world}': neither the module nor the linked game has one, and the game does not draw the screen"
+                    ),
+                    "world",
+                ),
+                None => said(
+                    "W423",
+                    format!("the linked game's levels are not known, so the level '{world}' is not checked"),
+                    "world",
+                ),
+            }
+        }
+        let camera = d.camera.trim();
+        let none = Vec::new();
+        if !camera.is_empty()
+            && let Some(all) = &known.cameras
+            && let cameras = all.get(&world.to_ascii_lowercase()).unwrap_or(&none)
+            && !cameras.iter().any(|c| c.eq_ignore_ascii_case(camera))
+        {
+            let text = if cameras.is_empty() {
+                format!(
+                    "the module gives the level '{world}' no camera named '{camera}': it has none, and the game looks at the level from above its middle"
+                )
+            } else {
+                format!(
+                    "the module gives the level '{world}' no camera named '{camera}' - its cameras are {}",
+                    cameras.join(", ")
+                )
+            };
+            said("W425", text, "camera");
+        }
+    }
+    let weather = d.weather.trim();
+    if !weather.is_empty() {
+        match known.has_weather(weather) {
+            Some(true) => {}
+            Some(false) => said(
+                "E424",
+                format!(
+                    "there is no weather '{weather}': neither the linked game nor the module has one (configs\\environment\\weathers)"
+                ),
+                "weather",
+            ),
+            None => said(
+                "W423",
+                format!(
+                    "the linked game's weathers are not known, so the weather '{weather}' is not checked"
+                ),
+                "weather",
+            ),
+        }
+    }
+    let Some(game) = known.abilities else { return };
+    if !game.screen_rules && (d.important || !d.dates.trim().is_empty()) {
+        let key = if d.important { "important" } else { "dates" };
+        said(
+            "W426",
+            format!(
+                "the linked game does not read important and dates (it does not state {SCREEN_RULES}): it draws the screen among the others on every day"
+            ),
+            key,
+        );
+    }
+    if !game.menu_worlds && !world.is_empty() {
+        let what = if d.layers.is_empty() {
+            "it has no layers, so it never shows the screen"
+        } else {
+            "it draws the layers alone"
+        };
+        said(
+            "W426",
+            format!("the linked game stands no screen on a level (it does not state {MENU_WORLDS}): {what}"),
+            "world",
+        );
+    }
+}
 
 /// The whole path without its extension (`substr(0, rfind('.'))`).
 fn without_ext(file: &str) -> &str {
@@ -30,10 +260,10 @@ pub fn validate(
     root: &Path,
     s: &Screens,
     outside: &dyn Fn(&str) -> bool,
-    levels: Option<&[String]>,
+    known: &Known,
     sounds: &dyn Fn(&str) -> Facts,
 ) -> Vec<String> {
-    issues(root, s, outside, levels, sounds).iter().map(Issue::line).collect()
+    issues(root, s, outside, known, sounds).iter().map(Issue::line).collect()
 }
 
 /// What a track that still carries the mark is told, at the key's line, and what `screens.set`
@@ -61,23 +291,41 @@ pub fn mark_moved(key: &str, track: &Track, asset: Option<&str>) -> String {
 
 /// The problems of `s`, each with the section and the key of `mod.ltx` it is about: a layer's
 /// file at its `layer` line, a track's file at its `file` line, a screen without layers at its
-/// header. `outside` says whether the build leaves a project path out; `levels` are the linked
-/// game's levels, `None` when they are not known (W407 is not checked then); `sounds` says what
-/// a sound name is to the streamer mode and whose it is. Blocking: a file is looked for on the disk.
+/// header. `outside` says whether the build leaves a project path out; `known` what the linked
+/// game and the project say of levels, weathers, cameras and abilities (W407 is not checked while
+/// the game's levels are not known); `sounds` says what a sound name is to the streamer mode and
+/// whose it is. Blocking: a file is looked for on the disk.
 pub fn issues(
     root: &Path,
     s: &Screens,
     outside: &dyn Fn(&str) -> bool,
-    levels: Option<&[String]>,
+    known: &Known,
     sounds: &dyn Fn(&str) -> Facts,
 ) -> Vec<Issue> {
     let exists = |rel: &str| root.join(rel.replace('/', "\\")).is_file();
     let mut problems = Vec::new();
+    if s.pause_stated != 0
+        && let Some(game) = known.abilities
+        && !game.screen_rules
+    {
+        let key = ["pause_screens", "pause_music", "pause_music_end"]
+            .into_iter()
+            .zip([crate::model::STATED_SCREENS, crate::model::STATED_MUSIC, crate::model::STATED_END])
+            .find(|(_, bit)| s.pause_states(*bit))
+            .map_or("pause_screens", |(k, _)| k);
+        problems.push(Issue::new(
+            "W426",
+            format!("the linked game reads no pause_* key (it does not state {SCREEN_RULES}): its pause menu follows the main menu's"),
+            Spot::key("screens", key),
+        ));
+    }
     for d in &s.screens {
         let tag = format!("screen {}: ", d.id);
         let section = format!("screen.{}", d.id);
         let at = |key: &str| Spot::key(&section, key);
-        if d.layers.is_empty() {
+        level_issues(d, known, &mut problems);
+        // a screen that stands on a level shows the level, layers or none
+        if d.layers.is_empty() && d.world.trim().is_empty() {
             problems.push(Issue::new(
                 "W406",
                 format!("{tag}it has no layers, so it is never shown"),
@@ -136,16 +384,13 @@ pub fn issues(
                 at("music"),
             ));
         }
-        if let Some(known) = levels {
-            for level in &d.levels {
-                if !known.iter().any(|k| k.eq_ignore_ascii_case(level)) {
-                    problems.push(Issue::new(
-                        "W407",
-                        format!("{tag}the linked game has no level {level}"),
-                        at("levels"),
-                    ));
-                }
-            }
+        // a level of the module's own is a level too
+        for level in d.levels.iter().filter(|l| known.has_level(l) == Some(false)) {
+            problems.push(Issue::new(
+                "W407",
+                format!("{tag}neither the linked game nor the module has a level {level}"),
+                at("levels"),
+            ));
         }
     }
     for t in &s.tracks {

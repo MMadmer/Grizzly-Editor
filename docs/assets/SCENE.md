@@ -22,12 +22,13 @@ escape\
   groups.lua        groups (Groups)
   terrain.lua       terrains (Terrains)
   voxels.lua        voxels (Voxel Terrains)
+  decor.lua         models (Decor Models), cameras (Cameras)
   ai_map.bin        the ai_map layer (binary)
   details.bin       the details layer (binary)
   wallmarks.bin     the wallmarks layer (binary)
 ```
 
-Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`, or `scene = 3` when the scene has a voxel terrain (an editor from before there were any refuses that one by its number); the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
+Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`, or `scene = 3` when the scene has a voxel terrain, a decor model or a camera (an editor from before there were any refuses that one by its number); the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
 
 Positions are metres, angles degrees, colours `{ r, g, b }` from 0 to 1. Things are named, never numbered: an object's `name` is unique in the scene (in any case; the case written is kept), and whatever points at an object - a group's members, a sector's meshes, a portal's sectors, a way's links - names it. A number is the shortest text that reads back to the very value; the few values a number of the file cannot be are words: `"-0"`, `"nan"`, `"inf"`, `"-inf"`.
 
@@ -312,6 +313,26 @@ The voxel terrain: the ground of a level of the module's own, one per level, whi
 | `height` | number (m) | 64 | How far above the height of pos the terrain reaches: how high its hills can be. Depth and height are 512 voxels together at most. |
 | `materials` | a list, 32 at most: `{ name, texture, material = "materials\\earth", tile = 4, under, steep, grass, fixed }` | none | What the matter is made of; the flat ground starts of the first one. `texture` is a texture of the game or the module, `material` the game material (steps, hits), `tile` the metres one repeat covers, `under` the name of the material below the surface, `steep` the one a slope shows, `grass` lets grass grow on it, `fixed` keeps the running game's digging out of it. |
 | `edits` | a list, in order: see below | none | How the ground is made, one edit after the other, over flat ground at the height of pos. Places are metres of the world. |
+
+## Decor Models - `models` of `decor.lua`
+
+Decor models: a model of the game or of the project that stands in the level, its `cycle` played over and over - a guitar in the hands, a pot over a fire. One with a `parent` hangs on a bone of another decor model and moves with it; it stands in the scene where it hangs in the parent's rest pose. Nothing collides with one and no save holds it: it is decor. They reach the game through the level's `overlay.things` (`[model:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `visual` | string (visual) | - | The model: one of the game's by its name under `meshes` without `.ogf` (`dynamics\guitar`), or a model asset of the project by its path (`models/guitar.meshasset`). A model nobody has stands nowhere (`S220`). |
+| `cycle` | string (skeletonanims) | - | One of the model's own motions, played over and over by the game's clock; left out: the model stands still. |
+| `speed` | number | 1 | How fast the motion plays: 1 as made, 0 stopped. |
+| `parent` | string (decor) | - | Another decor model of the scene this one hangs on, by its name: it moves with that model's `bone`. Left out: it stands by itself. |
+| `bone` | string (skeletonbones) | - | The parent's bone it hangs on. The model stands in the scene where it hangs in the parent's rest pose; the level build writes its place against the bone. |
+
+## Cameras - `cameras` of `decor.lua`
+
+Cameras: a place to look at the level from, and where it looks (the object's turn: it looks along its forward axis, and its bank tilts the picture). A screen of the main menu that stands on the level names one (`mod.ltx [screen.<id>] camera`); with none named it takes the first. They reach the game through the level's `overlay.things` (`[camera:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `fov` | number (deg) | 55 | How wide it looks, degrees from top to bottom of the picture. |
 
 ## Spawn properties
 

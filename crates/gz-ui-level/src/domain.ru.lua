@@ -13,6 +13,23 @@ return {
   i18n = 1,
   lang = "ru",
 
+  -- decor models and cameras
+  { "Decor", "Декор" },
+  { "Decor Model", "Декоративная модель" },
+  { "Decor Models", "Декоративные модели" },
+  { "decor model", "декоративная модель" },
+  { "Cameras", "Камеры" },
+  { "camera", "камера" },
+  { "Looped Motion", "Зацикленная анимация" },
+  { "Speed", "Скорость" },
+  { "Hangs On", "Висит на" },
+  { "The model: one of the game's by its name under `meshes` without `.ogf` (`dynamics\\guitar`), or a model asset of the project by its path (`models/guitar.meshasset`). A model nobody has stands nowhere (`S220`).", "Модель: модель игры по имени внутри `meshes` без `.ogf` (`dynamics\\guitar`) или ассет модели проекта по его пути (`models/guitar.meshasset`). Модель, которой ни у кого нет, нигде не стоит (`S220`)." },
+  { "One of the model's own motions, played over and over by the game's clock; left out: the model stands still.", "Одна из анимаций самой модели, которая проигрывается по кругу по часам игры; без неё модель стоит неподвижно." },
+  { "How fast the motion plays: 1 as made, 0 stopped.", "Скорость анимации: 1 — как сделана, 0 — остановлена." },
+  { "Another decor model of the scene this one hangs on, by its name: it moves with that model's `bone`. Left out: it stands by itself.", "Другая декоративная модель сцены, на которой висит эта, по имени: модель движется вместе с её костью `bone`. Без неё модель стоит сама по себе." },
+  { "The parent's bone it hangs on. The model stands in the scene where it hangs in the parent's rest pose; the level build writes its place against the bone.", "Кость родителя, на которой висит модель. В сцене модель стоит там, где висит в исходной позе родителя; сборка уровня записывает её место относительно кости." },
+  { "How wide it looks, degrees from top to bottom of the picture.", "Насколько широко она смотрит: угол в градусах от верха до низа кадра." },
+
   -- every object
   { "Transform", "Трансформация" },
   { "Module", "Модуль" },

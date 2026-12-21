@@ -12,6 +12,16 @@ pub const ALL: u32 = 7;
 /// A track's `play`: the radios of the world shuffle it among the game's own radio music.
 pub const RADIO: u32 = 8;
 
+/// The sides of the policy: `[0]` the loading screen, `[1]` the main menu, `[2]` the pause menu.
+pub const SIDES: usize = 3;
+/// The pause menu's side.
+pub const PAUSE_SIDE: usize = 2;
+/// What of the pause menu's policy the file states (`pause_*`); a key it leaves out follows the
+/// main menu's, as the game reads a manifest of before the pause menu had keys of its own.
+pub const STATED_SCREENS: u8 = 1;
+pub const STATED_MUSIC: u8 = 2;
+pub const STATED_END: u8 = 4;
+
 /// What a loading screen hides.
 pub const HIDE_BAR: u32 = 1;
 pub const HIDE_PERCENT: u32 = 2;
@@ -93,6 +103,18 @@ pub struct Screen {
     /// The tracks of `music = tracks`.
     pub tracks: Vec<String>,
     pub hide: u32,
+    /// The module cares that it is seen: it comes before every screen that does not.
+    pub important: bool,
+    /// The days it shows on, as written (`12-20..01-14, 03-08`); empty: every day.
+    pub dates: String,
+    /// The level the main menu stands on under this screen; empty: none.
+    pub world: String,
+    /// A `[camera:<name>]` of that level's `overlay.things`; empty: its first one.
+    pub camera: String,
+    /// The level's time of day, as written (`HH:MM`); empty: the player's clock.
+    pub time: String,
+    /// A weather of the game; empty: the one the game runs.
+    pub weather: String,
     /// Bottom first.
     pub layers: Vec<Layer>,
 }
@@ -108,6 +130,12 @@ impl Default for Screen {
             music: "any".to_owned(),
             tracks: Vec::new(),
             hide: 0,
+            important: false,
+            dates: String::new(),
+            world: String::new(),
+            camera: String::new(),
+            time: String::new(),
+            weather: String::new(),
             layers: Vec::new(),
         }
     }
@@ -196,12 +224,16 @@ pub struct Playlist {
     pub order: Order,
 }
 
-/// The module's screens and music. `[0]` is the loading screen, `[1]` the menu.
+/// The module's screens and music. The policy's sides are [`SIDES`]: `[0]` the loading screen,
+/// `[1]` the main menu, `[2]` the pause menu - whose value counts only where `pause_stated` says the
+/// file states it (read the policy through [`Screens::only_screens_of`] and its siblings).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Screens {
-    pub only_screens: [bool; 2],
-    pub only_music: [bool; 2],
-    pub next_track: [bool; 2],
+    pub only_screens: [bool; SIDES],
+    pub only_music: [bool; SIDES],
+    pub next_track: [bool; SIDES],
+    /// [`STATED_SCREENS`], [`STATED_MUSIC`], [`STATED_END`]: the `pause_*` keys the file states.
+    pub pause_stated: u8,
     pub screens: Vec<Screen>,
     pub tracks: Vec<Track>,
     pub playlists: Vec<Playlist>,
@@ -346,6 +378,12 @@ fn unique_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
     id
 }
 
+/// What the game reads as yes: `true`, `1`, `yes`, `on`, any case.
+#[must_use]
+pub fn is_yes(val: &str) -> bool {
+    ["true", "1", "yes", "on"].iter().any(|w| val.eq_ignore_ascii_case(w))
+}
+
 fn parse_screen_key(s: &mut Screen, key: &str, val: &str) {
     match key {
         "layer" => s.layers.push(Layer { file: val.to_owned(), ..Layer::default() }),
@@ -353,6 +391,12 @@ fn parse_screen_key(s: &mut Screen, key: &str, val: &str) {
         "levels" => s.levels = split(val, ','),
         "modes" => s.modes = split(val, ','),
         "weight" => s.weight = atof(val) as f32,
+        "important" => s.important = is_yes(val),
+        "dates" => s.dates = val.to_owned(),
+        "world" => s.world = val.to_owned(),
+        "camera" => s.camera = val.to_owned(),
+        "time" => s.time = val.to_owned(),
+        "weather" => s.weather = val.to_owned(),
         "music" => {
             s.tracks.clear();
             if val.is_empty() || val == "any" {
@@ -475,6 +519,18 @@ impl Screens {
                             "menu_music" => s.only_music[1] = only,
                             "loading_music_end" => s.next_track[0] = next,
                             "menu_music_end" => s.next_track[1] = next,
+                            "pause_screens" => {
+                                s.only_screens[PAUSE_SIDE] = only;
+                                s.pause_stated |= STATED_SCREENS;
+                            }
+                            "pause_music" => {
+                                s.only_music[PAUSE_SIDE] = only;
+                                s.pause_stated |= STATED_MUSIC;
+                            }
+                            "pause_music_end" => {
+                                s.next_track[PAUSE_SIDE] = next;
+                                s.pause_stated |= STATED_END;
+                            }
                             _ => {}
                         }
                     }
@@ -502,21 +558,25 @@ impl Screens {
         s
     }
 
-    /// The lines of `[screens]`: empty when every policy is the default.
+    /// The lines of `[screens]`: empty when every policy is the default. A `pause_*` key is written
+    /// whenever the model states it, whatever its value: left out, it follows the main menu's.
     #[must_use]
     pub fn policy_lines(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if self.only_screens[0] {
-            out.push(row("loading_screens", "only"));
+        let stated = |bit: u8| self.pause_stated & bit != 0;
+        for (side, name) in [(0, "loading"), (1, "menu")] {
+            if self.only_screens[side] {
+                out.push(row(&format!("{name}_screens"), "only"));
+            }
+            if self.only_music[side] {
+                out.push(row(&format!("{name}_music"), "only"));
+            }
         }
-        if self.only_music[0] {
-            out.push(row("loading_music", "only"));
+        if stated(STATED_SCREENS) {
+            out.push(row("pause_screens", if self.only_screens[PAUSE_SIDE] { "only" } else { "mix" }));
         }
-        if self.only_screens[1] {
-            out.push(row("menu_screens", "only"));
-        }
-        if self.only_music[1] {
-            out.push(row("menu_music", "only"));
+        if stated(STATED_MUSIC) {
+            out.push(row("pause_music", if self.only_music[PAUSE_SIDE] { "only" } else { "mix" }));
         }
         if self.next_track[0] {
             out.push(row("loading_music_end", "next"));
@@ -524,7 +584,54 @@ impl Screens {
         if self.next_track[1] {
             out.push(row("menu_music_end", "next"));
         }
+        if stated(STATED_END) {
+            out.push(row("pause_music_end", if self.next_track[PAUSE_SIDE] { "next" } else { "loop" }));
+        }
         out
+    }
+
+    /// Whether a side's screens are this module's alone, as the game reads the file: the pause
+    /// menu follows the main menu unless the file states its own.
+    #[must_use]
+    pub fn only_screens_of(&self, side: usize) -> bool {
+        self.only_screens[self.side_read(side, STATED_SCREENS)]
+    }
+
+    /// Whether a side's music is this module's alone ([`Screens::only_screens_of`]'s rule).
+    #[must_use]
+    pub fn only_music_of(&self, side: usize) -> bool {
+        self.only_music[self.side_read(side, STATED_MUSIC)]
+    }
+
+    /// Whether a side's music goes on to the next track ([`Screens::only_screens_of`]'s rule).
+    #[must_use]
+    pub fn next_track_of(&self, side: usize) -> bool {
+        self.next_track[self.side_read(side, STATED_END)]
+    }
+
+    /// The side whose value a side reads: the pause menu's own when stated, else the main menu's.
+    fn side_read(&self, side: usize, bit: u8) -> usize {
+        match side.min(SIDES - 1) {
+            PAUSE_SIDE if self.pause_stated & bit == 0 => 1,
+            s => s,
+        }
+    }
+
+    /// Whether the pause menu states the policy `bit` itself ([`STATED_SCREENS`], ...).
+    #[must_use]
+    pub fn pause_states(&self, bit: u8) -> bool {
+        self.pause_stated & bit != 0
+    }
+
+    /// The pause menu's key of `bit` left out again: it follows the main menu.
+    pub fn follow_menu(&mut self, bit: u8) {
+        self.pause_stated &= !bit;
+        let slot = match bit {
+            STATED_SCREENS => &mut self.only_screens[PAUSE_SIDE],
+            STATED_MUSIC => &mut self.only_music[PAUSE_SIDE],
+            _ => &mut self.next_track[PAUSE_SIDE],
+        };
+        *slot = false;
     }
 
     /// The lines of a screen's section.
@@ -540,6 +647,12 @@ impl Screens {
         if d.weight != 1.0 {
             out.push(row("weight", &number(d.weight)));
         }
+        if d.important {
+            out.push(row("important", "true"));
+        }
+        if !d.dates.trim().is_empty() {
+            out.push(row("dates", d.dates.trim()));
+        }
         if d.music == "tracks" {
             out.push(row("music", &d.tracks.join(", ")));
         } else if d.music != "any" {
@@ -553,6 +666,13 @@ impl Screens {
                     .map(|(_, n)| n)
                     .collect();
             out.push(row("hide", &names.join(", ")));
+        }
+        for (key, value) in
+            [("world", &d.world), ("camera", &d.camera), ("time", &d.time), ("weather", &d.weather)]
+        {
+            if !value.trim().is_empty() {
+                out.push(row(key, value.trim()));
+            }
         }
         for l in &d.layers {
             out.push(row("layer", &l.file));

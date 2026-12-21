@@ -41,9 +41,9 @@ pub const EXT: &str = "scene";
 /// The header key, and the version this editor writes and the newest it reads.
 pub const HEADER: &str = "scene";
 pub const VERSION: u32 = 3;
-/// The version of a scene that holds nothing of version 3 - a voxel terrain (`voxels.lua`) - and
-/// says so: an editor that knows no voxel terrain opens it as before, and refuses by name the one
-/// it would show without its ground.
+/// The version of a scene that holds nothing of version 3 - a voxel terrain (`voxels.lua`), a decor
+/// model or a camera (`decor.lua`) - and says so: an editor that knows none of them opens it as
+/// before, and refuses by name the one it would show and build without them.
 pub const PLAIN_VERSION: u32 = 2;
 /// The steps that lift an older `.scene` to [`PLAIN_VERSION`]: the first lifts version 1 to 2 (the
 /// scene kind's `KindOps.migrations`, the same list `gz-asset` applies).
@@ -105,7 +105,7 @@ pub struct ClassFile {
     pub lists: &'static [(&'static str, ObjClass)],
 }
 
-pub const CLASS_FILES: [ClassFile; 13] = [
+pub const CLASS_FILES: [ClassFile; 14] = [
     ClassFile { file: "objects.lua", lists: &[("objects", ObjClass::SceneObject)] },
     ClassFile { file: "lights.lua", lists: &[("lights", ObjClass::Light)] },
     ClassFile { file: "glows.lua", lists: &[("glows", ObjClass::Glow)] },
@@ -122,6 +122,7 @@ pub const CLASS_FILES: [ClassFile; 13] = [
     ClassFile { file: "groups.lua", lists: &[("groups", ObjClass::Group)] },
     ClassFile { file: "terrain.lua", lists: &[("terrains", ObjClass::Terrain)] },
     ClassFile { file: "voxels.lua", lists: &[("voxels", ObjClass::Voxel)] },
+    ClassFile { file: "decor.lua", lists: &[("models", ObjClass::Decor), ("cameras", ObjClass::Camera)] },
 ];
 
 /// The file and the list of a class.
@@ -160,6 +161,27 @@ pub fn level_of_readable_file(scene: &std::path::Path) -> Option<String> {
         Some(base) => base.to_owned(),
         None => scene.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     })
+}
+
+/// The names of the cameras a scene file places (its folder's `decor.lua`, list `cameras`), in
+/// their order; none for a scene without them or a file that does not read. Blocking.
+#[must_use]
+pub fn cameras_of_file(scene: &std::path::Path) -> Vec<String> {
+    let Some((file, list)) = file_of(ObjClass::Camera) else { return Vec::new() };
+    let Ok(text) = std::fs::read_to_string(folder_of(scene).join(file)) else { return Vec::new() };
+    let Ok(value) = gz_luadata::parse(&text) else { return Vec::new() };
+    value
+        .get(list)
+        .and_then(Value::as_table)
+        .map(|t| {
+            t.arr
+                .iter()
+                .filter_map(|o| o.get("name").and_then(Value::as_str).map(str::trim))
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// `<dir>\<stem>\`: the scene's folder.
@@ -820,7 +842,8 @@ fn put_dotted(t: &mut Table, key: &str, v: Value) {
 /// The version the `.scene` of a state says: what an editor has to know to open it.
 #[must_use]
 pub fn version_of(s: &SceneState) -> u32 {
-    if s.count(ObjClass::Voxel) > 0 { VERSION } else { PLAIN_VERSION }
+    let newer = [ObjClass::Voxel, ObjClass::Decor, ObjClass::Camera];
+    if newer.into_iter().any(|c| s.count(c) > 0) { VERSION } else { PLAIN_VERSION }
 }
 
 /// The `.scene`'s value of a state: the header, then every key that is not its default.

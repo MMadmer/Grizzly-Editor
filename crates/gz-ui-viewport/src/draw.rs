@@ -42,6 +42,10 @@ const GROUP_SEL: u32 = 0xFF70_70FF;
 /// A glow's romboid, a particle system's cross.
 pub(crate) const GLOW_COLOR: u32 = 0x00FF_8507;
 const PARTICLES_COLOR: u32 = 0xFFFF_EBAA;
+/// A camera's frustum, and the mark of a decor model without its model.
+const CAMERA_COLOR: u32 = 0xFFB0_D8FF;
+/// How far a camera's frustum reaches, metres.
+const CAMERA_REACH: f32 = 0.6;
 
 /// What a frame shows besides the scene's surfaces (the Show pill's switches).
 #[derive(Clone, Debug, Default)]
@@ -188,6 +192,28 @@ fn spawn_label(o: &Object, d: &objects::SpawnData) -> String {
         PointKind::PlayerStart => PLAYER_START_LABEL.to_owned(),
         PointKind::Spawn => o.name.to_string(),
     }
+}
+
+/// A camera as a small frustum from its place along where it looks (its forward axis), 16:9,
+/// with a mark over its top edge that says which way is up.
+fn camera_frustum(h: &mut gz_render::Helpers, rp: &Mat4, fov_deg: f32, c: Color) {
+    let half_h = (fov_deg.to_radians() * 0.5).tan() * CAMERA_REACH;
+    let half_w = half_h * 16.0 / 9.0;
+    let at = |x: f32, y: f32, z: f32| rp.transform_point3(Vec3::new(x, y, z));
+    let eye = at(0.0, 0.0, 0.0);
+    let corners = [
+        at(-half_w, -half_h, CAMERA_REACH),
+        at(half_w, -half_h, CAMERA_REACH),
+        at(half_w, half_h, CAMERA_REACH),
+        at(-half_w, half_h, CAMERA_REACH),
+    ];
+    for (i, corner) in corners.iter().enumerate() {
+        h.line(eye, *corner, c, true);
+        h.line(*corner, corners[(i + 1) % 4], c, true);
+    }
+    let top = at(0.0, half_h * 1.6, CAMERA_REACH);
+    h.line(corners[2], top, c, true);
+    h.line(top, corners[3], c, true);
 }
 
 /// `RP_COLORS[team % 6]` dimmed by the team's number.
@@ -498,6 +524,23 @@ pub fn build(state: &SceneState, lib: &Library, assets: &Assets, opts: &DrawOpti
                 if selected && let Some(b) = world_box(state, lib, o) {
                     selection_box(h, &b, &Mat4::IDENTITY, line(GROUP_SEL));
                 }
+            }
+            ObjData::Decor(_) => {
+                let Some(r) = objects::decor_ref(o) else {
+                    // no model named yet: a mark at its place
+                    h.cross(p, objects::decor::CAMERA_SIZE, true, line(CAMERA_COLOR), true);
+                    continue;
+                };
+                let local = lib.cached(&r).and_then(|l| ga(&l.bounds));
+                let mesh = assets.object(&lib.mesh_key(&r));
+                push(mesh, world, local);
+                if selected {
+                    let b = local.or_else(|| assets.mesh_bounds(mesh)).unwrap_or(Aabb::UNIT);
+                    selection_box(h, &b, &world, Color::WHITE);
+                }
+            }
+            ObjData::Camera(c) => {
+                camera_frustum(h, &rp, c.fov, line(if selected { 0xFFFF_FFFF } else { CAMERA_COLOR }));
             }
             ObjData::Particles(_) => {
                 let c = line(PARTICLES_COLOR);

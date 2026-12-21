@@ -123,6 +123,8 @@ pub fn class_fields(class: ObjClass) -> &'static [Field<Object>] {
         ObjClass::Group => GROUP,
         ObjClass::Terrain => super::terrain::TERRAIN,
         ObjClass::Voxel => super::voxels::VOXEL,
+        ObjClass::Decor => DECOR,
+        ObjClass::Camera => CAMERA,
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => &[],
     }
 }
@@ -887,6 +889,86 @@ static GLOW: &[Field<Object>] = &[
         applies = |o| matches!(&o.data, ObjData::Glow(d) if d.flags & !GLOW_FIXED != 0)
     ),
 ];
+
+// ---------------------------------------------------------------- decor models and cameras
+
+static DECOR: &[Field<Object>] = &[
+    field!(
+        Decor,
+        "visual",
+        "Model",
+        "Decor",
+        "",
+        Ty::Pick("visual"),
+        "",
+        "The model: one of the game's by its name under `meshes` without `.ogf` (`dynamics\\guitar`), or a model asset of the project by its path (`models/guitar.meshasset`). A model nobody has stands nowhere (`S220`).",
+        |d| text(&d.visual),
+        |d, v| d.visual = as_text(v)?
+    ),
+    field!(
+        Decor,
+        "cycle",
+        "Looped Motion",
+        "Decor",
+        "",
+        Ty::Pick("skeletonanims"),
+        "",
+        "One of the model's own motions, played over and over by the game's clock; left out: the model stands still.",
+        |d| text(&d.cycle),
+        |d, v| d.cycle = as_text(v)?
+    ),
+    field!(
+        Decor,
+        "speed",
+        "Speed",
+        "Decor",
+        "",
+        Ty::Number { min: 0.0, max: 10.0, dec: 2 },
+        "1",
+        "How fast the motion plays: 1 as made, 0 stopped.",
+        |d| num(d.speed),
+        |d, v| d.speed = as_f32(v)?.clamp(0.0, crate::objects::decor::DECOR_SPEED_MAX)
+    ),
+    field!(
+        Decor,
+        "parent",
+        "Hangs On",
+        "Decor",
+        "",
+        Ty::Pick("decor"),
+        "",
+        "Another decor model of the scene this one hangs on, by its name: it moves with that model's `bone`. Left out: it stands by itself.",
+        |d| text(&d.parent),
+        |d, v| d.parent = as_text(v)?
+    ),
+    field!(
+        Decor,
+        "bone",
+        "Bone",
+        "Decor",
+        "",
+        Ty::Pick("skeletonbones"),
+        "",
+        "The parent's bone it hangs on. The model stands in the scene where it hangs in the parent's rest pose; the level build writes its place against the bone.",
+        |d| text(&d.bone),
+        |d, v| d.bone = as_text(v)?,
+        applies = |o| matches!(&o.data, ObjData::Decor(d) if !d.parent.is_empty())
+    ),
+];
+
+static CAMERA: &[Field<Object>] = &[field!(
+    Camera,
+    "fov",
+    "Field of View",
+    "Camera",
+    "deg",
+    Ty::Number { min: 5.0, max: 140.0, dec: 1 },
+    "55",
+    "How wide it looks, degrees from top to bottom of the picture.",
+    |d| num(d.fov),
+    |d, v| d.fov =
+        as_f32(v)?.clamp(crate::objects::decor::CAMERA_FOV_MIN, crate::objects::decor::CAMERA_FOV_MAX)
+)];
 
 // ---------------------------------------------------------------- sounds
 

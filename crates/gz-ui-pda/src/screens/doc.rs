@@ -21,9 +21,10 @@ use gz_mod::ManifestService;
 use gz_project::Project;
 use gz_project::tree::EntryKind;
 use gz_screens::model::{
-    HIDE_BAR, HIDE_PERCENT, HIDE_STAGE, HIDE_TIP, LOADING, MENU, PAUSE, RADIO, sanitize,
+    HIDE_BAR, HIDE_PERCENT, HIDE_STAGE, HIDE_TIP, LOADING, MENU, PAUSE, PAUSE_SIDE, RADIO, STATED_END,
+    STATED_MUSIC, STATED_SCREENS, sanitize,
 };
-use gz_screens::{FileKind, Fit, Layer, Playlist, Screen, Screens, Track, file_kind};
+use gz_screens::{FileKind, Fit, Known, Layer, Playlist, Screen, Screens, Track, file_kind};
 use gz_ui::file_dialog::FileRequest;
 use gz_ui::grid::{Grid, chips, number, pick_field, read_only, switch, text_field};
 use gz_ui::list::{NavRowSpec, nav_row};
@@ -72,7 +73,7 @@ enum ThumbSlot {
 /// A picture decoded for a file at its stamp: the texture and its size, `None` when it did not
 /// decode.
 /// The problems read for the manifest and the tree at their revisions.
-type ProblemsRead = ((Rev, Rev), Vec<String>);
+type ProblemsRead = ((Rev, Rev), Vec<String>, Known);
 
 /// What the tracks' sounds are, by name, read for the manifest and the tree at their revisions.
 type Infos = Arc<FxHashMap<String, TrackInfo>>;
@@ -194,6 +195,9 @@ struct Edit {
     rename: Option<(String, String)>,
     /// A level being typed (no list of the game's levels).
     level: String,
+    /// A screen's field being typed (its dates, its time, its camera): `<id>.<key>` and the text,
+    /// saved when the field is left.
+    field: Option<(String, String)>,
     /// The title of a playlist being made, typed in place.
     new_playlist: Option<String>,
     /// A playlist's title being typed: its id and the text.
@@ -212,8 +216,9 @@ pub struct ScreensDoc {
     problems_in: Arc<Mutex<Option<ProblemsRead>>>,
     checking: Arc<AtomicBool>,
     checked_at: Option<Instant>,
-    levels: Arc<Mutex<Option<Option<Vec<String>>>>>,
-    levels_asked: bool,
+    /// What the linked game and the project's scenes say of levels, cameras and weathers; read
+    /// with the problems.
+    known: Option<Known>,
     thumbs: Thumbs,
     edit: Edit,
     picking: Arc<AtomicBool>,
@@ -260,6 +265,45 @@ fn leaf(file: &str) -> &str {
 
 /// The problems of one screen or track, without their code and tag: "screen <id>:" after the
 /// code.
+/// The choice a policy of `side` shows: Mix In / Only Mine (Repeat / Next Track), with As Menu
+/// first on the pause menu - the key left out.
+fn policy_index(s: &Screens, side: usize, bit: u8) -> usize {
+    let on = match bit {
+        STATED_SCREENS => s.only_screens_of(side),
+        STATED_MUSIC => s.only_music_of(side),
+        _ => s.next_track_of(side),
+    };
+    if side != PAUSE_SIDE {
+        usize::from(on)
+    } else if s.pause_states(bit) {
+        1 + usize::from(on)
+    } else {
+        0
+    }
+}
+
+/// The policy of `side` set to the choice [`policy_index`] shows.
+fn set_policy(s: &mut Screens, side: usize, bit: u8, choice: usize) {
+    let on = if side == PAUSE_SIDE {
+        if choice == 0 {
+            s.follow_menu(bit);
+            return;
+        }
+        s.pause_stated |= bit;
+        choice == 2
+    } else {
+        choice == 1
+    };
+    let slot = match bit {
+        STATED_SCREENS => s.only_screens.get_mut(side),
+        STATED_MUSIC => s.only_music.get_mut(side),
+        _ => s.next_track.get_mut(side),
+    };
+    if let Some(slot) = slot {
+        *slot = on;
+    }
+}
+
 fn problems_of<'a>(problems: &'a [String], what: &str, id: &str) -> Vec<(bool, &'a str)> {
     let tag = format!("{what} {id}:");
     problems
@@ -280,6 +324,89 @@ fn row_dot(problems: &[String], what: &str, id: &str) -> Option<Tone> {
     } else {
         Some(Tone::Warning)
     }
+}
+
+/// A text typed into a row and saved when the field is left: `key` names the field among the
+/// tab's. Returns the text to save when it changed.
+fn typed_field(ui: &mut Ui, edit: &mut Edit, key: &str, value: &str) -> Option<String> {
+    let mut t = match &edit.field {
+        Some((k, t)) if k == key => t.clone(),
+        _ => value.to_owned(),
+    };
+    let resp = text_field(ui, &mut t);
+    if resp.changed() {
+        edit.field = Some((key.to_owned(), t.clone()));
+    }
+    if resp.lost_focus() {
+        edit.field = None;
+        let t = t.trim().to_owned();
+        if t != value.trim() {
+            return Some(t);
+        }
+    }
+    None
+}
+
+/// A name picked from `names`, with `none` first (the key left out). Returns the name picked,
+/// empty for `none`.
+fn name_combo(
+    ui: &mut Ui,
+    salt: (&str, &str),
+    shown: &str,
+    none: &'static str,
+    names: &[String],
+    unknown: bool,
+) -> Option<String> {
+    let mut items = vec![gz_ui::pick::PickItem::new("", Tx::from(none))];
+    items.extend(names.iter().map(|n| gz_ui::pick::PickItem::new(n.as_str(), Tx::raw(n.as_str()))));
+    let label = if shown.is_empty() { Tx::from(none) } else { Tx::raw(shown) };
+    let list_salt = ("gz-ui-pda.names", salt.0, salt.1);
+    let mut list = PickList::new(list_salt, &items).current(shown);
+    if names.len() < 12 {
+        list = list.without_search();
+    }
+    let i = Combo::new(("gz-ui-pda.name", salt.0, salt.1), label)
+        .placeholder(shown.is_empty())
+        .warn(unknown)
+        .show(ui, list)?;
+    items.get(i).map(|it| it.id.clone())
+}
+
+/// The sentence under Dates: the days the screen shows on, or why the game would not read them.
+fn dates_line(dates: &str) -> (Tone, Tx<'static>) {
+    const MONTHS: [&str; 12] =
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    if let Some(bad) = gz_screens::validate::bad_dates(dates) {
+        let line = tr!(
+            "The game reads no day in '{bad}': write MM-DD or MM-DD..MM-DD, comma separated.",
+            bad = bad.as_str()
+        );
+        return (Tone::Error, line);
+    }
+    let day = |text: &str| -> Tx<'static> {
+        let mut it = text.trim().split('-').map(|n| n.trim().parse::<u32>().unwrap_or(0));
+        let (m, d) = (it.next().unwrap_or(0), it.next().unwrap_or(0));
+        match MONTHS.get(m.saturating_sub(1) as usize) {
+            Some(month) => tr!("{d} {month}", d = d, month = Tx::ctx("month", month)),
+            None => Tx::raw(d.to_string()),
+        }
+    };
+    let parts: Vec<Tx<'static>> = gz_screens::model::split(dates, ',')
+        .iter()
+        .map(|p| match p.split_once("..") {
+            Some((a, b)) => tr!("from {a} to {b}", a = day(a), b = day(b)),
+            None => tr!("on {day}", day = day(p)),
+        })
+        .collect();
+    let when = match parts.split_last() {
+        None => return (Tone::Muted, Tx::from("Shown on every day.")),
+        Some((last, [])) => last.clone(),
+        Some((last, [first, rest @ ..])) => {
+            let listed = rest.iter().fold(first.clone(), |a, b| tr!("{a}, {b}", a = a, b = b.clone()));
+            tr!("{a} and {b}", a = listed, b = last.clone())
+        }
+    };
+    (Tone::Muted, tr!("Shown {when}.", when = when))
 }
 
 /// What a screen's music is called.
@@ -373,8 +500,7 @@ impl ScreensDoc {
             problems_in: Arc::new(Mutex::new(None)),
             checking: Arc::new(AtomicBool::new(false)),
             checked_at: None,
-            levels: Arc::new(Mutex::new(None)),
-            levels_asked: false,
+            known: None,
             thumbs: Thumbs::default(),
             edit: Edit::default(),
             picking: Arc::new(AtomicBool::new(false)),
@@ -462,9 +588,10 @@ impl ScreensDoc {
                 ed.exec.wake().ping();
             });
         }
-        if let Some((key, list)) = self.problems_in.lock().take() {
+        if let Some((key, list, known)) = self.problems_in.lock().take() {
             self.problems_key = Some(key);
             self.problems = list;
+            self.known = Some(known);
         }
         let tree_rev = Project::of(&self.editor).map_or(Rev::ZERO, |(_, p)| p.tree.rev());
         let key = (rev, tree_rev);
@@ -486,18 +613,11 @@ impl ScreensDoc {
                 session.root.clone(),
             );
             let _task = self.editor.exec.spawn(async move {
-                let list = gz_screens::problems(&ed, root, &m, s).await;
-                *out.lock() = Some((key, list));
+                let known = gz_screens::known(&ed, &root).await;
+                let list = gz_screens::problems_with(&ed, root, &m, s, known.clone()).await;
+                *out.lock() = Some((key, list, known));
                 flag.store(false, Ordering::SeqCst);
                 ed.exec.wake().ping();
-            });
-        }
-        if !self.levels_asked {
-            self.levels_asked = true;
-            let (out, ed) = (self.levels.clone(), self.editor.clone());
-            let _task = self.editor.exec.spawn(async move {
-                let levels = gz_screens::GameLevels::of(&ed).levels(&ed).await;
-                *out.lock() = Some(levels);
             });
         }
     }
@@ -628,7 +748,9 @@ struct Frame<'a> {
     s: &'a Screens,
     mode: &'a str,
     problems: &'a [String],
+    /// The levels a screen may name, when the linked game's are known.
     levels: Option<&'a [String]>,
+    known: Option<&'a Known>,
     view: &'a mut View,
     out: &'a mut Out,
     edit: &'a mut Edit,
@@ -765,19 +887,23 @@ impl Frame<'_> {
         }
         if !self.s.tracks.is_empty() {
             ui.add_space(4.0);
-            let side = self.view.surface.min(1);
-            let mut cur = usize::from(self.s.next_track.get(side).copied().unwrap_or(false));
-            let resp = ui.scope(|ui| segmented(ui, &mut cur, &["Repeat", "Next Track"], None));
+            let side = self.view.surface.min(PAUSE_SIDE);
+            let pause = side == PAUSE_SIDE;
+            let mut cur = policy_index(self.s, side, STATED_END);
+            let labels: &[&str] =
+                if pause { &["As Menu", "Repeat", "Next Track"] } else { &["Repeat", "Next Track"] };
+            let resp = ui.scope(|ui| segmented(ui, &mut cur, labels, None));
             if resp.inner {
-                let next = cur == 1;
                 self.out.changes.push(change(move |s| {
-                    if let Some(slot) = s.next_track.get_mut(side) {
-                        *slot = next;
-                    }
+                    set_policy(s, side, STATED_END, cur);
                     Selection::default()
                 }));
             }
-            resp.response.tip("What happens when a track ends.");
+            resp.response.tip(if pause {
+                "What happens when a track ends. As Menu: what the main menu does."
+            } else {
+                "What happens when a track ends."
+            });
         }
     }
 
@@ -1505,6 +1631,21 @@ impl Frame<'_> {
         let mode = self.mode.to_owned();
         PropertyGrid::new("screen").label_frac(0.28).show(ui, |g: &mut Grid<'_>| {
             g.row("Music", "What plays with this screen. Any Track is the shuffle of this surface; pick tracks to tie them to the screen.", PropFlags::NONE, 0, |ui| self.music_combo(ui, d));
+            g.row("Important", "While it may show, the game draws it instead of the screens that are not important: a holiday's screen over the rest.", PropFlags::INLINE, 0, |ui| {
+                let mut on = d.important;
+                if switch(ui, &mut on).changed() {
+                    self.out.changes.push(set_screen(&id, move |d| d.important = on));
+                }
+            });
+            g.row("Dates", "The days of the year it may show on, by the player's calendar: 12-24..01-07 is a range over the new year, 10-31 one day, comma separated. Empty: every day.", PropFlags::NONE, 0, |ui| {
+                ui.vertical(|ui| {
+                    if let Some(v) = typed_field(ui, self.edit, &format!("{id}.dates"), &d.dates) {
+                        self.out.changes.push(set_screen(&id, move |d| d.dates.clone_from(&v)));
+                    }
+                    let (tone, line) = dates_line(&d.dates);
+                    text::status(ui, tone, line);
+                });
+            });
             g.section("More", false, None, |g| {
                 g.row("Name", "How this screen is called in the list and in other mods' eyes. Letters, digits and _.", PropFlags::NONE, 0, |ui| {
                     let mut text_ = match &self.edit.rename {
@@ -1584,6 +1725,67 @@ impl Frame<'_> {
                         self.out.changes.push(set_screen(&id, move |d| d.weight = v));
                     }
                 });
+                self.world_rows(g, d);
+            });
+        });
+    }
+
+    /// World, Camera, Time and Weather: the level the main menu stands on behind the screen.
+    fn world_rows(&mut self, g: &mut Grid<'_>, d: &Screen) {
+        let id = d.id.clone();
+        let known = self.known;
+        let levels = known.map(Known::levels).unwrap_or_default();
+        g.row("World", "The level the main menu stands on, drawn live behind it with the layers over it: a level of the module or of the linked game. A screen on a level shows on the main menu alone.", PropFlags::NONE, 0, |ui| {
+            let world = d.world.trim();
+            let unknown = !world.is_empty() && known.and_then(|k| k.has_level(world)) == Some(false);
+            if let Some(v) = name_combo(ui, ("world", &id), world, "None", &levels, unknown) {
+                self.out.changes.push(set_screen(&id, move |d| {
+                    d.world.clone_from(&v);
+                    if v.is_empty() {
+                        d.camera.clear();
+                    } else {
+                        d.show = MENU;
+                    }
+                }));
+            }
+        });
+        let on_level = !d.world.trim().is_empty();
+        let cameras = known
+            .and_then(|k| k.cameras.as_ref())
+            .and_then(|c| c.get(&d.world.trim().to_ascii_lowercase()))
+            .cloned()
+            .unwrap_or_default();
+        g.row("Camera", "Where the main menu looks from: a camera of the level's scene (Place > Camera). First Camera: the level's first.", PropFlags::NONE, 0, |ui| {
+            ui.add_enabled_ui(on_level, |ui| {
+                let camera = d.camera.trim();
+                // no camera known: typed
+                if cameras.is_empty() && (!camera.is_empty() || known.is_none()) {
+                    if let Some(v) = typed_field(ui, self.edit, &format!("{id}.camera"), &d.camera) {
+                        self.out.changes.push(set_screen(&id, move |d| d.camera.clone_from(&v)));
+                    }
+                } else {
+                    let unknown = !camera.is_empty() && !cameras.iter().any(|c| c.eq_ignore_ascii_case(camera));
+                    if let Some(v) = name_combo(ui, ("camera", &id), camera, "First Camera", &cameras, unknown) {
+                        self.out.changes.push(set_screen(&id, move |d| d.camera.clone_from(&v)));
+                    }
+                }
+            });
+        });
+        g.row("Time", "The time of day on the level, HH:MM. Empty: the game's.", PropFlags::NONE, 0, |ui| {
+            ui.add_enabled_ui(on_level, |ui| {
+                if let Some(v) = typed_field(ui, self.edit, &format!("{id}.time"), &d.time) {
+                    self.out.changes.push(set_screen(&id, move |d| d.time.clone_from(&v)));
+                }
+            });
+        });
+        let weathers = known.and_then(|k| k.weathers.clone()).unwrap_or_default();
+        g.row("Weather", "The weather on the level: one of the linked game's or the module's. The Game's: the weather the game runs at the moment.", PropFlags::NONE, 0, |ui| {
+            ui.add_enabled_ui(on_level, |ui| {
+                let weather = d.weather.trim();
+                let unknown = !weather.is_empty() && known.and_then(|k| k.has_weather(weather)) == Some(false);
+                if let Some(v) = name_combo(ui, ("weather", &id), weather, "The Game's", &weathers, unknown) {
+                    self.out.changes.push(set_screen(&id, move |d| d.weather.clone_from(&v)));
+                }
             });
         });
     }
@@ -1780,18 +1982,24 @@ impl Document for ScreensDoc {
         let ctx = cx.ctx.clone();
         let (surface, status) = {
             let v = self.tab.v.lock();
-            (v.surface.min(1), v.status.clone())
+            (v.surface.min(PAUSE_SIDE), v.status.clone())
         };
-        let (have, only_s, only_m) = self.local.as_ref().map_or((false, false, false), |l| {
-            (
-                l.have,
-                l.s.only_screens.get(surface).copied().unwrap_or(false),
-                l.s.only_music.get(surface).copied().unwrap_or(false),
-            )
+        let pause = surface == PAUSE_SIDE;
+        let (have, only_s, only_m) = self.local.as_ref().map_or((false, 0, 0), |l| {
+            (l.have, policy_index(&l.s, surface, STATED_SCREENS), policy_index(&l.s, surface, STATED_MUSIC))
         });
+        let choices: &[&str] =
+            if pause { &["As Menu", "Mix In", "Only Mine"] } else { &["Mix In", "Only Mine"] };
         tb.group(2);
         let mut sfc = surface;
-        if tb.segmented("surface", "Surface", &mut sfc, &["Loading", "Menu"], "Which screens to edit", true) {
+        if tb.segmented(
+            "surface",
+            "Surface",
+            &mut sfc,
+            &["Loading", "Menu", "Pause"],
+            "Which screens to edit: the loading screen, the main menu, the menu over a loaded level",
+            true,
+        ) {
             let mut v = self.tab.v.lock();
             v.surface = sfc;
             v.sel_layer = -1;
@@ -1799,39 +2007,41 @@ impl Document for ScreensDoc {
         tb.separator();
         tb.group(1);
         caption(tb, &ctx, "screens_caption", "Screens");
-        let mut screens = usize::from(only_s);
+        let mut screens = only_s;
         if tb.segmented(
             "policy_screens",
             "Screens",
             &mut screens,
-            &["Mix In", "Only Mine"],
-            "Mix In: yours come up among the game's and other mods'. Only Mine: nobody else's are shown.",
+            choices,
+            if pause {
+                "As Menu: what the main menu does. Mix In: yours come up among the game's and other mods'. Only Mine: nobody else's are shown."
+            } else {
+                "Mix In: yours come up among the game's and other mods'. Only Mine: nobody else's are shown."
+            },
             have,
         ) {
-            let only = screens == 1;
             self.apply(change(move |s| {
-                if let Some(slot) = s.only_screens.get_mut(surface) {
-                    *slot = only;
-                }
+                set_policy(s, surface, STATED_SCREENS, screens);
                 Selection::default()
             }));
         }
         tb.group(1);
         caption(tb, &ctx, "music_caption", "Music");
-        let mut music = usize::from(only_m);
+        let mut music = only_m;
         if tb.segmented(
             "policy_music",
             "Music",
             &mut music,
-            &["Mix In", "Only Mine"],
-            "Mix In: yours plays among the game's and other mods'. Only Mine: nobody else's is played, and no tracks of yours means silence.",
+            choices,
+            if pause {
+                "As Menu: what the main menu does. Mix In: yours plays among the game's and other mods'. Only Mine: nobody else's is played, and no tracks of yours means silence."
+            } else {
+                "Mix In: yours plays among the game's and other mods'. Only Mine: nobody else's is played, and no tracks of yours means silence."
+            },
             have,
         ) {
-            let only = music == 1;
             self.apply(change(move |s| {
-                if let Some(slot) = s.only_music.get_mut(surface) {
-                    *slot = only;
-                }
+                set_policy(s, surface, STATED_MUSIC, music);
                 Selection::default()
             }));
         }
@@ -1875,7 +2085,8 @@ impl Document for ScreensDoc {
             return;
         }
         let tree = Project::of(&self.editor).ok().map(|(_, p)| p.tree.snapshot());
-        let levels = self.levels.lock().clone().flatten();
+        let known = self.known.clone();
+        let levels = known.as_ref().filter(|k| k.game_levels.is_some()).map(Known::levels);
         let mut view = self.tab.v.lock().clone();
         let infos = self.infos(&local.s, local.rev);
         let before = view.clone();
@@ -1889,6 +2100,7 @@ impl Document for ScreensDoc {
                 mode: &local.mode,
                 problems: &self.problems,
                 levels: levels.as_deref(),
+                known: known.as_ref(),
                 view: &mut view,
                 out: &mut out,
                 edit: &mut self.edit,

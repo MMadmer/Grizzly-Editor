@@ -533,8 +533,8 @@ A change of plan is a change of its document first.
 - **A height map is a picture of the project** (a 16-bit PNG, a TIFF, `.r16` / `.r32` / `.raw`), copied beside the scene
   by `scene.voxels action=import` and laid by a `heightmap` edit with its low and high; changed, it makes the ground
   again by itself. It does not ship, like every file of a scene.
-- **The scene's header says version 3 only when the scene has a voxel terrain**: every other scene stays readable by the
-  released editors (`PLAIN_VERSION`).
+- **The scene's header says version 3 only when the scene has a voxel terrain, a decor model or a camera**: every other
+  scene stays readable by the released editors (`PLAIN_VERSION`).
 - **The build** writes `level.voxels` and the light's ground (`build.ground`), compiles `level.details` on it and gives
   `level.ai` (version 13) a node in every cell, spares without links where nobody can stand yet: digging changes links
   and heights, never ids. The ground is no part of `build.prj`, so a stroke never makes the geometry stale.

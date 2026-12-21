@@ -88,7 +88,7 @@ fn the_screens_are_the_readers_keys() {
         .filter_map(|r| r.split_once('"'))
         .filter(|(name, after)| {
             after.starts_with(" =>")
-                && ["loading", "menu"].iter().any(|p| {
+                && ["loading", "menu", "pause"].iter().any(|p| {
                     name.strip_prefix(p)
                         .and_then(|s| s.strip_prefix('_'))
                         .is_some_and(|s| matches!(s, "screens" | "music" | "music_end"))
@@ -157,13 +157,13 @@ fn the_values_the_check_takes_are_the_values_the_readers_give_a_meaning() {
 
     // [screens]: only and next are the words that change anything
     let screens = |text: &str| gz_screens::Screens::parse(&ManifestDoc::parse(text));
-    for (key, at) in [("loading_screens", 0), ("menu_screens", 1)] {
+    for (key, at) in [("loading_screens", 0), ("menu_screens", 1), ("pause_screens", 2)] {
         assert_eq!(words("screens", key), ["mix", "only"]);
         let on = screens(&format!("[screens]\r\n{key} = only\r\n"));
         let off = screens(&format!("[screens]\r\n{key} = mix\r\n"));
         assert!(on.only_screens[at] && !off.only_screens[at], "{key}");
     }
-    for (key, at) in [("loading_music_end", 0), ("menu_music_end", 1)] {
+    for (key, at) in [("loading_music_end", 0), ("menu_music_end", 1), ("pause_music_end", 2)] {
         assert_eq!(words("screens", key), ["loop", "next"]);
         assert!(screens(&format!("[screens]\r\n{key} = next\r\n")).next_track[at], "{key}");
     }

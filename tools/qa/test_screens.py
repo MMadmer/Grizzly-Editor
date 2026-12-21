@@ -16,6 +16,10 @@
   S  a sound asset: copyrighted and streamer checked (a copyrighted replacement is an error); the module build ships
      the baked sound with its description holding both keys and a mod.ltx whose track says sound
   T  the tab: a copyrighted track and a playlist audited and pictured at both sizes, English and Russian, dark and light
+  P  the pause menu and the screens' rules: the pause pair said or following the main menu's, a pause screen, an
+     important screen with its days, a screen on a level with its time, its camera and its weather; what the game
+     would drop is refused by name before anything is written; the warnings at their lines; the tab's Pause surface
+     audited in Russian
 
     python tools/qa/test_screens.py --project <project> [--shots <dir>]
 """
@@ -252,6 +256,7 @@ def run(ctx: qa.Run) -> None:
         phase_r(project, outside, mod)
         phase_s(project, target, mod)
         phase_t(shots)
+        phase_p(project, mod, shots)
         qa.stalls()
     finally:
         editor.close()
@@ -498,6 +503,84 @@ def phase_t(shots: str | None) -> None:
     a = cmd("preview.sound", open=True, path="sounds/night road.sndasset")
     check(a.get("ok") and a.get("active") and a.get("copyrighted") is True, "T the track's sound opens in the Sound tab", qa.short(a))
     qa.shot(shots, "screens_open_sound")
+
+
+def phase_p(project: str, mod: str, shots: str | None) -> None:
+    import re
+    # the pause menu says its own policy, or follows the main menu's key by key
+    cmd("screens.set", action="policy", surface="menu", screens="only", music="mix", end="loop")
+    a = cmd("screens.set", action="policy", surface="pause", music="only", end="next")
+    pause = (a.get("policy") or {}).get("pause") or {}
+    check(a.get("ok") and pause.get("music") == "only" and pause.get("end") == "next" and pause.get("screens") == "only"
+          and sorted(pause.get("stated") or []) == ["end", "music"],
+          "P the pause pair is said on its own, and what it does not say follows the main menu", pause)
+    body = text(mod)
+    check(re.search(r"^pause_music\s*=\s*only", body, re.M) and re.search(r"^pause_music_end\s*=\s*next", body, re.M)
+          and not re.search(r"^pause_screens", body, re.M), "P mod.ltx holds only the pause keys said", body[:400])
+    a = cmd("screens.set", action="policy", surface="pause", music="menu")
+    pause = (a.get("policy") or {}).get("pause") or {}
+    check(a.get("ok") and pause.get("music") == "mix" and pause.get("stated") == ["end"]
+          and not re.search(r"^pause_music\s", text(mod), re.M),
+          "P the word menu takes the pause key away: it follows the main menu again", pause)
+
+    # a pause screen, an important one with its days
+    a = cmd("screens.set", action="screen_add", id="qa_pause", show="pause", file="art/back.dds")
+    s = screens(a).get("qa_pause", {})
+    check(a.get("ok") and s.get("show") == "pause", "P a screen shows on the pause menu", s)
+    a = cmd("screens.set", action="screen_set", id="qa_pause", important=True, dates="12-24..01-07, 04-01")
+    s = screens(a).get("qa_pause", {})
+    body = text(mod)
+    check(a.get("ok") and s.get("important") is True and s.get("dates") == "12-24..01-07, 04-01"
+          and re.search(r"^important\s*=\s*true", body, re.M) and re.search(r"^dates\s*=\s*12-24\.\.01-07, 04-01", body, re.M),
+          "P important and the days it is shown on reach the answer and mod.ltx", s)
+    before = text(mod)
+    for params, says in (({"dates": "13-01"}, "13-01"), ({"time": "25:00"}, "25:00"), ({"world": "no such level"}, "no such level"),
+                         ({"world": "l01_escapes"}, "l01_escape")):
+        a = cmd("screens.set", action="screen_set", id="qa_pause", **params)
+        check(not a.get("ok") and says in a.get("error", "") and text(mod) == before,
+              "P what the game would drop is refused by name, nothing written: %s" % json.dumps(params), a)
+
+    # a screen on a level: the main menu's alone, its time, a camera the module has not got, a weather the game lacks
+    a = cmd("screens.set", action="screen_add", id="qa_vista", world="l01_escape", time="06:30")
+    s = screens(a).get("qa_vista", {})
+    check(a.get("ok") and s.get("world") == "l01_escape" and s.get("time") == "06:30" and s.get("show") == "menu",
+          "P a screen on a level shows on the main menu, at its time", s)
+    a = cmd("screens.set", action="screen_set", id="qa_vista", weather="qa_no_such_weather")
+    check(not a.get("ok") and "qa_no_such_weather" in a.get("error", ""), "P a weather the game lacks is refused by name", a)
+    a = cmd("screens.set", action="screen_set", id="qa_vista", camera="qa_gate", show="loading,menu")
+    probs = a.get("problems") or []
+    check(a.get("ok") and any(p.startswith("W425") and "qa_gate" in p for p in probs) and any(p.startswith("W421") for p in probs)
+          and not any(p.startswith("W406") and "qa_vista" in p for p in probs),
+          "P a camera the module's level has not got and a screen on a level on other surfaces are warnings; no layer is none",
+          [p for p in probs if "qa_vista" in p])
+    checked = cmd("asset.check", path="mod.ltx")
+    rows = json.dumps(checked)
+    check("W425" in rows and "W421" in rows, "P the check of mod.ltx says them at their lines", qa.short(checked)[:400])
+    cmd("screens.set", action="screen_set", id="qa_vista", show="menu", camera="")
+    page = cmd("asset.reference", kind="manifest").get("text", "")
+    check(all(k in page for k in ("pause_screens", "pause_music_end", "important", "dates", "world", "camera", "weather")),
+          "P the manifest's page says every new key", page[:200])
+
+    # the tab: the Pause surface, in Russian too
+    v = cmd("screens.view", open=True, surface="pause", screen="qa_pause")
+    check(v.get("ok") and v.get("surface") == "pause", "P screens.view shows the Pause surface", v)
+    for lang in ("en", "ru"):
+        cmd("app.prefs", action="set", key="language", value=lang)
+        qa.until(lambda: not cmd("ui.audit", id="screens").get("loading"), 10)
+        a = cmd("ui.audit", id="screens")
+        missing = [m.get("label") for m in a.get("untranslated") or []] if lang == "ru" else []
+        check(a.get("ok") and not a.get("escaped") and not missing, "P the Pause surface in %s: nothing escapes, every text translated" % lang,
+              qa.short({"escaped": (a.get("escaped") or [])[:3], "untranslated": missing[:8]}))
+        qa.shot(shots, "screens_pause_%s" % lang)
+    cmd("screens.view", screen="qa_vista", surface="menu")
+    cmd("app.prefs", action="set", key="language", value="ru")
+    a = cmd("ui.audit", id="screens")
+    missing = [m.get("label") for m in a.get("untranslated") or []]
+    check(a.get("ok") and not missing, "P a screen on a level reads in Russian", qa.short(missing[:8]))
+    qa.shot(shots, "screens_world_ru")
+    cmd("app.prefs", action="set", key="language", value="en")
+    cmd("screens.set", action="screen_remove", id="qa_pause")
+    cmd("screens.set", action="screen_remove", id="qa_vista")
 
 
 def main() -> int:

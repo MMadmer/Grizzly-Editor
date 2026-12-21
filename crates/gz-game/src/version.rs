@@ -74,9 +74,27 @@ pub mod words {
     /// It loads a level's voxel terrain (`level.voxels`) and a module's changes of one
     /// (`levels\<level>\overlay.voxels`).
     pub const VOXEL_TERRAIN: &str = "voxel-terrain";
+    /// It shows the decor models and the cameras of a level's `overlay.things` (`[model:]`,
+    /// `[camera:]`).
+    pub const LEVEL_MODELS: &str = "level-models";
+    /// It takes a module's pause menu screens and music, its important screens and the days a
+    /// screen is shown on (`pause_*`, `important`, `dates` of `mod.ltx`).
+    pub const SCREEN_RULES: &str = "screen-rules";
+    /// It shows a level of the game behind the main menu (a screen's `world`).
+    pub const MENU_WORLDS: &str = "menu-worlds";
     /// Every word the editor knows, in the order above.
-    pub const ALL: [&str; 7] =
-        [IN_PLACE, LONG_PATHS, LEVEL_PIECES, LEVEL_CUTS, AI_EDITS, ASSET_DESCRIPTIONS, VOXEL_TERRAIN];
+    pub const ALL: [&str; 10] = [
+        IN_PLACE,
+        LONG_PATHS,
+        LEVEL_PIECES,
+        LEVEL_CUTS,
+        AI_EDITS,
+        ASSET_DESCRIPTIONS,
+        VOXEL_TERRAIN,
+        LEVEL_MODELS,
+        SCREEN_RULES,
+        MENU_WORLDS,
+    ];
 }
 
 /// What of a game folder is its program: the engines a folder is looked into for (the linked
@@ -109,6 +127,51 @@ pub fn game_states(game: &std::path::Path, programs: &GamePrograms, word: &str) 
     let says = |p: &std::path::Path| words_of(p).iter().any(|w| w == word);
     programs.engines.iter().map(|e| game.join(e)).find(|p| p.is_file()).is_some_and(|exe| says(&exe))
         && programs.stating.iter().all(|l| says(&game.join(l)))
+}
+
+/// The words of the game's programs, each program read once as it lies on the disk: read again
+/// only when its size or its time changed. A program of the game is tens of megabytes, and a
+/// surface asks on every check.
+#[derive(Default)]
+pub struct GameWords {
+    seen: parking_lot::Mutex<std::collections::HashMap<std::path::PathBuf, Seen>>,
+}
+
+/// A program's words with its size and time when they were read.
+struct Seen {
+    len: u64,
+    time: Option<std::time::SystemTime>,
+    words: std::sync::Arc<[String]>,
+}
+
+impl GameWords {
+    #[must_use]
+    pub fn of(editor: &gz_editor::Editor) -> std::sync::Arc<Self> {
+        editor.services.get_or_init(Self::default)
+    }
+
+    /// [`game_states`], each program read once while it stays the same file. Blocking.
+    #[must_use]
+    pub fn states(&self, game: &std::path::Path, programs: &GamePrograms, word: &str) -> bool {
+        let says = |p: &std::path::Path| self.words(p).iter().any(|w| w == word);
+        programs.engines.iter().map(|e| game.join(e)).find(|p| p.is_file()).is_some_and(|exe| says(&exe))
+            && programs.stating.iter().all(|l| says(&game.join(l)))
+    }
+
+    fn words(&self, program: &std::path::Path) -> std::sync::Arc<[String]> {
+        let Ok(meta) = std::fs::metadata(program) else { return std::sync::Arc::from([]) };
+        let stamp = (meta.len(), meta.modified().ok());
+        if let Some(seen) = self.seen.lock().get(program)
+            && (seen.len, seen.time) == stamp
+        {
+            return seen.words.clone();
+        }
+        let words: std::sync::Arc<[String]> = words_of(program).into();
+        self.seen
+            .lock()
+            .insert(program.to_path_buf(), Seen { len: stamp.0, time: stamp.1, words: words.clone() });
+        words
+    }
 }
 
 /// The version of the game in `game`: its engine's file version, `None` without an engine or a
@@ -170,7 +233,7 @@ mod tests {
         assert!(!game_states(&dir, &P, words::AI_EDITS));
         assert_eq!(game_version(&dir, &P).as_deref(), Some("1.7.3"));
         assert!(!game_states(&dir.join("none"), &P, words::ASSET_DESCRIPTIONS));
-        assert_eq!(words::ALL.len(), 7);
+        assert_eq!(words::ALL.len(), 10);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

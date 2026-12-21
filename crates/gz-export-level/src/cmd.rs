@@ -143,12 +143,13 @@ async fn run_spawn(
     };
     // whether the game loads a module's piece of a level: its static objects then go there
     let game_root = gz_project::Project::of(editor).map(|(_, p)| p.game_root()).unwrap_or_default();
+    let root_of_game = game_root.clone();
     let statics_in_piece = !game_root.is_empty()
         && editor
             .exec
             .io(move || {
                 gz_game::version::game_states(
-                    std::path::Path::new(&game_root),
+                    std::path::Path::new(&root_of_game),
                     &gz_game::version::LINKED_GAME,
                     gz_game::version::words::LEVEL_PIECES,
                 )
@@ -217,7 +218,24 @@ async fn run_spawn(
     let mut left_out = Vec::new();
     if mirror {
         let over = if of_game { crate::things::Over::Game } else { crate::things::Over::Own };
-        let made = crate::things::text(&c.snap, over);
+        // the decor models read their models (a bone, a published name) on the IO pool
+        let (snap, lib, game_root) = (c.snap.clone(), library_of(c), game_root.clone());
+        let made = editor
+            .exec
+            .io(move || {
+                let models_shown = !game_root.is_empty()
+                    && gz_game::version::game_states(
+                        std::path::Path::new(&game_root),
+                        &gz_game::version::LINKED_GAME,
+                        crate::things::MODELS_ABILITY,
+                    );
+                let models: &dyn crate::things::Models = match &lib {
+                    Some(l) => &**l,
+                    None => &crate::things::NoModels,
+                };
+                crate::things::text_with(&snap, over, &crate::things::Options { models, models_shown })
+            })
+            .await;
         if let Some(t) = &made {
             things = t.counts;
             left_out.clone_from(&t.warnings);
@@ -276,6 +294,11 @@ async fn run_spawn(
         }
     }
     Ok(SpawnRun { bake, path, things, left_out })
+}
+
+/// The open scene's library, which the decor models' models are read through.
+fn library_of(c: &Ctx) -> Option<Arc<gz_scene::library::Library>> {
+    c.session.services.get::<gz_scene::SceneService>().map(|svc| svc.library.clone())
 }
 
 /// The spawn layer of the selection (or the objects named, or the whole scene), merged into the

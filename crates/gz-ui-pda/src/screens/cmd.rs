@@ -67,7 +67,7 @@ pub struct ViewParams {
     /// Brings the tab up.
     #[serde(default)]
     open: bool,
-    /// The surface the tab shows: loading or menu.
+    /// The surface the tab shows: loading, menu or pause.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     surface: Option<String>,
     /// Selects a screen.
@@ -110,7 +110,11 @@ pub async fn screens_view(editor: Arc<Editor>, p: ViewParams, _origin: Origin) -
     if let Some(tab) = &tab {
         let mut v = tab.v.lock();
         if let Some(s) = arg(&args, "surface") {
-            v.surface = usize::from(s == "menu");
+            v.surface = match s.as_str() {
+                "menu" => 1,
+                "pause" => 2,
+                _ => 0,
+            };
         }
         if let Some(s) = arg(&args, "screen") {
             v.sel_screen = s;
@@ -163,11 +167,16 @@ pub async fn screens_view(editor: Arc<Editor>, p: ViewParams, _origin: Origin) -
         "tab": "screens",
         "open": v.open,
         "active": active,
-        "surface": if v.surface == 1 { "menu" } else { "loading" },
+        "surface": surface_name(v.surface),
         "screen": v.sel_screen,
         "track": v.sel_track,
         "playlist": v.sel_playlist,
         "layer": if tab.is_some() { v.sel_layer } else { -1 },
         "status": v.status,
     }))
+}
+
+/// The word `surface` takes for the tab's side.
+fn surface_name(surface: usize) -> &'static str {
+    ["loading", "menu", "pause"].get(surface).copied().unwrap_or("loading")
 }

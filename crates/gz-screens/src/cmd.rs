@@ -4,7 +4,7 @@
 //! put where they go).
 //! `screens.view` is the tab's. An agent may equally edit `mod.ltx` itself.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
@@ -23,9 +23,11 @@ use serde_json::{Map, Value, json};
 
 use crate::import::{FileKind, file_kind, import, is_music, stem};
 use crate::model::{
-    Fit, HIDE_BAR, HIDE_PERCENT, HIDE_STAGE, HIDE_TIP, LOADING, Layer, MENU, Order, PAUSE, Playlist, RADIO,
-    Screen, Screens, Track, atof, sanitize, scan_floats, split,
+    Fit, HIDE_BAR, HIDE_PERCENT, HIDE_STAGE, HIDE_TIP, LOADING, Layer, MENU, Order, PAUSE, PAUSE_SIDE,
+    Playlist, RADIO, STATED_END, STATED_MUSIC, STATED_SCREENS, Screen, Screens, Track, atof, sanitize,
+    scan_floats, split,
 };
+use crate::validate::{Abilities, Known, MENU_WORLDS, SCREEN_RULES, bad_dates, plain_level, time_reads};
 
 pub fn register(reg: &mut Registry) {
     reg.area(
@@ -60,13 +62,16 @@ pub fn register(reg: &mut Registry) {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum SetAction {
-    /// What a surface's screens and music do with the game's own: `surface`, `screens` (only or
-    /// mix), `music` (only or mix), `end` (loop or next). `surface=radio` takes `music` alone:
-    /// only makes this module's radio tracks the radios' whole common music.
+    /// What a surface's screens and music do with the game's own: `surface` (loading, menu, pause
+    /// or radio), `screens` (only or mix), `music` (only or mix), `end` (loop or next). On the pause
+    /// menu each takes `menu` too: the key is left out and the pause menu follows the main menu's.
+    /// `surface=radio` takes `music` alone: only makes this module's radio tracks the radios' whole
+    /// common music.
     Policy,
     /// A new screen `id` (made unique) with the screen's fields, and a first layer with `file`.
     ScreenAdd,
-    /// Changes the screen `id`: show, levels, modes, weight, music, hide, new_id.
+    /// Changes the screen `id`: show, levels, modes, weight, important, dates, music, hide, world,
+    /// camera, time, weather, new_id.
     ScreenSet,
     /// Removes the screen `id`.
     ScreenRemove,
@@ -109,16 +114,17 @@ struct SetParams {
     /// id, made of a-z, 0-9 and _ (anything else becomes _).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     id: Option<String>,
-    /// Policy: loading, menu or radio.
+    /// Policy: loading, menu (the main menu), pause (the menu over a loaded level) or radio.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     surface: Option<String>,
-    /// Policy: only (the module's screens alone) or mix.
+    /// Policy: only (the module's screens alone) or mix; on the pause menu also menu (as the main
+    /// menu's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     screens: Option<String>,
     /// Policy: only or mix. A screen: any, none, video, or the tracks it plays (comma separated).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     music: Option<String>,
-    /// Policy: loop or next (what the music does at the end of a track).
+    /// Policy: loop or next (what the music does at the end of a track); on the pause menu also menu.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     end: Option<String>,
     /// A screen: the surfaces it shows on (loading, menu, pause).
@@ -136,6 +142,28 @@ struct SetParams {
     /// A screen: what of the game's loading screen it hides (bar, percent, stage, tip).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hide: Option<String>,
+    /// A screen: whether the module cares that it is seen (true: it comes before every screen that
+    /// does not; false, the default: drawn at random among them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    important: Option<bool>,
+    /// A screen: the days it shows on by the player's clock, MM-DD..MM-DD ranges and MM-DD days,
+    /// comma separated (a range may cross the new year); empty: every day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dates: Option<String>,
+    /// A screen: the level the main menu stands on under its layers (a level of the module's own or
+    /// of the linked game); empty: none. A screen with a level shows on the main menu only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    world: Option<String>,
+    /// A screen with a level: the [camera:<name>] of that level's overlay.things it looks from;
+    /// empty: the level's first camera.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera: Option<String>,
+    /// A screen with a level: the level's time of day, HH:MM; empty: the player's clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    time: Option<String>,
+    /// A screen with a level: a weather of the game (or of the module); empty: the one the game runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    weather: Option<String>,
     /// A screen: its new id, made of a-z, 0-9 and _ (anything else becomes _).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     new_id: Option<String>,
@@ -255,19 +283,108 @@ pub async fn issues(
     manifest: &Arc<ManifestService>,
     s: Screens,
 ) -> Vec<Issue> {
-    let levels = GameLevels::of(editor).levels(editor).await;
+    let known = known(editor, &root).await;
+    issues_with(editor, root, manifest, s, known).await
+}
+
+/// [`issues`] against what is known already ([`known`]).
+pub async fn issues_with(
+    editor: &Arc<Editor>,
+    root: PathBuf,
+    manifest: &Arc<ManifestService>,
+    s: Screens,
+    known: Known,
+) -> Vec<Issue> {
     let manifest = manifest.clone();
     let sounds = Sounds::now(editor).await;
     editor
         .exec
         .io(move || {
-            crate::validate::issues(
-                &root,
-                &s,
-                &|rel| manifest.outside_build(rel),
-                levels.as_deref(),
-                &|name| sounds.facts(name),
-            )
+            crate::validate::issues(&root, &s, &|rel| manifest.outside_build(rel), &known, &|name| {
+                sounds.facts(name)
+            })
+        })
+        .await
+}
+
+/// What the linked game and the project at `root` say of the levels a screen may stand on, their
+/// cameras, the weathers and the game's abilities. The project's scenes and the game's abilities
+/// are read on the IO pool.
+pub async fn known(editor: &Arc<Editor>, root: &Path) -> Known {
+    let game_levels = GameLevels::of(editor).levels(editor).await;
+    let link = gz_game::GameLink::of(editor).ok();
+    let game_root = link.as_ref().map(|l| l.root()).filter(|r| !r.is_empty());
+    let files = match &link {
+        Some(l) => l.files().await.ok(),
+        None => None,
+    };
+    let scenes: Vec<PathBuf> = Project::of(editor)
+        .ok()
+        .map(|(_, p)| {
+            let base = PathBuf::from(p.root());
+            p.tree.snapshot().files_with_extension("scene").iter().map(|r| r.to_fs(&base)).collect()
+        })
+        .unwrap_or_default();
+    let root = root.to_path_buf();
+    let game_words = gz_game::version::GameWords::of(editor);
+    editor
+        .exec
+        .io(move || {
+            let mut k =
+                Known { game_levels, cameras: Some(std::collections::BTreeMap::new()), ..Known::default() };
+            let own = |name: String, k: &mut Known| {
+                if !name.is_empty() && !k.own_levels.iter().any(|l| l.eq_ignore_ascii_case(&name)) {
+                    k.own_levels.push(name);
+                }
+            };
+            for scene in &scenes {
+                let level = gz_scene::format::level_of_file(scene);
+                if gz_scene::format::base_of_file(scene).is_none() {
+                    own(level.clone(), &mut k);
+                }
+                if let Some(cameras) = &mut k.cameras {
+                    cameras
+                        .entry(level.to_ascii_lowercase())
+                        .or_default()
+                        .extend(gz_scene::format::cameras_of_file(scene));
+                }
+            }
+            // a level the module built has its folder whether its scene is here or not
+            if let Ok(dirs) = std::fs::read_dir(root.join("gamedata").join("levels")) {
+                for d in dirs.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
+                    own(d.file_name().to_string_lossy().into_owned(), &mut k);
+                }
+            }
+            k.weathers = files.map(|files| {
+                let dir = "configs/environment/weathers/";
+                let mut names: Vec<String> = files
+                    .find("configs/environment/weathers", "ltx")
+                    .into_iter()
+                    .filter_map(|f| {
+                        f.path
+                            .strip_prefix(dir)
+                            .filter(|rest| !rest.contains('/'))
+                            .map(|rest| rest.trim_end_matches(".ltx").to_owned())
+                    })
+                    .collect();
+                let mine = root.join("gamedata").join("configs").join("environment").join("weathers");
+                if let Ok(entries) = std::fs::read_dir(mine) {
+                    names.extend(entries.flatten().filter_map(|e| {
+                        let name = e.file_name().to_string_lossy().into_owned();
+                        let stem = name.strip_suffix(".ltx").or_else(|| name.strip_suffix(".LTX"))?;
+                        Some(stem.to_owned())
+                    }));
+                }
+                names.sort_by_key(|n| n.to_ascii_lowercase());
+                names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+                names
+            });
+            k.abilities = game_root.map(|game| {
+                let says =
+                    |word: &str| game_words.states(Path::new(&game), &gz_game::version::LINKED_GAME, word);
+                Abilities { screen_rules: says(SCREEN_RULES), menu_worlds: says(MENU_WORLDS) }
+            });
+            k
         })
         .await
 }
@@ -373,6 +490,17 @@ pub async fn problems(
     s: Screens,
 ) -> Vec<String> {
     issues(editor, root, manifest, s).await.iter().map(Issue::line).collect()
+}
+
+/// [`problems`] against what is known already ([`known`]).
+pub async fn problems_with(
+    editor: &Arc<Editor>,
+    root: PathBuf,
+    manifest: &Arc<ManifestService>,
+    s: Screens,
+    known: Known,
+) -> Vec<String> {
+    issues_with(editor, root, manifest, s, known).await.iter().map(Issue::line).collect()
 }
 
 struct ScreensCheck;
@@ -527,10 +655,19 @@ pub fn track_facts(s: &Screens, sounds: &Sounds) -> TrackFacts {
 #[must_use]
 pub fn answer(s: &Screens, problems: &[String], facts: &TrackFacts) -> Value {
     let side = |i: usize| {
-        let pick = |v: &[bool; 2], yes: &str, no: &str| {
-            if v.get(i).copied().unwrap_or(false) { yes.to_owned() } else { no.to_owned() }
-        };
-        json!({ "screens": pick(&s.only_screens, "only", "mix"), "music": pick(&s.only_music, "only", "mix"), "end": pick(&s.next_track, "next", "loop") })
+        let pick = |v: bool, yes: &str, no: &str| if v { yes.to_owned() } else { no.to_owned() };
+        let mut o = json!({ "screens": pick(s.only_screens_of(i), "only", "mix"), "music": pick(s.only_music_of(i), "only", "mix"), "end": pick(s.next_track_of(i), "next", "loop") });
+        // the pause menu follows the main menu in what the module does not say
+        if i == PAUSE_SIDE {
+            let stated: Vec<&str> =
+                [("screens", STATED_SCREENS), ("music", STATED_MUSIC), ("end", STATED_END)]
+                    .into_iter()
+                    .filter(|(_, bit)| s.pause_states(*bit))
+                    .map(|(k, _)| k)
+                    .collect();
+            o["stated"] = json!(stated);
+        }
+        o
     };
     let screens: Vec<Value> = s
         .screens
@@ -542,6 +679,12 @@ pub fn answer(s: &Screens, problems: &[String], facts: &TrackFacts) -> Value {
             o.insert("levels".into(), json!(d.levels));
             o.insert("modes".into(), json!(d.modes));
             o.insert("weight".into(), json_number(d.weight));
+            o.insert("important".into(), json!(d.important));
+            o.insert("dates".into(), json!(d.dates));
+            o.insert("world".into(), json!(d.world));
+            o.insert("camera".into(), json!(d.camera));
+            o.insert("time".into(), json!(d.time));
+            o.insert("weather".into(), json!(d.weather));
             o.insert("music".into(), json!(d.music));
             o.insert("tracks".into(), json!(d.tracks));
             o.insert(
@@ -587,7 +730,7 @@ pub fn answer(s: &Screens, problems: &[String], facts: &TrackFacts) -> Value {
     let radio_tracks: Vec<&str> =
         s.tracks.iter().filter(|t| t.play & RADIO != 0).map(|t| t.id.as_str()).collect();
     let mut out = Map::new();
-    out.insert("policy".into(), json!({ "loading": side(0), "menu": side(1) }));
+    out.insert("policy".into(), json!({ "loading": side(0), "menu": side(1), "pause": side(PAUSE_SIDE) }));
     out.insert("screens".into(), Value::Array(screens));
     out.insert("tracks".into(), Value::Array(tracks));
     out.insert(
@@ -682,10 +825,27 @@ async fn drop_show(ed: &Arc<Editor>, args: &Args) -> u32 {
         None => String::new(),
     };
     match surface.as_str() {
-        "menu" => MENU | PAUSE,
+        "menu" => MENU,
+        "pause" => PAUSE,
         "radio" => RADIO,
         _ => LOADING,
     }
+}
+
+/// `; nearest: a, b` - the names of `list` closest to `name`, or nothing.
+fn near_names(name: &str, list: &[String]) -> String {
+    let lower = name.to_ascii_lowercase();
+    // a name that holds the one asked for, or is held by it
+    let mut scored: Vec<(usize, &String)> = list
+        .iter()
+        .filter_map(|n| {
+            let other = n.to_ascii_lowercase();
+            (other.contains(&lower) || lower.contains(&other)).then(|| (other.len().abs_diff(lower.len()), n))
+        })
+        .collect();
+    scored.sort();
+    let near: Vec<&str> = scored.iter().take(3).map(|(_, n)| n.as_str()).collect();
+    if near.is_empty() { String::new() } else { format!("; nearest: {}", near.join(", ")) }
 }
 
 /// A refusal when `value` names something `key` does not take: the words are separated by commas
@@ -727,6 +887,8 @@ struct Cx<'a> {
     exec: &'a Executors,
     /// The sounds the tracks name, and the way music comes in as a sound asset.
     sounds: &'a Sounds,
+    /// What the linked game and the project say of levels, cameras and weathers.
+    known: &'a Known,
     /// The names of the sound assets this action made.
     made: Vec<String>,
     /// The sound assets written, project-relative: the tree lists their folders again.
@@ -790,6 +952,58 @@ impl Cx<'_> {
             match words_refusal("show", &v, &["loading", "menu", "pause"]) {
                 Some(why) => self.err = why,
                 None => d.show = parse_surfaces(&v),
+            }
+        }
+        if let Some(v) = arg_bool(self.args, "important") {
+            d.important = v;
+        }
+        if let Some(v) = arg(self.args, "dates").map(|v| v.trim().to_owned()) {
+            match bad_dates(&v) {
+                Some(bad) => {
+                    self.err = format!(
+                        "dates takes MM-DD..MM-DD ranges and MM-DD days (comma separated), not '{bad}'"
+                    );
+                }
+                None => d.dates = v,
+            }
+        }
+        if let Some(v) = arg(self.args, "time").map(|v| v.trim().to_owned()) {
+            if v.is_empty() || time_reads(&v) {
+                d.time = v;
+            } else {
+                self.err = format!("time takes HH:MM, from 00:00 to 23:59, not '{v}'");
+            }
+        }
+        if let Some(v) = arg(self.args, "world").map(|v| v.trim().to_owned()) {
+            if v.is_empty() {
+                d.world.clear();
+                d.camera.clear();
+            } else if !plain_level(&v) {
+                self.err = format!("world takes a level's name (a-z, 0-9 and _), not '{v}'");
+            } else if self.known.has_level(&v) == Some(false) {
+                let near = near_names(&v, &self.known.levels());
+                self.err = format!(
+                    "world: there is no level '{v}' - neither the module nor the linked game has one{near}"
+                );
+            } else {
+                d.world = v;
+                // the game shows a screen on a level on the main menu alone
+                if arg(self.args, "show").is_none() {
+                    d.show = MENU;
+                }
+            }
+        }
+        if let Some(v) = arg(self.args, "camera") {
+            d.camera = v.trim().to_owned();
+        }
+        if let Some(v) = arg(self.args, "weather").map(|v| v.trim().to_owned()) {
+            if !v.is_empty() && self.known.has_weather(&v) == Some(false) {
+                let near = near_names(&v, self.known.weathers.as_deref().unwrap_or_default());
+                self.err = format!(
+                    "weather: there is no weather '{v}' - neither the linked game nor the module has one{near}"
+                );
+            } else {
+                d.weather = v;
             }
         }
         if let Some(v) = arg(self.args, "levels") {
@@ -1030,28 +1244,44 @@ fn run(cx: &mut Cx<'_>, s: &mut Screens) -> Result<(), String> {
             let side = match surface.as_str() {
                 "loading" => 0,
                 "menu" => 1,
-                _ => return Err("surface must be loading, menu or radio".to_owned()),
+                "pause" => PAUSE_SIDE,
+                _ => return Err("surface must be loading, menu, pause or radio".to_owned()),
             };
+            let pause = side == PAUSE_SIDE;
             for (key, words) in
                 [("screens", ["only", "mix"]), ("music", ["only", "mix"]), ("end", ["loop", "next"])]
             {
                 if let Some(v) = arg(cx.args, key)
                     && !words.contains(&v.as_str())
+                    && !(pause && v == "menu")
                 {
-                    return Err(format!("{key} takes {} or {}, not '{v}'", words[0], words[1]));
+                    let menu = if pause { ", menu (as the main menu)" } else { "" };
+                    return Err(format!("{key} takes {} or {}{menu}, not '{v}'", words[0], words[1]));
                 }
             }
-            if let Some(v) = arg(cx.args, "screens")
+            // the pause menu's word `menu` leaves the key out: it follows the main menu again
+            if pause {
+                for (key, bit) in [("screens", STATED_SCREENS), ("music", STATED_MUSIC), ("end", STATED_END)]
+                {
+                    match arg(cx.args, key).as_deref() {
+                        Some("menu") => s.follow_menu(bit),
+                        Some(_) => s.pause_stated |= bit,
+                        None => {}
+                    }
+                }
+            }
+            let given = |key: &str| arg(cx.args, key).filter(|v| v != "menu");
+            if let Some(v) = given("screens")
                 && let Some(slot) = s.only_screens.get_mut(side)
             {
                 *slot = v == "only";
             }
-            if let Some(v) = arg(cx.args, "music")
+            if let Some(v) = given("music")
                 && let Some(slot) = s.only_music.get_mut(side)
             {
                 *slot = v == "only";
             }
-            if let Some(v) = arg(cx.args, "end")
+            if let Some(v) = given("end")
                 && let Some(slot) = s.next_track.get_mut(side)
             {
                 *slot = v == "next";
@@ -1293,6 +1523,7 @@ async fn apply(ed: Arc<Editor>, args: Args, origin: Origin) -> Reply {
     let dropping = arg(&args, "action").as_deref() == Some("drop");
     let show = if dropping { drop_show(&ed, &args).await } else { LOADING };
     let sounds = Sounds::now(&ed).await;
+    let known = known(&ed, Path::new(&root)).await;
     // imports are file work: the whole action runs on the IO pool
     let (s, outcome, wrote) = ed
         .exec
@@ -1303,6 +1534,7 @@ async fn apply(ed: Arc<Editor>, args: Args, origin: Origin) -> Reply {
                 args: &args,
                 exec: &exec,
                 sounds: &sounds,
+                known: &known,
                 made: Vec::new(),
                 written: Vec::new(),
                 err: String::new(),

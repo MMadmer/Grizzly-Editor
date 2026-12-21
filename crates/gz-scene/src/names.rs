@@ -105,6 +105,8 @@ pub fn kind_of_pick(list: &str, value: &str) -> Option<&'static str> {
         "sound_env" => Some("sound_env"),
         "fog_profile" => Some("fog_profile"),
         "texture" => Some("texture"),
+        // a decor model of the game, as the compiled model it is (`model_ref` gives the `.ogf`)
+        "visual" if !value.to_ascii_lowercase().ends_with(".meshasset") => Some("model"),
         // a library object of the editor is another list: here the game's compiled models
         "object" if value.to_ascii_lowercase().ends_with(".ogf") => Some("model"),
         _ => None,

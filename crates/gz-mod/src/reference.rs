@@ -480,6 +480,24 @@ pub const SECTIONS: &[SectionDoc] = &[
                 "What a loading track does at its end: start again, or give way to another one of the list.",
             ).judged(Check::Choice(LOOP_NEXT)),
             key("menu_music_end", "loop | next", "loop", "As loading_music_end, for the menus.").judged(Check::Choice(LOOP_NEXT)),
+            key(
+                "pause_screens",
+                "mix | only",
+                "as menu_screens",
+                "As loading_screens, for the pause menu alone. Left out, the pause menu follows menu_screens. A game that states screen-rules reads it.",
+            ).judged(Check::Choice(MIX_ONLY)),
+            key(
+                "pause_music",
+                "mix | only",
+                "as menu_music",
+                "As loading_music, for the pause menu alone. Left out, the pause menu follows menu_music.",
+            ).judged(Check::Choice(MIX_ONLY)),
+            key(
+                "pause_music_end",
+                "loop | next",
+                "as menu_music_end",
+                "As loading_music_end, for the pause menu alone. Left out, the pause menu follows menu_music_end.",
+            ).judged(Check::Choice(LOOP_NEXT)),
         ],
     },
     SectionDoc {
@@ -506,6 +524,37 @@ pub const SECTIONS: &[SectionDoc] = &[
                 "1",
                 "How often it comes up against the others of the pool; the game's own screen weighs 1.",
             ).judged(Check::Range(0, 1000)),
+            key(
+                "important",
+                "true | false",
+                "false",
+                "True: while it may show, the game draws it instead of the screens that are not important (a holiday's screen over the rest). A game that states screen-rules reads it.",
+            ).judged(Check::FlagAnyCase),
+            key(
+                "dates",
+                "MM-DD..MM-DD ranges and MM-DD days, comma separated",
+                "empty: every day",
+                "The days of the year it may show on, by the computer's calendar; a range may run over the new year (12-24..01-07).",
+            ),
+            key(
+                "world",
+                "a level's name",
+                "empty: no level",
+                "The main menu stands on this level, drawn live behind the menu, the layers over it: a level of the module or of the game. Such a screen shows on the main menu alone. A game that states menu-worlds reads it.",
+            ),
+            key(
+                "camera",
+                "a camera's name",
+                "empty: the level's first",
+                "Where the main menu looks from: a camera the level's overlay.things gives ([camera:<name>], a camera of the module's scene).",
+            ),
+            key("time", "HH:MM", "empty: the game's", "The time of day on the level behind the main menu."),
+            key(
+                "weather",
+                "a weather of the game",
+                "empty: the level's",
+                "The weather on the level behind the main menu, by its name under configs\\environment\\weathers.",
+            ),
             key(
                 "music",
                 "any | none | video | track ids, comma separated",

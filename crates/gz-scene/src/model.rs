@@ -11,8 +11,8 @@ use crate::class::{CLASSES, Caps, ObjClass};
 pub use crate::math::Transform;
 use crate::math::{Aabb, Mat4, Vec3};
 use crate::objects::{
-    FogData, GlowData, GroupData, KeptObject, LightData, ParticlesData, PortalData, SceneObjectData,
-    SectorData, ShapeData, SoundEnvData, SoundSrcData, SpawnData, TerrainData, WayData,
+    CameraData, DecorData, FogData, GlowData, GroupData, KeptObject, LightData, ParticlesData, PortalData,
+    SceneObjectData, SectorData, ShapeData, SoundEnvData, SoundSrcData, SpawnData, TerrainData, WayData,
 };
 pub use crate::tools::{BulkData, LevelOptions, SceneMode, ToolPart, ToolSettings};
 
@@ -140,6 +140,10 @@ pub enum ObjData {
     Terrain(Box<TerrainData>),
     /// A voxel terrain (`crate::objects::voxels`).
     Voxel(Box<gz_voxel::Spec>),
+    /// A decor model (`crate::objects::decor`).
+    Decor(DecorData),
+    /// A camera (`crate::objects::decor`).
+    Camera(CameraData),
     /// An object of an X-Ray SDK scene of a version the importer does not read.
     Kept(KeptObject),
 }

@@ -212,6 +212,9 @@ fn picked_names(
                 continue;
             }
             let Some(kind) = crate::names::kind_of_pick(list, value) else { continue };
+            // a decor model names its model without `.ogf`; the game's models are named with it
+            let model = (list == "visual").then(|| crate::objects::decor::model_ref(value)).flatten();
+            let value = model.as_deref().unwrap_or(value);
             let word = crate::names::kind_word(kind);
             // there, and not what the game takes for one
             if let Some(why) = names.refusal(kind, value) {

@@ -61,12 +61,19 @@ What a module places over a level:
   (`fog.lua`: an emitter's box by `pos` and `scale`, the `occlusion` boxes of its `group`), **sound
   environments** (`environments` of `sounds.lua`: a box with `inner` and `outer`, `asset.find kind=sound_env`),
   **sound sources**, **particle effects** and **environment modifiers** (`point = "env_mod"`).
+- **decor models** (`models` of `decor.lua`: a `visual` - a model of the game by its name, `dynamics\guitar`,
+  or a model asset -, a `cycle` of its own motions played over and over at `speed`, and a `parent` decor model
+  with the `bone` it hangs on, placed where it hangs in the parent's rest pose): drawn and shadowed, never
+  collided with, never saved - a guitar in a sitting stalker's hands. **cameras** (`cameras` of `decor.lua`:
+  a place, the way it looks along its forward axis and a `fov`): what a main menu screen that stands on the
+  level looks from (`mod.ltx [screen.<id>] world` and `camera`).
 - **wallmarks** are painted, not written: `scene.wallmarks action=set texture=<wm\\...>` then `action=add
   start=<x,y,z> dir=<x,y,z>` lays one where the ray meets the level; they ship as faces of the module's piece.
 
-Lights that shine, sounds, effects, environment modifiers, glows, fog volumes and sound environments the build
-writes into the module's `levels\<level>\overlay.things`, and the game puts them beside the level's own. What a
-module cannot add to a level of the game says so in the check: sectors, portals and the level's bounds (`S222`),
+Lights that shine, sounds, effects, environment modifiers, glows, fog volumes, sound environments, decor models
+and cameras the build writes into the module's `levels\<level>\overlay.things`, and the game puts them beside the
+level's own (decor models and cameras for a game that states `level-models`, on a level of the module's own
+too). What a module cannot add to a level of the game says so in the check: sectors, portals and the level's bounds (`S222`),
 grass painted as details and an AI map painted over the level's (`S223`).
 
 ## 1. What is where: look before writing
@@ -448,6 +455,7 @@ Write - the scene is <name>.scene and a folder of Lua files; the editor follows 
   lights.lua    { name, pos, rot, kind = "point"|"spot"|"directional", cone, range, lightmap, dynamic }
   glows.lua     { name, pos, texture, radius }      fog.lua  { name, pos, scale, kind, group, profile }
   sounds.lua    sources { name, pos, sound }   environments { name, pos, scale, inner, outer }
+  decor.lua     models { name, pos, rot, visual, cycle, speed, parent, bone }   cameras { name, pos, rot, fov }
   wallmarks     scene.wallmarks action=set texture=... then action=add start=... dir=...
   groups.lua    a group with ref = "<x.group>" and no members is a prefab: placed when read
   terrain.lua   { name, pos, size, cell, base = "ground", edits = {...}, surface = "ground", cut = true }

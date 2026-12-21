@@ -1064,7 +1064,7 @@ async fn step_spawn_layer(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
             code: "level_things",
             severity: Severity::Warning,
             text: format!(
-                "The level takes {things} things from the module's text - sounds, effects, lights, environment modifiers, glows, fog volumes or sound environments -, and the linked game reads no such text of a level (it does not state the ability {}): they stay out of the game.",
+                "The level takes {things} things from the module's text - sounds, effects, lights, environment modifiers, glows, fog volumes, sound environments, decor models or cameras -, and the linked game reads no such text of a level (it does not state the ability {}): they stay out of the game.",
                 gz_export_level::things::ABILITY
             ),
             object: None,

@@ -369,6 +369,7 @@ async fn prefetch_into(
             ObjData::SceneObject(d) if !d.visual_mode() => Some(d.reference.clone()),
             // what a spawn point's entity wears stands in the scene like any model
             ObjData::Spawn(_) => crate::objects::visual_ref(o).map(SmolStr::new),
+            ObjData::Decor(_) => crate::objects::decor_ref(o).map(SmolStr::new),
             _ => None,
         })
         .collect();

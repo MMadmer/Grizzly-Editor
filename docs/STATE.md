@@ -213,6 +213,18 @@ What the suites hold, beyond what their names say:
   `tools/radio/test_radio_scripts.lua`): the sound asset as the one place of the copyright mark; a refused,
   a replaced and a free sound started 2D, 3D and looped; the mode switched while something plays; the radio's
   pickers with a module's music, with a playlist, and with no module at all.
+- **Screens on the pause menu, on days and on a level** (`test_screens` P, `gz-screens`' tests): the pause pair
+  said on its own or following the main menu key by key, a pause screen, `important` and `dates`, a screen on a
+  level with its `time`, `camera` and `weather`; what the game would drop refused by name before anything is
+  written; `W421`, `W425` and `W426` at their lines; the tab's Pause surface audited in English and Russian.
+  The linked game of the run stated neither `screen-rules` nor `menu-worlds`: what a game that states them
+  shows is the game's `Run-ScreensQa.ps1`.
+- **Decor models and cameras** (`test_scene_tools` E, `test_level_commands` E, `gz-export-level`'s `things.rs`
+  and `gz-scene`'s tests): placed by `scene.place` and offered by the Place panel, their Details rows, written
+  into `decor.lua` and followed when it is edited outside, drawn, no audit finding; `[model:]` and `[camera:]`
+  with the game's keys, a model on a bone placed against the bone's rest pose, a model asset by the name it is
+  published under. The linked game of the run did not state `level-models`, so the build left both out and
+  said so by name; the blocks a game that states it reads are proven by the unit test alone.
 - **One raw file, one asset** (`gz-project`'s `is_raw` tests, `gz-build`'s walk test, `gz-media`'s tests of
   `taken`, `unwrapped`, `kept_as_files`, M117 and M118, `asset.export`'s `files_of`; `test_build_contents` D,
   `test_level_design` H, `test_build_job`, `test_mod_publish`, `test_bridge`): a picture no asset wraps is no
@@ -495,6 +507,13 @@ What the suites hold, beyond what their names say:
 - The ground of a voxel terrain is made by the linked game's own library in the editor's process, never ported: what
   the editor shows is what the game stands on.
 - A light has no "lights the viewport" switch: the viewport's light is the view mode's.
+- A decor model that hangs on a bone is written where it hangs in its parent's rest pose, in the scene's own
+  coordinates like every object: rays, the audit, the gizmo and the pictures read it as they read any other. Only
+  the build works out its place against the bone (`gz-export-level`'s `things.rs`), as the game places it; a
+  parent's motion moves it in the game and not in the editor.
+- A camera is an object of the scene, not a key of `mod.ltx`: where a level is looked at from is the level's, and
+  a main menu screen only names it. A decor model and a camera are no ground: no ray of the ground queries, no
+  drop and no audit finding stands on either.
 
 ### The level build
 
@@ -640,6 +659,10 @@ What the suites hold, beyond what their names say:
 - The module's own config sections are indexed (`gz-mod`'s `sections.rs`), so an item, a squad or a spawn section
   the module itself brings is no "unknown" warning in a character, a quest or the start kit.
 - The model in the Characters tab is the model viewer's document embedded, not a copy of it.
+- The pause menu follows the main menu key by key until it says its own: `screens.set action=policy
+  surface=pause` with the word `menu` takes the key away again, so a module of before reads as it did.
+- A screen set on a level with no `show` given shows on the main menu, the only surface the game stands one on; a
+  `show` that names others too is kept and warned about (`W421`), as the game narrows it and says so in its log.
 
 ### Items, saves and classic mods
 

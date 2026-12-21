@@ -44,10 +44,12 @@ pub enum Kind {
     Way,
     Terrain,
     Voxels,
+    Decor,
+    Camera,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 13] = [
+    pub const ALL: [Kind; 15] = [
         Kind::Object,
         Kind::Group,
         Kind::Light,
@@ -61,6 +63,8 @@ impl Kind {
         Kind::Way,
         Kind::Terrain,
         Kind::Voxels,
+        Kind::Decor,
+        Kind::Camera,
     ];
 
     /// The word `scene.place kind=` takes.
@@ -80,6 +84,8 @@ impl Kind {
             Kind::Way => "way",
             Kind::Terrain => "terrain",
             Kind::Voxels => "voxels",
+            Kind::Decor => "decor",
+            Kind::Camera => "camera",
         }
     }
 
@@ -105,6 +111,8 @@ impl Kind {
             Kind::Way => ObjClass::Way,
             Kind::Terrain => ObjClass::Terrain,
             Kind::Voxels => ObjClass::Voxel,
+            Kind::Decor => ObjClass::Decor,
+            Kind::Camera => ObjClass::Camera,
         }
     }
 

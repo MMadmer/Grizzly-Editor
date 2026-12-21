@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 /// Number of classes; `by_class` and the tool table are indexed by [`ObjClass::index`].
-pub const CLASSES: usize = 18;
+pub const CLASSES: usize = 20;
 
 /// What the gizmo may do to an object of a class. A selection's is the intersection of its
 /// objects' ([`Caps::and`]).
@@ -31,7 +31,8 @@ impl Caps {
 }
 
 /// The kinds. The discriminant is the id the X-Ray SDK's scene files carry for the class; a kind
-/// of the editor's own (a terrain, a voxel terrain) follows them and has no X-Ray SDK file.
+/// of the editor's own (a terrain, a voxel terrain, a decor model, a camera) follows them and has
+/// no X-Ray SDK file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ObjClass {
@@ -53,6 +54,11 @@ pub enum ObjClass {
     FogVolume = 15,
     Terrain = 16,
     Voxel = 17,
+    /// A model that stands in the level as decor, looped in a motion of its own (`[model:]` of the
+    /// level's `overlay.things`).
+    Decor = 18,
+    /// A place to look at the level from (`[camera:]` of the level's `overlay.things`).
+    Camera = 19,
 }
 
 impl ObjClass {
@@ -76,6 +82,8 @@ impl ObjClass {
         Self::FogVolume,
         Self::Terrain,
         Self::Voxel,
+        Self::Decor,
+        Self::Camera,
     ];
 
     #[must_use]
@@ -115,6 +123,8 @@ impl ObjClass {
             Self::FogVolume => "fog_volume",
             Self::Terrain => "terrain",
             Self::Voxel => "voxels",
+            Self::Decor => "decor",
+            Self::Camera => "camera",
         }
     }
 
@@ -140,6 +150,8 @@ impl ObjClass {
             Self::FogVolume => "fog",
             Self::Terrain => "terrain",
             Self::Voxel => "voxels",
+            Self::Decor => "decor",
+            Self::Camera => "camera",
         }
     }
 
@@ -165,6 +177,8 @@ impl ObjClass {
             Self::FogVolume => "Fog Volume",
             Self::Terrain => "Terrain",
             Self::Voxel => "Voxel Terrain",
+            Self::Decor => "Decor Model",
+            Self::Camera => "Camera",
         }
     }
 
@@ -190,6 +204,8 @@ impl ObjClass {
             Self::FogVolume => "fog volume",
             Self::Terrain => "terrain",
             Self::Voxel => "voxel terrain",
+            Self::Decor => "decor model",
+            Self::Camera => "camera",
         }
     }
 
@@ -215,6 +231,8 @@ impl ObjClass {
             Self::FogVolume => "Fog Volumes",
             Self::Terrain => "Terrains",
             Self::Voxel => "Voxel Terrains",
+            Self::Decor => "Decor Models",
+            Self::Camera => "Cameras",
         }
     }
 
@@ -248,8 +266,9 @@ impl ObjClass {
             | Self::SoundEnv
             | Self::FogVolume
             | Self::SpawnPoint
+            | Self::Decor
             | Self::Group => (true, true, true),
-            Self::Light | Self::Particles | Self::Terrain => (true, true, false),
+            Self::Light | Self::Particles | Self::Terrain | Self::Camera => (true, true, false),
             Self::Glow => (true, false, true),
             Self::SoundSrc | Self::Way | Self::Voxel => (true, false, false),
             Self::Sector | Self::Portal | Self::DetailObjects | Self::AiMap | Self::Wallmark => {
@@ -278,7 +297,7 @@ mod tests {
             assert_eq!(ObjClass::by_name(c.name()), Some(c));
             assert_eq!(ObjClass::by_key(c.key()), Some(c));
         }
-        assert_eq!(ObjClass::from_id(18), None);
+        assert_eq!(ObjClass::from_id(20), None);
         assert_eq!(ObjClass::by_name("SPAWN"), Some(ObjClass::SpawnPoint));
         assert_eq!(ObjClass::by_key("ps"), Some(ObjClass::Particles));
         assert_eq!(ObjClass::by_key("Sound Source"), Some(ObjClass::SoundSrc));

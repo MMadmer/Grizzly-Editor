@@ -59,10 +59,14 @@ impl ScreensTab {
     }
 }
 
-/// The surfaces the tab's side means: the loading screen, or the main and pause menus.
+/// The surface the tab's side means: the loading screen, the main menu or the pause menu.
 #[must_use]
 pub fn surface_mask(surface: usize) -> u32 {
-    if surface == 0 { LOADING } else { MENU | PAUSE }
+    match surface {
+        0 => LOADING,
+        1 => MENU,
+        _ => PAUSE,
+    }
 }
 
 /// Where a new screen or track shows: the tab's surface.

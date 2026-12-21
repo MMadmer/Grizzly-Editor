@@ -525,6 +525,29 @@ pub fn object_rows(state: &SceneState, o: &Object, cx: &PropCx<'_>) -> Vec<Row> 
                 }
                 continue;
             }
+            // a decor model's motions are its model's, its bones the parent's
+            (ObjClass::Decor, "cycle" | "bone") => {
+                if let ObjData::Decor(d) = &o.data
+                    && let Some(mut r) = field_row(f, o)
+                {
+                    let model = if f.key == "cycle" {
+                        d.visual.clone()
+                    } else {
+                        state
+                            .find(ObjClass::Decor, &d.parent)
+                            .and_then(|p| match &p.data {
+                                ObjData::Decor(pd) => Some(pd.visual.clone()),
+                                _ => None,
+                            })
+                            .unwrap_or_default()
+                    };
+                    if let Kind::Choose(c) = &mut r.kind {
+                        c.param = Some(model);
+                    }
+                    out.push(r);
+                }
+                continue;
+            }
             _ => {}
         }
         if let Some(r) = field_row(f, o) {
@@ -1823,6 +1846,7 @@ pub fn set_world(state: &SceneState, k: &str, p: &Parsed) -> Result<(LevelOption
 pub fn scene_items(state: &SceneState, list: &str) -> Option<Vec<String>> {
     Some(match list {
         "way_path" => state.of_class(ObjClass::Way).map(|o| o.name.to_string()).collect(),
+        "decor" => state.of_class(ObjClass::Decor).map(|o| o.name.to_string()).collect(),
         "story_id" => {
             let mut out = vec!["actor".to_owned()];
             out.extend(scene_story_ids(state));
