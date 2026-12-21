@@ -19,6 +19,7 @@
 //! | `M116` | a sound's replacement nobody has |
 //! | `M117` | two assets over one file (on both) |
 //! | `M118` | the `.thm` beside a texture's picture says to the game what the asset does not (warning) |
+//! | `M119` | a shader of a level's geometry on a dynamic model (warning) |
 
 use std::path::Path;
 use std::sync::Arc;
@@ -48,6 +49,7 @@ pub const STREAMER_COPYRIGHTED: &str = "M115";
 pub const STREAMER_MISSING: &str = "M116";
 pub const WRAPPED_TWICE: &str = "M117";
 pub const STALE_THM: &str = "M118";
+pub const LEVEL_SHADER: &str = "M119";
 
 fn problem(i: &Issue) -> Problem {
     Problem::new(i.code, i.severity, i.message.clone())
@@ -211,6 +213,17 @@ pub fn issues(
                             format!(
                                 "'{}' is a shader of the renderer's scripts, which draws a model the game loads: a static model is compiled into the level, whose build takes only the shaders of `shaders.xr` - make the model `kind = \"dynamic\"` or name a level shader",
                                 s.shader
+                            ),
+                        ));
+                    } else if asset.dynamic && game.level_shaders.contains(&s.shader.to_lowercase()) {
+                        // a model has no lightmap and no light of its vertices: the game draws
+                        // such a surface without its texture's light, flat and pale
+                        out.push(warn(
+                            LEVEL_SHADER,
+                            at("shader"),
+                            format!(
+                                "the surface '{}' wears '{}', a shader of a level's geometry, which draws a model the game loads flat and pale: name a shader for models ({{ name = \"{}\", shader = \"models\\\\model\" }})",
+                                s.name, s.shader, s.name
                             ),
                         ));
                     } else if !s.shader.is_empty() && !library && !script {

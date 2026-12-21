@@ -517,6 +517,7 @@ fn game(textures: bool) -> GameLists {
     GameLists {
         linked: textures,
         shaders: ["default".to_owned()].into_iter().collect(),
+        level_shaders: ["default".to_owned()].into_iter().collect(),
         script_shaders: ["models_pbr".to_owned()].into_iter().collect(),
         compiler_shaders: ["default".to_owned()].into_iter().collect(),
         materials: ["default".to_owned()].into_iter().collect(),
@@ -638,6 +639,21 @@ fn a_model_names_its_problems_at_their_keys() {
     // a script shader of the renderer is an engine shader by the name the engine asks it with
     assert!(g.has_shader("models\\pbr") && g.has_shader("Models\\PBR") && g.has_shader("\\models\\pbr"));
     assert!(g.has_shader("default") && !g.has_shader("models\\model"));
+    // a level's shader on a dynamic model is drawn flat; on a static one it is what the level takes
+    d.put(
+        "m/flat.meshasset",
+        "return { mesh = 1, kind = \"dynamic\", parts = { { shape = \"box\", surface = \"s\" } }, surfaces = { { name = \"s\", texture = \"rawdata_own\", shader = \"Default\" } } }\n",
+    );
+    d.put(
+        "m/level.meshasset",
+        "return { mesh = 1, parts = { { shape = \"box\", surface = \"s\" } }, surfaces = { { name = \"s\", texture = \"rawdata_own\", shader = \"default\" } } }\n",
+    );
+    let index = index::scan(&d.0);
+    let flat = issues_of(&d, "m/flat.meshasset", MediaKind::Model, &index, &g);
+    let flat: Vec<(&str, String)> = flat.iter().map(|i| (i.code, gz_luadata::path::show(&i.path))).collect();
+    assert!(flat.contains(&("M119", "surfaces[name=s].shader".to_owned())), "{flat:?}");
+    let level = issues_of(&d, "m/level.meshasset", MediaKind::Model, &index, &g);
+    assert!(level.iter().all(|i| i.code != "M119"), "{level:?}");
     // only a script with an element that draws a surface is one
     assert!(crate::service::script_draws(b"function normal(shader, t_base, t_second, t_detail)\nend\n"));
     assert!(crate::service::script_draws(b"l_special = function(shader, t_base)\nend\n"));

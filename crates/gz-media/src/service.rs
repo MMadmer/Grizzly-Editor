@@ -30,6 +30,9 @@ pub struct GameLists {
     pub linked: bool,
     /// Lower case.
     pub shaders: FxHashSet<String>,
+    /// The shaders of the library that draw a level's static geometry (lit by lightmaps or by
+    /// its vertices), lower case: a model the game loads is drawn wrong with one.
+    pub level_shaders: FxHashSet<String>,
     /// The renderer's script shaders that draw a surface, `shaders\r3\<name>.s`, by `<name>` in lower case: the
     /// engine finds one for a shader whose name reads as `<name>` with every `\` taken as `_`
     /// ([`GameLists::has_script_shader`]).
@@ -316,13 +319,23 @@ impl Media {
                     |v: Vec<String>| v.into_iter().map(|s| s.to_lowercase()).collect::<FxHashSet<_>>();
                 let [sh, xrlc, mtl, rights] = read;
                 let materials = mtl.and_then(|b| gz_fmt_xr::GameMaterials::read(&b).ok());
+                let library = sh.and_then(|b| gz_fmt_xr::Shaders::read(&b).ok());
+                let names = |level: bool| {
+                    library
+                        .as_ref()
+                        .map(|s| {
+                            s.blenders
+                                .iter()
+                                .filter(|b| !level || b.draws() == gz_fmt_xr::Draws::Level)
+                                .map(|b| b.name.to_string())
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
                 GameLists {
                     linked: true,
-                    shaders: lower(
-                        sh.and_then(|b| gz_fmt_xr::Shaders::read(&b).ok())
-                            .map(|s| s.blenders.iter().map(|b| b.name.to_string()).collect())
-                            .unwrap_or_default(),
-                    ),
+                    shaders: lower(names(false)),
+                    level_shaders: lower(names(true)),
                     script_shaders,
                     compiler_shaders: lower(
                         xrlc.and_then(|b| gz_fmt_xr::ShadersXrlc::read(&b).ok())

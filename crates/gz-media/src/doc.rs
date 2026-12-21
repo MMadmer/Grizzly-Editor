@@ -51,7 +51,8 @@ const CODES: &str = "\
 | `M115` | error | A sound's replacement that is copyrighted itself: the streamer mode keeps it from playing too. |\n\
 | `M116` | error | A sound's replacement nobody has: no sound asset of the project, no sound of the linked game. |\n\
 | `M117` | error | Two assets over one file (on both): a file has one asset, which says where it ships. |\n\
-| `M118` | warning | The `.thm` beside a texture's picture says to the game what the asset does not: the game reads the asset, and the `.thm` ships no more - remove it, or say it in the asset. |\n";
+| `M118` | warning | The `.thm` beside a texture's picture says to the game what the asset does not: the game reads the asset, and the `.thm` ships no more - remove it, or say it in the asset. |\n\
+| `M119` | warning | A shader of a level's geometry (lit by lightmaps or by its vertices) on a dynamic model: the game draws such a surface flat and pale - name a shader for models (`models\\model`). |\n";
 
 /// The reference of a kind, as Markdown.
 #[must_use]
