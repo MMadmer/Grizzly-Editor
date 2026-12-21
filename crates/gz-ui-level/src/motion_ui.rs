@@ -58,8 +58,8 @@ fn selected_object(editor: &Editor) -> Option<(String, Option<(f32, f32)>)> {
 /// A press of a motion button the row itself does not do; `true` when it was one.
 pub fn press(editor: &Arc<Editor>, key: &str, caption: &str) -> bool {
     let Some((object, range)) = selected_object(editor) else { return false };
-    // a spawn's playback buttons: the viewport plays its model
-    if key.ends_with(gz_scene::props::SPAWN_ANIMATION) {
+    // a spawn's and a decor model's playback buttons: the viewport plays the model
+    if key.ends_with(gz_scene::props::SPAWN_ANIMATION) || key.ends_with(gz_scene::props::DECOR_PLAYBACK) {
         let mut a = Args::new();
         a.insert("what".into(), json!("animation"));
         a.insert("objects".into(), json!([object]));

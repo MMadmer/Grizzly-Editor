@@ -41,6 +41,8 @@ fn key_literals(src: &str) -> BTreeSet<String> {
 /// The literals that open a match arm (`"x" =>`) on lines indented by exactly one of `indents`,
 /// between two markers of a source.
 fn arms(src: &str, from: &str, to: &str, indents: &[usize]) -> BTreeSet<String> {
+    // a checkout may end the source's lines in CR LF
+    let src = &src.replace("\r\n", "\n");
     let start = src.find(from).unwrap_or_else(|| panic!("{from} is not in the source"));
     let end = src.get(start..).and_then(|s| s.find(to)).map_or(src.len(), |e| start + e);
     let mut out = BTreeSet::new();

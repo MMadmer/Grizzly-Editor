@@ -939,7 +939,7 @@ static DECOR: &[Field<Object>] = &[
         "",
         Ty::Pick("skeletonanims"),
         "",
-        "One of the model's own motions, played over and over by the game's clock; left out: the model stands still. The editor shows the model in the cycle's first frame, where the game starts it.",
+        "One of the model's own motions, played over and over by the game's clock; left out: the model stands still. The editor shows the model in the cycle's first frame, where the game starts it, and plays the cycle in the viewport with Playback (`viewport.play what=animation`).",
         |d| text(&d.cycle),
         |d, v| d.cycle = as_text(v)?
     ),

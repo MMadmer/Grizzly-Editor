@@ -318,12 +318,12 @@ The voxel terrain: the ground of a level of the module's own, one per level, whi
 
 ## Decor Models - `models` of `decor.lua`
 
-Decor models: a model of the game or of the project that stands in the level, its `cycle` played over and over - a guitar in the hands, a pot over a fire. The editor shows a model in the first frame of its cycle, where the game starts it. One with a `parent` hangs on a bone of another decor model and moves with it; it stands in the scene where it hangs in the parent's first frame. Nothing collides with one and no save holds it: it is decor. They reach the game through the level's `overlay.things` (`[model:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`.
+Decor models: a model of the game or of the project that stands in the level, its `cycle` played over and over - a guitar in the hands, a pot over a fire. The editor shows a model in the first frame of its cycle, where the game starts it, and plays the cycle in the viewport on request (Details > Playback, `viewport.play what=animation`). One with a `parent` hangs on a bone of another decor model and moves with it, in the viewport too; it stands in the scene where it hangs in the parent's first frame. Nothing collides with one and no save holds it: it is decor. They reach the game through the level's `overlay.things` (`[model:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `visual` | string (visual) | - | The model: one of the game's by its name under `meshes` without `.ogf` (`dynamics\guitar`), or a model asset of the project by its path (`models/guitar.meshasset`). A model nobody has stands nowhere (`S220`). |
-| `cycle` | string (skeletonanims) | - | One of the model's own motions, played over and over by the game's clock; left out: the model stands still. The editor shows the model in the cycle's first frame, where the game starts it. |
+| `cycle` | string (skeletonanims) | - | One of the model's own motions, played over and over by the game's clock; left out: the model stands still. The editor shows the model in the cycle's first frame, where the game starts it, and plays the cycle in the viewport with Playback (`viewport.play what=animation`). |
 | `speed` | number | 1 | How fast the motion plays: 1 as made, 0 stopped. |
 | `parent` | string (decor) | - | Another decor model of the scene this one hangs on, by its name: it moves with that model's `bone`. Left out: it stands by itself. |
 | `bone` | string (skeletonbones) | - | The parent's bone it hangs on. The model stands in the scene where it hangs in the first frame of the parent's cycle (its rest pose when it plays none) and keeps that place on the bone while the cycle plays; the level build writes its place against the bone. |

@@ -87,7 +87,7 @@ pub fn register(reg: &mut Registry) {
     reg.cmd(
         Spec::view(
             "viewport.play",
-            "Plays or stops what moves in the viewport: particle systems, a spawn's startup animation.",
+            "Plays or stops what moves in the viewport: particle systems, a spawn's startup animation, a decor model's looped motion.",
         )
         .example("what=particles action=play objects=campfire_01"),
         play,
@@ -780,7 +780,8 @@ fn light_json(l: &lighting::GameLight) -> Value {
 enum PlayWhat {
     /// Particle systems.
     Particles,
-    /// A spawn's startup animation (its model's motion).
+    /// A spawn's startup animation, or a decor model's looped motion at its speed with what
+    /// hangs on its bones (stop puts a decor model at its first frame, where the game starts it).
     Animation,
 }
 

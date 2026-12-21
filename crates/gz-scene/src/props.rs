@@ -322,6 +322,9 @@ const FUZZY_SHAPES: &[(&str, i64)] = &[("Sphere", 0), ("Box", 1)];
 /// The playback buttons of a spawn's model.
 pub const SPAWN_ANIMATION: &str = "spawn.animation";
 pub const SPAWN_ANIMATION_BUTTONS: &str = "First Frame,Play,Pause,Stop,Last Frame";
+/// The playback buttons of a decor model's looped motion: the viewport plays it as the game does.
+pub const DECOR_PLAYBACK: &str = "decor.playback";
+pub const DECOR_PLAYBACK_BUTTONS: &str = "First Frame,Play,Pause,Last Frame";
 
 fn token(items: &[(&str, i64)]) -> Kind {
     Kind::Token(items.iter().map(|(n, i)| (SmolStr::new(n), *i)).collect())
@@ -545,6 +548,16 @@ pub fn object_rows(state: &SceneState, o: &Object, cx: &PropCx<'_>) -> Vec<Row> 
                         c.param = Some(model);
                     }
                     out.push(r);
+                    // a model of the game's that plays a cycle plays it in the viewport too
+                    if f.key == "cycle"
+                        && !d.is_asset()
+                        && !d.visual.trim().is_empty()
+                        && !d.cycle.trim().is_empty()
+                    {
+                        out.push(button(DECOR_PLAYBACK, f.group, "Playback", DECOR_PLAYBACK_BUTTONS).help(
+                            "Plays the looped motion in the viewport at the model's speed, as the game plays it; what hangs on the model's bones moves with them. Nothing of it is saved.",
+                        ));
+                    }
                 }
                 continue;
             }
@@ -1667,6 +1680,8 @@ pub fn set_object(
             *slot = num(p) as f32;
         }
         ObjData::Particles(_) if k == "particles.controls" => return Ok(Effect::Nothing),
+        // the playback runs in the viewport; the scene stays as it is
+        ObjData::Decor(_) if k == DECOR_PLAYBACK => return Ok(Effect::Nothing),
         ObjData::Terrain(d) => set_terrain(d, k, p)?,
         ObjData::Voxel(d) => set_voxels(d, k, p)?,
         ObjData::Way(w) => {

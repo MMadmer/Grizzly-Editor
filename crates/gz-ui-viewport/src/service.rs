@@ -1409,12 +1409,19 @@ impl Viewport {
                     game,
                 };
                 let mut built = draw::build(state, library, &assets, &opts);
-                // the spawns' models in their startup animation's pose
+                // the spawns' models in their startup animation's pose, the decor models that play
+                // as the game's skinned models, and what hangs on them moved with their bones
                 let poses = anims.poses(&ed, state);
-                if !poses.by_object.is_empty() {
+                if !poses.by_object.is_empty() || !poses.moved.is_empty() {
                     for (inst, owner) in built.list.instances.iter_mut().zip(&built.owners) {
                         if let Some(p) = poses.by_object.get(owner) {
                             inst.pose = Some(p.clone());
+                        }
+                        if let Some(visual) = poses.skinned.get(owner) {
+                            inst.mesh = assets.visual(visual);
+                        }
+                        if let Some(m) = poses.moved.get(owner) {
+                            inst.transform = *m * inst.transform;
                         }
                     }
                 }
