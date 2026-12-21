@@ -53,16 +53,14 @@ fn title(t: SculptTool) -> &'static str {
 /// What a drag of the tool does, under the tools.
 fn hint(t: SculptTool) -> &'static str {
     match t {
-        SculptTool::Raise => "Drag to raise the ground; Ctrl lowers it, Shift smooths.",
-        SculptTool::Flatten => {
-            "Drag to level the ground to the height where the stroke began; Shift smooths."
-        }
+        SculptTool::Raise => "Drag to raise the ground; Shift lowers it, Ctrl smooths.",
+        SculptTool::Flatten => "Drag to level the ground to the height where the stroke began; Ctrl smooths.",
         SculptTool::Smooth => "Drag to smooth the ground.",
-        SculptTool::Noise => "Drag to make the ground uneven; Shift smooths.",
+        SculptTool::Noise => "Drag to make the ground uneven; Ctrl smooths.",
         SculptTool::Ramp => "Drag from where a slope begins to where it ends.",
-        SculptTool::Paint => "Drag to paint the picked material; Shift smooths.",
-        SculptTool::Dig => "Drag to dig a ball out: caves and tunnels too; Ctrl fills, Shift rounds.",
-        SculptTool::Fill => "Drag to put matter in; Ctrl digs, Shift rounds.",
+        SculptTool::Paint => "Drag to paint the picked material; Ctrl smooths.",
+        SculptTool::Dig => "Drag to dig a ball out: caves and tunnels too; Shift fills, Ctrl rounds.",
+        SculptTool::Fill => "Drag to put matter in; Shift digs, Ctrl rounds.",
         SculptTool::Coat => "Drag to give walls and ceilings the picked material.",
         SculptTool::Soften => "Drag to round edges, walls and ceilings.",
     }

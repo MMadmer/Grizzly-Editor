@@ -29,7 +29,7 @@ use crate::service::Viewport;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SculptTool {
-    /// The ground higher by the amount; with Ctrl lower.
+    /// The ground higher by the amount; with Shift lower.
     #[default]
     Raise,
     /// The ground to the height where the stroke began.
@@ -41,9 +41,9 @@ pub enum SculptTool {
     Ramp,
     /// The ground's material.
     Paint,
-    /// Matter out of a ball; with Ctrl in.
+    /// Matter out of a ball; with Shift in.
     Dig,
-    /// Matter into a ball; with Ctrl out.
+    /// Matter into a ball; with Shift out.
     Fill,
     /// The material of the matter in a ball.
     Coat,
@@ -93,16 +93,16 @@ impl SculptTool {
         matches!(self, Self::Paint | Self::Coat)
     }
 
-    /// What it is with the keys of the press: Shift smooths, Ctrl turns it round. The flag is a
-    /// raise that goes down.
+    /// What it is with the keys of the press: Shift turns it round, as an eraser of the Paint mode
+    /// does, and Ctrl smooths. The flag is a raise that goes down.
     #[must_use]
     pub fn with_keys(self, ctrl: bool, shift: bool) -> (Self, bool) {
         match self {
-            _ if shift && self.is_body() => (Self::Soften, false),
-            _ if shift => (Self::Smooth, false),
-            Self::Raise => (self, ctrl),
-            Self::Dig if ctrl => (Self::Fill, false),
-            Self::Fill if ctrl => (Self::Dig, false),
+            _ if ctrl && self.is_body() => (Self::Soften, false),
+            _ if ctrl => (Self::Smooth, false),
+            Self::Raise => (self, shift),
+            Self::Dig if shift => (Self::Fill, false),
+            Self::Fill if shift => (Self::Dig, false),
             _ => (self, false),
         }
     }
@@ -754,11 +754,11 @@ mod tests {
     #[test]
     fn the_keys_turn_a_tool_round() {
         use SculptTool as T;
-        assert_eq!(T::Raise.with_keys(true, false), (T::Raise, true));
-        assert_eq!(T::Dig.with_keys(true, false), (T::Fill, false));
-        assert_eq!(T::Fill.with_keys(true, false), (T::Dig, false));
-        assert_eq!(T::Paint.with_keys(true, false), (T::Paint, false));
-        assert_eq!(T::Flatten.with_keys(false, true), (T::Smooth, false));
+        assert_eq!(T::Raise.with_keys(false, true), (T::Raise, true));
+        assert_eq!(T::Dig.with_keys(false, true), (T::Fill, false));
+        assert_eq!(T::Fill.with_keys(false, true), (T::Dig, false));
+        assert_eq!(T::Paint.with_keys(false, true), (T::Paint, false));
+        assert_eq!(T::Flatten.with_keys(true, false), (T::Smooth, false));
         assert_eq!(T::Fill.with_keys(true, true), (T::Soften, false));
     }
 
