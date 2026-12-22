@@ -199,7 +199,7 @@ last one. The game knows modules and nothing of this editor.
 | `thumbnail.dds` | game `MOD_CATALOG.md` | format, size and mip chain checked; the game shows it |
 | Reads of the linked game (never written): `all.spawn`, configs, string tables, `textures_descr`, UI XML, fonts, the kind catalogue, archives | the game's files as they are | `game.lookup`, `world.lookup` in `test_world.py`, `test_characters.py` |
 | A level's voxel terrain (`level.voxels`; `level.ai` of version 13 with a node for every cell of the ground) | game `VOXEL_TERRAIN.md`; the game states `voxel-terrain` among its abilities | the file is written by the game's own `xrVoxel.dll`, so there is one writer and one reader; `gz-voxel`'s and `gz-levelbuild`'s `voxels.rs` tests over the linked game; `test_voxels.py` (a terrain from a height map, sculpted, built, and played with `--with-game`) |
-| Play | the game's `CONTENT_BUNDLES.md`: started on another fs config (`-fsltx`) the game writes nothing into its installation, and says so in the version resources of the engine and its libraries | `test_play_game.py` lists the installed game before and after and wants it equal |
+| Play | the game's `CONTENT_BUNDLES.md`: started on another fs config (`-fsltx`) the game writes nothing into its installation, and says so in the version resource of the engine (and of its libraries, before 1.7.0) | `test_play_game.py` lists the installed game before and after and wants it equal |
 
 Two consequences worth stating: a signature differs in bytes for the same input (ECDSA picks a nonce) - the
 contract is verification; and a package's compressed bytes are whatever the writer made - the index states what

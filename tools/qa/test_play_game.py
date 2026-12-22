@@ -50,8 +50,8 @@ Why the installed engine may run in place: started on another fs config it write
 content records go to the config's app data (the suite wants <root>\\appdata\\content\\content-state.txt written
 during Play), a relative root of the config is the config's folder, no update check - and it takes the archives
 from the config's $arch_dir$, which the root's fsgame.ltx names by the game's own path (the game repository's
-CONTENT_BUNDLES.md, "A game on another fs config"). Play starts it only when the engine and the libraries that
-implement the words - xrEngine.dll, xrCore.dll, xrGame.dll - all say fsltx-in-place in their version resources, and
+CONTENT_BUNDLES.md, "A game on another fs config"). Play starts it only when the engine - with its
+libraries that implement the words, where it has any (before 1.7.0) - says fsltx-in-place in their version resources, and
 refuses any other game before it builds anything. The suite lists the installed game before and after the run (path,
 size, write time; links listed, never followed): any difference fails. No step of it puts a program anywhere.
 

@@ -85,14 +85,14 @@ pub struct Ability {
 /// The engine's word for "I load pieces of a level beside the level".
 pub const PIECES: &str = gz_game::version::words::LEVEL_PIECES;
 
-/// [`Ability`] of the engine at `engine`, whose libraries that implement its words
-/// (`programs.stating`) lie in `game`: a word counts only when all of them state it, so a library of
-/// an older build beside a newer engine makes the installation one that cannot.
+/// [`Ability`] of the engine at `engine`, with the libraries of `game` that implement its words
+/// (`programs.stating_in`): a word counts only when all of them state it, so a library of an older
+/// build beside a newer engine makes the installation one that cannot.
 #[must_use]
 pub fn ability_of(game: &Path, engine: &Path, programs: &GamePrograms) -> Ability {
     let engine_says = words_of(engine);
     let libraries: Vec<(&str, Vec<String>)> =
-        programs.stating.iter().map(|l| (*l, words_of(&game.join(l)))).collect();
+        programs.stating_in(game).map(|l| (l, words_of(&game.join(l)))).collect();
     let states = |says: &[String], w: &str| says.iter().any(|x| x == w);
     let all = |w: &str| states(&engine_says, w) && libraries.iter().all(|(_, says)| states(says, w));
     let mixed = if states(&engine_says, IN_PLACE) {
@@ -1490,8 +1490,15 @@ mod tests {
         fs::remove_file(base.path().join("core.lib")).unwrap();
         assert_eq!(
             ability_of(base.path(), &aware, &two).mixed,
-            ["core.lib", "game.lib"],
-            "a missing one says nothing"
+            ["game.lib"],
+            "one that is not there is not asked"
+        );
+        fs::remove_file(base.path().join("game.lib")).unwrap();
+        let got = ability_of(base.path(), &aware, &two);
+        assert_eq!(
+            got,
+            Ability { in_place: true, long_paths: true, mixed: Vec::new() },
+            "an engine of one file speaks for itself"
         );
         // an engine that does not state it names no library
         assert!(ability_of(base.path(), &old, &two).mixed.is_empty());

@@ -173,7 +173,7 @@ A change of plan is a change of its document first.
   and phase) and `lc_bench` (`gz-lc-gpu`'s example: the compiler over a `build.prj`, by lighter, with `compare=1`
   against the reference) go through `tools/rust/alone.py`, one at a time - a number taken beside another build is
   noise.
-- **The game states what Play needs** by the engine and the libraries that implement it (`EngineAbilities` in their
+- **The game states what Play needs** by the engine and, before 1.7.0, the libraries that implement it (`EngineAbilities` in their
   version resources, read by `gz-game`): started on another fs config (`-fsltx`) it writes nothing into its
   installation - the game's `docs/dead-air/CONTENT_BUNDLES.md`. What crosses to the game otherwise is files, held
   to the proofs of `docs/ARCHITECTURE.md` section 9.

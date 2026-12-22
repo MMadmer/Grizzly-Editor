@@ -29,9 +29,10 @@ pub fn exe_version(exe: &[u8]) -> Option<String> {
 }
 
 /// The version resource's `EngineAbilities` string (UTF-16) of a program of the game: the words a
-/// game build says its engine can do, space-separated. The engine carries it, and so does every
-/// library that implements a word (Dead Air Refined: `xrEngine.dll`, `xrCore.dll`, `xrGame.dll`);
-/// a word holds only when all of them state it (`gz-levelbuild`'s `play::ability_of`), so a
+/// game build says its engine can do, space-separated. The engine carries it. Dead Air Refined
+/// before 1.7.0 was an engine of several files, and every library that implements a word
+/// (`xrEngine.dll`, `xrCore.dll`, `xrGame.dll`) carries it too: a word holds only when the engine
+/// and each of these that lies beside it state it (`gz-levelbuild`'s `play::ability_of`), so a
 /// library of an older build makes a mixed installation one that cannot. Dead Air Refined's words
 /// are written down in its `ProductVersion.h`:
 /// `fsltx-in-place` (on another fs config it writes nothing into its own folder and takes the
@@ -102,9 +103,17 @@ pub mod words {
 #[derive(Clone, Copy, Debug)]
 pub struct GamePrograms {
     pub engines: &'static [&'static str],
-    /// The libraries beside the engine that implement its words, each stating them in its own
-    /// version resource: a word counts only when the engine and every one of them state it.
+    /// The libraries of an engine of several files that implement its words, each stating them in
+    /// its own version resource: a word counts only when the engine and every one of them that
+    /// lies beside it state it. An engine of one file has none.
     pub stating: &'static [&'static str],
+}
+
+impl GamePrograms {
+    /// The stating libraries that lie in `game`. Blocking.
+    pub fn stating_in(&self, game: &std::path::Path) -> impl Iterator<Item = &'static str> {
+        self.stating.iter().copied().filter(|l| game.join(l).is_file())
+    }
 }
 
 /// Dead Air Refined's.
@@ -119,14 +128,14 @@ pub fn words_of(program: &std::path::Path) -> Vec<String> {
     std::fs::read(program).map(|b| engine_abilities(&b)).unwrap_or_default()
 }
 
-/// Whether the game in `game` states `word`: its engine and every library that implements its
-/// words say it (a library of an older build beside a newer engine does not). Reads the version
+/// Whether the game in `game` states `word`: its engine and every library beside it that implements
+/// its words say it (a library of an older build beside a newer engine does not). Reads the version
 /// resources. Blocking.
 #[must_use]
 pub fn game_states(game: &std::path::Path, programs: &GamePrograms, word: &str) -> bool {
     let says = |p: &std::path::Path| words_of(p).iter().any(|w| w == word);
     programs.engines.iter().map(|e| game.join(e)).find(|p| p.is_file()).is_some_and(|exe| says(&exe))
-        && programs.stating.iter().all(|l| says(&game.join(l)))
+        && programs.stating_in(game).all(|l| says(&game.join(l)))
 }
 
 /// The words of the game's programs, each program read once as it lies on the disk: read again
@@ -155,7 +164,7 @@ impl GameWords {
     pub fn states(&self, game: &std::path::Path, programs: &GamePrograms, word: &str) -> bool {
         let says = |p: &std::path::Path| self.words(p).iter().any(|w| w == word);
         programs.engines.iter().map(|e| game.join(e)).find(|p| p.is_file()).is_some_and(|exe| says(&exe))
-            && programs.stating.iter().all(|l| says(&game.join(l)))
+            && programs.stating_in(game).all(|l| says(&game.join(l)))
     }
 
     fn words(&self, program: &std::path::Path) -> std::sync::Arc<[String]> {
