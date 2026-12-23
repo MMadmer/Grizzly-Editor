@@ -513,6 +513,8 @@ pub fn ai_nodes_hash(scene: &SceneState) -> u64 {
 /// scene would be compiled into another piece (2: a static surface that names a shader for models
 /// is compiled with the shader for level geometry), so a piece made the older way is stale.
 const PIECE_MAKING: u64 = 2;
+/// The same for `level.ai` (2: the covers of its nodes are measured).
+const AI_MAP_MAKING: u64 = 2;
 
 /// The fingerprint of every step for one scene version, `opts` the build's options.
 #[must_use]
@@ -523,6 +525,9 @@ pub fn steps(scene: &SceneState, objects: &Objects, opts: &Options) -> FxHashMap
         h.str(step.name());
         if step == Step::Piece {
             h.word(PIECE_MAKING);
+        }
+        if step == Step::AiMap {
+            h.word(AI_MAP_MAKING);
         }
         for c in step.classes() {
             for e in objects.read_by(step, *c) {

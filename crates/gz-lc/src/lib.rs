@@ -600,6 +600,14 @@ pub fn compile_project_over(
         packed.pages,
         packed.fill * 100.0
     ));
+    if packed.seams.seams > 0 {
+        log.msg(format!(
+            "{} seams between charts stitched: the sky's light differs over them by {:.2} of 255, it was {:.2}.",
+            packed.seams.seams,
+            packed.seams.after * 255.0,
+            packed.seams.before * 255.0
+        ));
+    }
     let (cut, bare) = split::split_by_page(&g, &mut splits, &mut places, log);
     if cut > 0 {
         log.warn(format!("{cut} visuals were cut by lightmap page: their charts did not fit one page."));

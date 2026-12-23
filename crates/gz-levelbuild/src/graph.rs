@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use glam::Vec3;
 use gz_base::{Finding, Findings};
-use gz_fmt_level::{AiMapNode, AiParams, LevelGraph, XRAI_VERSION_COP, export_level_graph};
+use gz_fmt_level::{AiMapNode, AiParams, LevelGraph, NodeCover, XRAI_VERSION_COP, export_level_graph};
 use gz_fmt_spawn::{Bytes, CrossTable, GameGraph, GraphEdge, GraphLevel, GraphVertex, Guid, LevelPoint};
 
 use crate::nav::{INVALID, LevelNav};
@@ -23,12 +23,18 @@ const EPS_L: f32 = 0.0001;
 /// death points.
 type MergedVertex = (u8, Vec3, u32, [u8; 4], Vec<(u16, f32)>, Vec<LevelPoint>);
 
-/// The level graph of the AI Map tool's nodes (CoP layout).
-pub fn level_graph(nodes: &[AiMapNode], params: &AiParams, guid: Guid) -> Result<LevelGraph> {
+/// The level graph of the AI Map tool's nodes and their covers (CoP layout).
+pub fn level_graph(
+    nodes: &[AiMapNode],
+    covers: &[NodeCover],
+    params: &AiParams,
+    guid: Guid,
+) -> Result<LevelGraph> {
     if nodes.is_empty() {
         return Err(BuildError::new("The AI map is empty."));
     }
-    export_level_graph(nodes, params, guid, XRAI_VERSION_COP).map_err(|e| BuildError::new(e.to_string()))
+    export_level_graph(nodes, covers, params, guid, XRAI_VERSION_COP)
+        .map_err(|e| BuildError::new(e.to_string()))
 }
 
 /// A graph point of the scene.
@@ -721,7 +727,7 @@ pub(crate) mod tests {
             }
         }
         let params = AiParams { patch_size: 1.0, test_height: 1.0, can_up: 1.5, can_down: 4.0 };
-        level_graph(&nodes, &params, guid).unwrap()
+        level_graph(&nodes, &[], &params, guid).unwrap()
     }
 
     fn point(name: &str, x: f32, z: f32, level: &str, to: &str) -> GraphPoint {
@@ -858,7 +864,7 @@ pub(crate) mod tests {
             height: &|_, _| 1.0,
             on_ground: &|_| true,
         };
-        let lg = export_changing_graph(&nodes, &params, [1; 16], &ground).unwrap();
+        let lg = export_changing_graph(&nodes, &[], &params, [1; 16], &ground).unwrap();
         let nav = LevelNav::new(&lg);
         assert_eq!(nav.count(), 20);
         assert_eq!((0..20).filter(|i| nav.spare(*i)).count(), 15);

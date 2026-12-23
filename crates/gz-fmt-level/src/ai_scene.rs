@@ -409,25 +409,30 @@ pub fn compress_cover(cover: f32, max: i32) -> u8 {
     i_floor(cover * max as f32 + 0.5).clamp(0, max) as u8
 }
 
-/// The cover the editor's own graph gives every node at standing height: it packs the height
-/// constant 1.5 where the compiler packs a measured cover.
-// the high and low cover heights are passed to the compression; 15 and 9
-// are what that gives.
-pub const EDITOR_HIGH_COVER: u8 = 15;
-/// The same at crouching height (0.6 packed).
-pub const EDITOR_LOW_COVER: u8 = 9;
+/// How open the four sides of a node are (left, forward, right, back, as its links), standing and
+/// crouching: 15 is open ground, 0 a side nobody can see the node from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NodeCover {
+    pub high: [u8; 4],
+    pub low: [u8; 4],
+}
+
+impl NodeCover {
+    /// Open on every side: a node nothing was measured for.
+    pub const OPEN: Self = Self { high: [15; 4], low: [15; 4] };
+}
 
 /// The `level.ai` the editor builds from the tool's nodes: header
 /// over the box of the node centres, nodes packed, sorted by cell and renumbered. `version` is
 /// 10, or 8 for a Shadow of Chernobyl project; `guid` is a fresh one from the caller.
 ///
-/// Every node gets [`EDITOR_HIGH_COVER`] / [`EDITOR_LOW_COVER`]; real covers are the AI
-/// compiler's work. The four unused bits of a node's link block are 0 here; the X-Ray SDK leaves
-/// whatever the stack held.
+/// `covers[i]` is the cover of node `i`; a node past their end is [`NodeCover::OPEN`]. The four
+/// unused bits of a node's link block are 0 here; the X-Ray SDK leaves whatever the stack held.
 // for Shadow of Chernobyl the X-Ray SDK writes version 8 into the header and still packs the
 // 23-byte node of version 10, which no game reads; here version 8 gets its own 21-byte node.
 pub fn export_level_graph(
     nodes: &[AiMapNode],
+    covers: &[NodeCover],
     params: &AiParams,
     guid: [u8; 16],
     version: u32,
@@ -452,12 +457,14 @@ pub fn export_level_graph(
     let mask = layout.invalid_link();
     let mut packed: Vec<AiNode> = nodes
         .iter()
-        .map(|n| {
+        .enumerate()
+        .map(|(i, n)| {
             let (xz, y) = header.compress_position(n.pos, params.patch_size);
+            let cover = cover_of(covers, i);
             AiNode {
                 links: n.links.map(|l| l.unwrap_or(INVALID_NODE) & mask),
-                high_cover: [EDITOR_HIGH_COVER; 4],
-                low_cover: [EDITOR_LOW_COVER; 4],
+                high_cover: cover.high,
+                low_cover: cover.low,
                 plane: pv_compress(n.normal),
                 // the cell index is stored in three bytes
                 xz: xz & 0x00ff_ffff,
@@ -468,6 +475,10 @@ pub fn export_level_graph(
         .collect();
     renumber(&mut packed);
     Ok(LevelGraph { header, nodes: packed.into() })
+}
+
+fn cover_of(covers: &[NodeCover], node: usize) -> NodeCover {
+    covers.get(node).copied().unwrap_or(NodeCover::OPEN)
 }
 
 /// The ground of a level that changes while the game runs, as its AI map asks for it.
@@ -490,9 +501,11 @@ impl std::fmt::Debug for ChangingGround<'_> {
 /// [`export_level_graph`] for a level whose ground changes while the game runs: the newest layout
 /// of the file, its box over all the room the ground has, and a node for every cell of it. A cell
 /// with no node on the ground gets a spare, a node without links, which the game moves and links
-/// once one can stand there; the ids of the nodes never change.
+/// once one can stand there; the ids of the nodes never change. A spare is open on every side: the
+/// game measures its cover when it moves it.
 pub fn export_changing_graph(
     nodes: &[AiMapNode],
+    covers: &[NodeCover],
     params: &AiParams,
     guid: [u8; 16],
     ground: &ChangingGround<'_>,
@@ -523,12 +536,12 @@ pub fn export_changing_graph(
             "The AI map would hold {cells} cells, more than the game can number: make the terrain smaller."
         )));
     }
-    let made = |pos: Vec3, plane: Vec3, links: [u32; 4]| {
+    let made = |pos: Vec3, plane: Vec3, links: [u32; 4], cover: NodeCover| {
         let (xz, y) = header.compress_position(pos, step);
         AiNode {
             links,
-            high_cover: [EDITOR_HIGH_COVER; 4],
-            low_cover: [EDITOR_LOW_COVER; 4],
+            high_cover: cover.high,
+            low_cover: cover.low,
             plane: pv_compress(plane),
             xz,
             y,
@@ -537,7 +550,11 @@ pub fn export_changing_graph(
     };
     let mut packed: Vec<AiNode> = nodes
         .par_iter()
-        .map(|n| made(n.pos, n.normal, n.links.map(|l| l.unwrap_or(layout.invalid_link()))))
+        .enumerate()
+        .map(|(i, n)| {
+            let links = n.links.map(|l| l.unwrap_or(layout.invalid_link()));
+            made(n.pos, n.normal, links, cover_of(covers, i))
+        })
         .collect();
     let mut held = vec![false; cells as usize];
     let on: Vec<u32> = packed
@@ -560,7 +577,8 @@ pub fn export_changing_graph(
                 let (wx, wz) = (x as f32 * step, z as f32 * step);
                 let (xz, _) = header.compress_position(Vec3::new(wx, aabb.min.y, wz), step);
                 let free = !held.get(xz as usize).copied().unwrap_or(true);
-                free.then(|| made(Vec3::new(wx, (ground.height)(wx, wz), wz), Vec3::Y, no_links))
+                let at = Vec3::new(wx, (ground.height)(wx, wz), wz);
+                free.then(|| made(at, Vec3::Y, no_links, NodeCover::OPEN))
             })
         })
         .collect();
@@ -640,7 +658,8 @@ mod tests {
             // the node of the cell (1, 1) stands on a floor over the ground
             on_ground: &|p| p.x < 0.5 || p.z < 0.5,
         };
-        let g = export_changing_graph(&nodes, &params, [7; 16], &ground).unwrap();
+        let covers = vec![NodeCover { high: [1, 2, 3, 4], low: [0; 4] }; nodes.len()];
+        let g = export_changing_graph(&nodes, &covers, &params, [7; 16], &ground).unwrap();
         assert_eq!(g.header.version, XRAI_VERSION_MAX);
         let invalid = NodeLayout::of(g.header.version).unwrap().invalid_link();
         let (columns, rows) = (2 + 1 + 4, 1 + 1 + 2);
@@ -653,9 +672,11 @@ mod tests {
             let p = g.position(s);
             assert!((p.y - 5.0).abs() < 0.01, "{p}");
             assert!((p.x / step - (p.x / step).round()).abs() < 1e-3);
+            assert_eq!((s.high_cover, s.low_cover), ([15; 4], [15; 4]));
         }
         // the links are the same nodes' as before
         for n in g.nodes.iter().filter(|n| n.links != [invalid; 4]) {
+            assert_eq!((n.high_cover, n.low_cover), ([1, 2, 3, 4], [0; 4]));
             let right = n.links[2];
             if right != invalid {
                 let to = g.position(&g.nodes[right as usize]) - g.position(n);
@@ -743,7 +764,10 @@ mod tests {
     #[test]
     fn the_level_graph_is_sorted_and_renumbered() {
         let nodes = grid();
-        let graph = export_level_graph(&nodes, &AiParams::default(), [7; 16], 10).unwrap();
+        // a cover of its own for each node; the last one is not measured
+        let covers: Vec<NodeCover> =
+            (0..3u8).map(|i| NodeCover { high: [i, 1, 2, 3], low: [4, 5, 6, i] }).collect();
+        let graph = export_level_graph(&nodes, &covers, &AiParams::default(), [7; 16], 10).unwrap();
         assert_eq!(graph.header.version, 10);
         assert_eq!(graph.header.cell_size, 0.7);
         assert_eq!(graph.header.aabb, nodes_bbox(&nodes));
@@ -756,7 +780,11 @@ mod tests {
         assert_eq!(graph.nodes[1].links, [none, none, 3, 0]);
         assert_eq!(graph.nodes[2].links, [0, 3, none, none]);
         assert_eq!(graph.nodes[3].links, [1, none, none, 2]);
-        assert!(graph.nodes.iter().all(|n| n.high_cover == [15; 4] && n.low_cover == [9; 4] && n.spare == 0));
+        // a cover follows its node: the list order was 1, 3, 2, 0
+        let highs: Vec<u8> = graph.nodes.iter().map(|n| n.high_cover[0]).collect();
+        assert_eq!(highs, [1, 15, 2, 0]);
+        assert_eq!((graph.nodes[2].low_cover, graph.nodes[1].low_cover), ([4, 5, 6, 2], [15; 4]));
+        assert!(graph.nodes.iter().all(|n| n.spare == 0));
         // heights are packed over the range plus EPS_L: 0.1 of 0.101
         assert_eq!(graph.nodes[0].y, 0);
         assert!((64000..65535).contains(&graph.nodes[3].y), "{}", graph.nodes[3].y);
@@ -764,11 +792,9 @@ mod tests {
         let bytes = graph.write().unwrap();
         assert_eq!(LevelGraph::read(&bytes).unwrap(), graph);
 
-        assert_eq!(compress_cover(1.5, 15), EDITOR_HIGH_COVER);
-        assert_eq!(compress_cover(0.6, 15), EDITOR_LOW_COVER);
-        assert_eq!(compress_cover(0.5, 15), 8);
-        assert!(export_level_graph(&nodes, &AiParams::default(), [0; 16], 13).is_err());
-        assert!(export_level_graph(&[], &AiParams::default(), [0; 16], 10).is_err());
+        assert_eq!([0.0, 0.5, 1.0, 1.5].map(|c| compress_cover(c, 15)), [0, 8, 15, 15]);
+        assert!(export_level_graph(&nodes, &[], &AiParams::default(), [0; 16], 13).is_err());
+        assert!(export_level_graph(&[], &[], &AiParams::default(), [0; 16], 10).is_err());
     }
 
     #[test]

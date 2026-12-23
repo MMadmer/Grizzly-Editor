@@ -68,9 +68,9 @@ pub use ai_map::{
     AiNode, LevelGraph, LevelGraphHeader, NodeLayout, XRAI_VERSION_COP, XRAI_VERSION_MAX, XRAI_VERSION_SOC,
 };
 pub use ai_scene::{
-    AIMAP_VERSION, AiMapNode, AiParams, BUILD_AIMAP_VERSION, BuildAiMap, ChangingGround, EDITOR_HIGH_COVER,
-    EDITOR_LOW_COVER, INVALID_NODE, PackedPos, SceneAiMap, SceneAiNode, compress_cover,
-    export_changing_graph, export_level_graph, node_flags, nodes_bbox, renumber,
+    AIMAP_VERSION, AiMapNode, AiParams, BUILD_AIMAP_VERSION, BuildAiMap, ChangingGround, INVALID_NODE,
+    NodeCover, PackedPos, SceneAiMap, SceneAiNode, compress_cover, export_changing_graph, export_level_graph,
+    node_flags, nodes_bbox, renumber,
 };
 pub use build_ground::{BUILD_GROUND_VERSION, BuildGround};
 pub use build_prj::{

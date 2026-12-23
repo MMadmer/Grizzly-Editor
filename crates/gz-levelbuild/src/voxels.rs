@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
-use gz_fmt_level::{AiMapNode, AiParams, BuildGround, LevelGraph, export_changing_graph};
+use gz_fmt_level::{AiMapNode, AiParams, BuildGround, LevelGraph, NodeCover, export_changing_graph};
 use gz_scene::math::Aabb;
 use gz_scene::objects::voxels;
 use gz_scene::{ObjClass, SceneState};
@@ -142,12 +142,13 @@ pub fn light_ground(world: &World, near: &[Aabb], stop: Stop<'_>) -> Result<Buil
     Ok(BuildGround::of(faces.into_iter().flatten(), slack))
 }
 
-/// The level graph over the terrain: the AI map's nodes and a spare for every cell of the ground
+/// The level graph over the terrain: the AI map's nodes with their covers and a spare for every cell of the ground
 /// none of them stands on.
 pub fn level_graph(
     scene: &SceneState,
     world: &World,
     nodes: &[AiMapNode],
+    covers: &[NodeCover],
     params: &AiParams,
     guid: [u8; 16],
 ) -> Result<LevelGraph> {
@@ -162,7 +163,7 @@ pub fn level_graph(
                 && world.field.floors(p.x, p.z, 0.0).iter().any(|y| (y - p.y).abs() < ON_GROUND)
         },
     };
-    export_changing_graph(nodes, params, guid, &ground).map_err(|e| BuildError::new(e.to_string()))
+    export_changing_graph(nodes, covers, params, guid, &ground).map_err(|e| BuildError::new(e.to_string()))
 }
 
 /// The terrain of the scene as the library holds it.
@@ -316,7 +317,7 @@ mod tests {
                 n
             })
             .collect();
-        let lg = level_graph(&scene, &world, &nodes, &params, [3; 16]).unwrap();
+        let lg = level_graph(&scene, &world, &nodes, &[], &params, [3; 16]).unwrap();
         let side = (64.0 / step).floor() as usize * 2 + 1;
         assert_eq!(lg.nodes.len(), side * side);
         let nav = crate::nav::LevelNav::new(&lg);

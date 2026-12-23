@@ -27,6 +27,7 @@ use gz_scene::{ObjClass, ObjData, SceneService, SceneState};
 use gz_store::Snap;
 use serde_json::Value;
 
+use crate::covers;
 use crate::fingerprint::{self, Objects};
 use crate::graph::{self, GraphPoint};
 use crate::libs::Engine;
@@ -1197,20 +1198,28 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
     let Some((nodes, params)) = crate::files::ai_nodes(&cx.work) else {
         return Err(JobError::new("The AI map is empty."));
     };
-    let (work, world) = (Arc::new(cx.work.clone()), crate::voxels::world(&cx.work, &cx.inp.lib));
+    let (work, lib, engine) = (Arc::new(cx.work.clone()), cx.inp.lib.clone(), cx.inp.engine.clone());
+    let c = cx.ctx.clone();
     let (lg, bytes) = cx
         .editor
         .exec
         .cpu(move || {
-            let lg = match &world {
-                Some(w) => crate::voxels::level_graph(&work, w, &nodes, &params, guid())?,
-                None => graph::level_graph(&nodes, &params, guid())?,
+            let stop = || c.cancel.is_cancelled();
+            let total = nodes.len();
+            c.stage(format!("Measuring the covers of the AI map: {total} nodes"));
+            let solid = covers::solid(&work, &lib, engine.xrlc.as_ref(), &nodes, &stop)?;
+            let covers =
+                covers::measure(&nodes, params.patch_size, &solid, &|done| c.progress(done, total), &stop)?;
+            drop(solid);
+            let lg = match crate::voxels::world(&work, &lib) {
+                Some(w) => crate::voxels::level_graph(&work, &w, &nodes, &covers, &params, guid())?,
+                None => graph::level_graph(&nodes, &covers, &params, guid())?,
             };
             let bytes = lg.write().map_err(|e| crate::BuildError::new(e.to_string()))?;
             Ok::<_, crate::BuildError>((lg, bytes))
         })
         .await
-        .map_err(|e| JobError::new(e.0))?;
+        .map_err(job_err)?;
     write_files(cx.editor, cx.dir.clone(), vec![("level.ai".to_owned(), bytes)]).await?;
     // the fingerprint after a generation is that of the scene with the new map
     if changed_scene {

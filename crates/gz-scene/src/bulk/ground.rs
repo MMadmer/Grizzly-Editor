@@ -29,7 +29,10 @@ that names every static object is the same as none; terrains are ground whatever
 ground.\n\n\
 The AI map's generation parameters are the layer's own (`scene.ai_map action=set`). The build regenerates an AI \
 map it generated itself when the ground, the bounds or the parameters moved, and keeps a map the author edited \
-(`build.state` in the level folder says which). The detail objects are the game's 2 m slots, painted per mesh \
+(`build.state` in the level folder says which). The nodes' covers are no part of the layer: the build measures \
+them - how far each side of a node is open to those who stand around it, standing and crouching - against every \
+static object, terrain and the voxel terrain, whatever list narrows the ground, so an object that moves makes \
+`level.ai` stale and leaves the nodes where they are. The detail objects are the game's 2 m slots, painted per mesh \
 (`scene.details`); the layer keeps its meshes with their density, scale range and waving.\n\n";
 
 /// Whether an object is ground: a terrain of either kind, or a scene object, not in visual mode,

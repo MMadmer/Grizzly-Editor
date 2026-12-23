@@ -33,6 +33,8 @@
 //! - [`Deflector::light`], [`Deflectors::light_all`] - the lightmaps of the deflectors.
 //! - [`pack_lightmaps`] - the lit charts into pages, by visual; [`merge_lightmaps`] - each chart
 //!   a visual of its own.
+//! - [`SeamReport`] - the light of the charts drawn together where a smooth surface is cut, before
+//!   they are packed.
 //! - [`light_vertices`] - the light of the vertices.
 //! - [`implicit_lighting`] - the implicit light.
 //! - [`light_mu`] - the MU models and references.
@@ -58,6 +60,7 @@ mod mesh;
 mod mu;
 mod point;
 mod ray;
+mod seams;
 mod vertex;
 
 #[cfg(test)]
@@ -109,6 +112,7 @@ pub use ray::{
     CFORM_VERSION, LightCache, NO_TRI, Occluder, Opacity, RapidCollector, RayFace, RayModel, RcFace,
     RcastForm, build_ray_model, casts,
 };
+pub use seams::SeamReport;
 pub use vertex::{TransGroups, apply_vertex_light, light_vertices, mix_group};
 
 use gz_task::{Cancel, Cancelled};

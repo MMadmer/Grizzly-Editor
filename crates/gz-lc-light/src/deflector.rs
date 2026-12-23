@@ -340,19 +340,21 @@ impl Deflector {
             d_max.y = c + EPS_S;
         }
         let d_size = d_max - d_min;
+        // a chart that projects to a line lies in the middle of the side it has no extent on
+        let share = |v: f32, min: f32, size: f32| if size == 0.0 { 0.5 } else { (v - min) / size };
         self.uv_polys
             .iter()
             .map(|t| {
                 let uv = t.uv.map(|p| {
                     if rotate {
                         Vec2::new(
-                            ((p.y - a_min.y) / a_size.y) * d_size.x + d_min.x,
-                            ((p.x - a_min.x) / a_size.x) * d_size.y + d_min.y,
+                            share(p.y, a_min.y, a_size.y) * d_size.x + d_min.x,
+                            share(p.x, a_min.x, a_size.x) * d_size.y + d_min.y,
                         )
                     } else {
                         Vec2::new(
-                            ((p.x - a_min.x) / a_size.x) * d_size.x + d_min.x,
-                            ((p.y - a_min.y) / a_size.y) * d_size.y + d_min.y,
+                            share(p.x, a_min.x, a_size.x) * d_size.x + d_min.x,
+                            share(p.y, a_min.y, a_size.y) * d_size.y + d_min.y,
                         )
                     }
                 });
@@ -1013,5 +1015,22 @@ mod tests {
         let r = d.remap_uv_into(0, 0, 8, 4, 8, 4, true);
         // rotated: the source's y runs along the result's x
         assert_eq!(r[0].uv[2], Vec2::new(0.9375, 0.125));
+    }
+
+    #[test]
+    fn a_chart_that_projects_to_a_line_has_coordinates() {
+        let mut d = Deflector::default();
+        let line = [Vec2::new(3.0, 0.0), Vec2::new(3.0, 2.0), Vec2::new(3.0, 4.0)];
+        d.uv_polys.push(UvTri { uv: line, owner: FaceId(0) });
+        let r = d.remap_uv_into(0, 0, 4, 8, 4, 8, false);
+        assert_eq!(r[0].uv, [Vec2::new(0.5, 0.0625), Vec2::new(0.5, 0.5), Vec2::new(0.5, 0.9375)]);
+        let r = d.remap_uv_into(0, 0, 8, 4, 8, 4, true);
+        assert_eq!(r[0].uv, [Vec2::new(0.0625, 0.5), Vec2::new(0.5, 0.5), Vec2::new(0.9375, 0.5)]);
+        // a point of no extent at all, mapped onto itself again and again
+        d.uv_polys[0].uv = [Vec2::splat(3.0); 3];
+        for _ in 0..3 {
+            d.remap_uv(0, 0, 4, 4, 4, 4, false);
+        }
+        assert_eq!(d.uv_polys[0].uv, [Vec2::splat(0.5); 3]);
     }
 }

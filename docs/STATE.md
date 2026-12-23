@@ -52,6 +52,16 @@ What the suites hold, beyond what their names say:
   its structure to not following the light; `gz-lc`'s test runs the old tracer and the 4-wide one side by side
   over a level, and `gz-lc-gpu`'s hold the card's lighter to the CPU's and its self-check to refusing a card that
   answers otherwise.
+- **The covers of the AI map** (`gz-levelbuild`'s `covers.rs` tests: a wall covers its side at both heights, one of a
+  metre only for one who crouches, one thread and eight give the same; `gz-fmt-level`'s: a cover follows its node through
+  the renumbering). On a level of 160 x 160 m on a voxel terrain (52 679 nodes, 46 270 of them linked) every link,
+  plane, cell and height stayed as it was, where all nodes had had 15 / 9; now 52 % of the standing and 14 % of the
+  crouching sides are fully open and 20 % and 26 % are 7 of 15 or less. Beside a wall 12 m long a node went from
+  15 to 1 of 15 on the wall's side and kept 15 on the other. Moving the wall made the step stale, putting it back made
+  it fresh.
+- **The seams between lightmap charts** (`gz-lc-light`'s `seams.rs` tests): over the 121 seams of `mp_close_combat` at
+  standard quality the sky's light differed by 32.7 of 255 on average and differs by 1.6; the pages' pictures are the
+  only files of the level that changed, and the card's build gives the same two numbers.
 - **A level the linked game has** (`test_level_commands` G): every compile step not needed, Build Level builds the
   spawn layer, a compile step asked for by name runs and its files are the warning `level.clean` removes; Play
   plays the module - the root's `modules\<id>` with Play's Player Start, the new game's options a file of the root's
@@ -532,6 +542,12 @@ What the suites hold, beyond what their names say:
   contents: a model edited outside makes geometry stale, and the status says so.
 - `standard` quality is the level's own settings; the status answers what a plain build would do, so after a draft
   build it says "Built at Draft quality."; Play builds at the quality and switches the level was last built with.
+- The covers of the AI map are measured by the build and kept nowhere else: the scene's layer holds none, so an object
+  that moves makes `level.ai` stale while the nodes stay the author's. They are measured against every static object, not
+  against the list of the ground's objects: the list says where nodes lie, not what hides them.
+- A look at a node is taken from every node within 4 m, one in 5 up to 12 m, one in 17 up to 20 m and one in 37 up to
+  30 m, each counted for as many. Against looks from every node 85.5 % of the packed covers are equal and 99.9 % within
+  one step of fifteen, with no lean to either side, for a fifth of the time.
 - The build regenerates only an AI map it generated itself; one made or edited by hand is kept. Generation starts
   from the spawn points, so no hand-placed node is needed.
 - An error stops the build, the way it stops one in Unreal: the step that failed ends the job at once, the steps
@@ -631,6 +647,7 @@ What the suites hold, beyond what their names say:
   | Cordon at Draft, the compiler | 38.3 s | 20 s |
   | The monolith's control room (l12u) at its own quality | 43.0 s | 10.1 s on the card, 17.8 s on the CPU |
   | The AI map over Cordon, 2.48 million nodes | 12.4 s | 7.5 s, the same nodes |
+  | The covers of that level's own AI map, 0.62 million nodes (the optimized debug build) | none measured | 29 s |
   | The CPU's tracer on Cordon, samples a second | 43 000 | 137 000; the card 950 000 |
   | The module's piece of Cordon for one placed object | - | 14 s |
 

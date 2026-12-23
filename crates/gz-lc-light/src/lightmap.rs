@@ -13,6 +13,7 @@ use smol_str::SmolStr;
 use crate::deflector::{Deflector, Deflectors, LMAP_SIZE};
 use crate::layer::{BORDER, LmLayer, apply_borders, blit, blit_r, image_of};
 use crate::mesh::{DeflId, Mesh};
+use crate::seams::{SeamReport, stitch};
 use crate::{Ctl, LcError, Result};
 
 /// `alpha_ref` of the page's placement mask.
@@ -392,6 +393,8 @@ pub struct PackReport {
     /// The visuals whose charts did not fit one page: placed chart by chart, they end up on
     /// several pages (the caller makes a visual of each page's faces). Expected never.
     pub split: Vec<usize>,
+    /// The seams between the charts, stitched before the packing.
+    pub seams: SeamReport,
 }
 
 /// One rectangle to place: a visual, or one chart of a visual that did not fit a page whole.
@@ -439,6 +442,8 @@ pub fn pack_grouped(
     ctl: &Ctl<'_>,
 ) -> Result<(Vec<LightmapPage>, PackReport, Vec<u32>)> {
     let group_of = |i: usize| groups.and_then(|g| g.get(i)).copied().unwrap_or(0);
+    ctl.stage("the seams between the charts");
+    let seams = stitch(defls, &visuals.concat(), mesh, ctl)?;
     ctl.stage("the charts of each visual");
     let packed: Vec<Option<Packed>> = visuals
         .par_iter()
@@ -451,7 +456,7 @@ pub fn pack_grouped(
         })
         .collect();
     ctl.check()?;
-    let mut report = PackReport::default();
+    let mut report = PackReport { seams, ..PackReport::default() };
     let mut blocks = Vec::new();
     let mut texels = 0usize;
     for (i, (v, p)) in visuals.iter().zip(packed).enumerate() {

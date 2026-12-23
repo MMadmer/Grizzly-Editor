@@ -396,7 +396,7 @@ The AI map, the detail objects and the wallmarks lie on **the ground**: every st
 - an explicit list of object names - the AI map's and the details' own list, kept in their layer files (a list that names every static object is the same as none; terrains are ground whatever it names);
 - for the AI map, the **AI Map Bounds** volume: a shape of usage `ai_map_bounds` (2, beside `common` 0 and `level_bound` 1). With one or more such shapes the map is generated inside their box, without one over the whole ground.
 
-The AI map's generation parameters are the layer's own (`scene.ai_map action=set`). The build regenerates an AI map it generated itself when the ground, the bounds or the parameters moved, and keeps a map the author edited (`build.state` in the level folder says which). The detail objects are the game's 2 m slots, painted per mesh (`scene.details`); the layer keeps its meshes with their density, scale range and waving.
+The AI map's generation parameters are the layer's own (`scene.ai_map action=set`). The build regenerates an AI map it generated itself when the ground, the bounds or the parameters moved, and keeps a map the author edited (`build.state` in the level folder says which). The nodes' covers are no part of the layer: the build measures them - how far each side of a node is open to those who stand around it, standing and crouching - against every static object, terrain and the voxel terrain, whatever list narrows the ground, so an object that moves makes `level.ai` stale and leaves the nodes where they are. The detail objects are the game's 2 m slots, painted per mesh (`scene.details`); the layer keeps its meshes with their density, scale range and waving.
 
 ## Zones: what the build does with `zones.lua`
 

@@ -234,10 +234,21 @@ edits near the objects alone -, while the light of the grass and the AI map foll
 for every cell of the ground, spares without links where nobody can stand, so the running game can move and link them and
 the ids the saves keep never change; the cross table gives a spare the game vertex of its neighbours.
 
+**The AI map's covers are measured** (`gz-levelbuild`'s `covers.rs`, in the `ai_map` step). For each of its four sides
+a node of `level.ai` says how far it is open to those who stand around it, at 1.5 m and at 0.6 m over the ground: the
+share of the nodes within a walk of 30 m that see it, by rays of the light's own ray model along everything solid - every
+static object that collides, the terrains, the voxel terrain at its finest -, smoothed with the linked neighbours. A side
+nobody can walk on counts as cover, and a node without links is open: the game measures it when digging links it. Far
+nodes stand for those around them, which leaves less than a tenth of the rays. The covers are counts of rays, so any
+number of threads gives the same bytes; the nodes - ids, places, links - are the map's and are never changed by them.
+
 **One baker lights everything** (`gz-lc-light`'s `bake.rs`). A phase that needs light - lightmaps, static models,
 terrain, vertices, details - makes samples (a point, a normal, flags) and takes colours back; who lights them is
 the build's `Lighter`: the CPU's, which is the reference, or the card's (`gz-lc-gpu`), which is held to the
 reference on a sample of every scene and replaced by it on any failure. `light=auto|gpu|cpu` picks.
+Before the charts are packed, the light of two charts that meet inside one smooth surface is drawn together along their
+common edges (`seams.rs`): the sky's and the lamps' values of the texels the game reads there, never the sun's mask, a
+chart's size or its markers - after either lighter, in one fixed order.
 **Structure is never the light's**: visuals are merged before the light, and `structure` - a hash over the
 visuals with their vertices and faces, the hierarchy, the sectors, the portals, the collision and the cells -
 is the same for one scene on any machine, lighter and number of threads. The light's own are the lightmaps and

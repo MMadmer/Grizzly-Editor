@@ -34,6 +34,7 @@
 //! - [`merge`] - the LOD atlas's packer and its UV remap.
 //! - [`nav::LevelNav`] - the level graph's lookups: a position's vertex, the straight-line check,
 //!   the A* distance, the flooder.
+//! - [`covers`] - the cover of every node of the AI map, by rays along the solid geometry.
 //! - [`graph`] - the level graph of the AI map, the level's game graph with its cross table, and
 //!   a game graph of several levels joined through their connection points.
 //! - [`spawn`] - the spawn file of the scene: every spawn element on its level and game vertex,
@@ -63,6 +64,7 @@
 pub mod breakable;
 mod cmd;
 pub mod compile;
+pub mod covers;
 pub mod details;
 pub mod files;
 pub mod fingerprint;
