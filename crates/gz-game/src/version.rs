@@ -110,9 +110,16 @@ pub struct GamePrograms {
 }
 
 impl GamePrograms {
-    /// The stating libraries that lie in `game`. Blocking.
+    /// The stating libraries that lie in `game`. A library made for another machine than the engine
+    /// is none of its own: the original Dead Air's 32-bit `xrCore.dll` and `xrGame.dll` stay beside
+    /// a Dead Air Refined of one file. Blocking.
     pub fn stating_in(&self, game: &std::path::Path) -> impl Iterator<Item = &'static str> {
-        self.stating.iter().copied().filter(|l| game.join(l).is_file())
+        let engine =
+            self.engines.iter().map(|e| game.join(e)).find(|p| p.is_file()).and_then(|p| machine_of(&p));
+        self.stating.iter().copied().filter(move |l| {
+            let library = game.join(l);
+            library.is_file() && machine_of(&library).zip(engine).is_none_or(|(l, e)| l == e)
+        })
     }
 }
 
@@ -121,6 +128,15 @@ pub const LINKED_GAME: GamePrograms = GamePrograms {
     engines: &["xrEngine.exe", "Xr3DA.exe"],
     stating: &["xrEngine.dll", "xrCore.dll", "xrGame.dll"],
 };
+
+/// The machine a program is made for, as its PE header writes it. Blocking.
+fn machine_of(program: &std::path::Path) -> Option<u16> {
+    use std::io::Read as _;
+    let mut head = Vec::new();
+    std::fs::File::open(program).ok()?.take(4096).read_to_end(&mut head).ok()?;
+    let pe = u32_at(&head, 0x3c)? as usize;
+    (head.get(pe..pe + 4)? == b"PE\0\0").then(|| u16::from_le_bytes([head[pe + 4], head[pe + 5]]))
+}
 
 /// The words of a program's version resource; one that cannot be read says nothing. Blocking.
 #[must_use]
