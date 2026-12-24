@@ -38,8 +38,8 @@ game's Mod Browser. Mods target Dead Air Refined strictly.
 
 One command after a clean clone (needs pwsh 7, Rust through [rustup](https://rustup.rs) -
 `rust-toolchain.toml` picks the toolchain - and Visual Studio 2022+ with the *Desktop development
-with C++* workload: its C compiler builds the vendored LuaJIT and libvorbis, its Windows SDK gives the
-libraries the editor links):
+with C++* workload: its C compiler builds the vendored LuaJIT, libvorbis and Zstandard, its Windows SDK
+gives the libraries the editor links):
 
 ```powershell
 pwsh -NoProfile -File .\Build.ps1

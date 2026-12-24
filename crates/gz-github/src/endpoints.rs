@@ -132,6 +132,12 @@ impl Endpoints {
     pub fn latest_download(&self, repo: &str, name: &str) -> String {
         format!("{}/{repo}/releases/latest/download/{}", self.web, url_encode(name))
     }
+
+    /// The address of `name` of the release under `tag`.
+    #[must_use]
+    pub fn release_download(&self, repo: &str, tag: &str, name: &str) -> String {
+        format!("{}/{repo}/releases/download/{}/{}", self.web, url_encode(tag), url_encode(name))
+    }
 }
 
 /// `scheme://host[:port]` of an address; empty when it has no scheme.

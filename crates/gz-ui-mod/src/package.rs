@@ -284,6 +284,7 @@ pub fn package_report(m: &Manifest, r: &PackageResult) -> ResultSpec {
     spec.rows = rows;
     spec.left_out.clone_from(&r.left_out);
     spec.warnings = warnings;
+    spec.notes.extend(crate::build::update_pack_note(r));
     spec.notes.extend(crate::build::network_note(&r.network));
     let dir = r.out_dir.clone();
     spec.action =
@@ -579,9 +580,13 @@ mod tests {
             out_dir: "P\\releases\\1.2.0".into(),
             files: 2,
             packages: vec![Asset { name: "od-1.2.0.zip".into(), size: 1_048_576, ..Asset::default() }],
+            update_pack_note:
+                "The update pack od-1.2.0.pack (3 KB) makes the update smaller for the players of 1.1.0."
+                    .into(),
             ..PackageResult::default()
         };
         let spec = package_report(&m, &r);
+        assert!(spec.notes[0].en().starts_with("The update pack od-1.2.0.pack (3 KB)"));
         assert_eq!(spec.title.en(), "Release Packaged");
         // no repository: a warning, so the tone is not Success
         assert_eq!(spec.tone, Tone::Warning);

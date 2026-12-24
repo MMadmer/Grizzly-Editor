@@ -10,10 +10,13 @@
 //! - [`format`] - the asset names ([`format::descriptor_name`], [`format::index_name`],
 //!   [`format::package_name`]), [`format::package_path_ok`], [`format::release_gate`],
 //!   [`format::resolve_release_dir`], [`format::split_parts`] (512 MiB of input per package),
-//!   [`format::index_text`] and [`format::descriptor_head`] - the frozen texts.
+//!   [`format::index_text`] ([`format::read_index`] reads one back) and
+//!   [`format::descriptor_head`] - the frozen texts.
 //! - [`zip`] - the package: [`zip::ZipWriter`] (level 9 raw deflate, UTF-8 names flagged, ZIP64
 //!   where needed) and [`zip::read_layout`] - the central directory and every local header read
 //!   back, so the index states what is ON DISK.
+//! - `update_pack` - the update pack beside the packages: what changed since the older releases
+//!   as patches and tighter packed files, made and proved inside the packaging.
 //! - [`card`] - [`card::card_section`]: the descriptor's `[card]`, string ids resolved from the
 //!   project's tables ([`card::StringTables`]).
 //! - [`crypto`] - SHA-256, HMAC, PBKDF2, the key file's stream, ECDSA P-256 ([`crypto::EcKey`],
@@ -58,6 +61,7 @@ mod keys;
 pub mod media;
 mod package;
 pub mod signed;
+mod update_pack;
 pub mod zip;
 
 pub use cmd::{key_state, package_answer, register, unlock_with};

@@ -588,7 +588,8 @@ A change of plan is a change of its document first.
   goes with a later build, and the build says which programs to start again. `-Debug`, `-Out <folder>`, `-Package`
   (the release archive the updater installs from, below), `-Preview -Out <folder>` (a preview build: nothing that
   reaches players, no updater - `docs/ARCHITECTURE.md` section 8). One build, cargo alone; Visual Studio's
-  C++ workload is needed only for the C compiler of the vendored LuaJIT and libvorbis and the Windows SDK libraries.
+  C++ workload is needed only for the C compiler of the vendored LuaJIT, libvorbis and Zstandard and the Windows SDK
+  libraries.
   The everyday build is `bash tools/rust/cg.sh build -p grizzly -p gz-mcp-bridge` (`Intermediate\cargo\debug`).
 - The release profile (`Cargo.toml`): thin LTO, 16 codegen units, the line tables in the PDB beside the executable.
   The executable links ONE C runtime, the DLL one (`crates/grizzly/build.rs`): the vendored LuaJIT is compiled for the

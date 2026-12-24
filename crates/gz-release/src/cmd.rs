@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
+use crate::format::Asset;
 use crate::keys::{AuthorKeys, KeyState};
 use crate::package::{PackageRequest, PackageResult, Releases};
 
@@ -19,7 +20,7 @@ pub fn register(reg: &mut Registry) {
     reg.cmd(
         Spec::publish(
             "mod.package",
-            "Packages a release: the descriptor, the file index and the zip the game's updater installs from.",
+            "Packages a release: the descriptor, the file index and the zip the game's updater installs from, and the update pack that makes the update smaller when there is an older release.",
         )
         .example("path=releases/1.2.0"),
         mod_package,
@@ -83,11 +84,15 @@ pub fn package_answer(r: &PackageResult) -> Reply {
         .map(|t| json!({ "level": "block", "text": t }))
         .chain(r.catalog_review.iter().map(|t| json!({ "level": "review", "text": t })))
         .collect();
+    let asset = |a: &Asset| json!({ "name": a.name, "size": a.size, "sha256": a.sha256 });
     Ok(json!({
         "descriptor": wire(&r.descriptor),
         "out_dir": wire(&r.out_dir),
-        "index": { "name": r.index.name, "size": r.index.size, "sha256": r.index.sha256 },
-        "packages": r.packages.iter().map(|p| json!({ "name": p.name, "size": p.size, "sha256": p.sha256 })).collect::<Vec<_>>(),
+        "index": asset(&r.index),
+        "packages": r.packages.iter().map(asset).collect::<Vec<_>>(),
+        // null when there is none; the note says why
+        "update_pack": r.update_pack.as_ref().map(asset),
+        "update_pack_note": r.update_pack_note,
         "files": r.files,
         "unpacked": r.unpacked,
         "packed": r.packed,

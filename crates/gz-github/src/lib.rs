@@ -28,7 +28,8 @@
 //! the Windows certificate store), the token sources ([`Github::resolve_account`]: the
 //! environment, the Credential Manager, `gh auth token`), the device sign-in, [`Github::publish`]
 //! (draft, uploads checked against the package, then latest), [`Github::list_releases`],
-//! [`Github::edit_release`], [`Github::delete_release`], [`Github::fetch_public`], the catalog
+//! [`Github::edit_release`], [`Github::delete_release`], what anyone may read
+//! ([`Github::fetch_public`], [`Github::fetch_range`], [`Github::public_releases`]), the catalog
 //! ([`Github::fetch_catalog_index`], [`Github::catalog_submit`], [`Github::catalog_withdraw`],
 //! [`Github::catalog_issue`]) and VirusTotal ([`Github::vt_lookup`], [`Github::vt_upload`],
 //! [`Github::lookup`] and [`Github::scan`] over a release's packages). Every request takes the
@@ -51,7 +52,8 @@ pub use account::{Account, AccountSource, plausible_token};
 pub use catalog::{CatalogIssue, CatalogRequest, CatalogWithdrawal, IssueKind};
 pub use endpoints::Endpoints;
 pub use github::{
-    Asset, DeleteResult, DeviceCode, DevicePoll, PublishRequest, PublishResult, PublishSink, ReleaseInfo,
+    Asset, DeleteResult, DeviceCode, DevicePoll, PublicAsset, PublicRelease, PublishRequest, PublishResult,
+    PublishSink, ReleaseInfo,
 };
 pub use scan::{Package, Scan, ScanResult};
 pub use secret::Secret;

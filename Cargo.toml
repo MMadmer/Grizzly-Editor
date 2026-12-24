@@ -121,6 +121,8 @@ png = "0.18"
 tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
 texpresso = { version = "2", features = ["rayon"] }
 flate2 = "1"
+# the update pack's compression (C, vendored): its frames are what the game's own zstd reads
+zstd = { version = "0.13", default-features = false }
 lewton = "0.10"
 # the second C dependency after LuaJIT: libvorbis (aoTuV) vendored behind a safe API, for encoding
 vorbis_rs = { version = "0.5.6", default-features = false }

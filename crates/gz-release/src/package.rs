@@ -3,7 +3,8 @@
 //! release ships what a build ships and refuses what a build refuses; then writes into
 //! `<project>\releases\<version>` the packages, the file index and - last, because it vouches
 //! for the other two - the descriptor, with its `[card]` and, when the author key can sign,
-//! its `[signature]`. Never a patch or a delta.
+//! its `[signature]`. A package is the whole module, never a patch or a delta; what makes an
+//! update smaller goes beside them, into the update pack (`update_pack`), which is optional.
 //!
 //! Entries are compressed in parallel on the CPU pool and written in order; every file's
 //! SHA-256 is taken while it is fed. The index states what is ON DISK: offsets, packed lengths
@@ -35,6 +36,7 @@ use crate::format::{
 };
 use crate::game_version::linked_game_version;
 use crate::keys::AuthorKeys;
+use crate::update_pack;
 use crate::zip::{Packed, ZipWriter, deflate, read_layout};
 
 /// What a packaging is asked.
@@ -65,6 +67,11 @@ pub struct PackageResult {
     pub out_dir: String,
     pub index: Asset,
     pub packages: Vec<Asset>,
+    /// What makes the update smaller for who has an older release; `None` when there is nothing
+    /// to make it from, or it is not worth its bytes.
+    pub update_pack: Option<Asset>,
+    /// One sentence for the author about the update pack.
+    pub update_pack_note: String,
     pub files: usize,
     pub unpacked: u64,
     pub packed: u64,
@@ -83,6 +90,14 @@ pub struct PackageResult {
     /// empty when it does not. A fact for the author, never a problem: the game marks such a
     /// module where players pick and manage modules.
     pub network: Vec<String>,
+}
+
+impl PackageResult {
+    /// Every asset of the release in the order it is uploaded. The descriptor goes last, as it
+    /// does on disk: it vouches for the rest.
+    pub fn assets(&self) -> impl Iterator<Item = &Asset> {
+        self.packages.iter().chain(&self.update_pack).chain([&self.index, &self.descriptor_file])
+    }
 }
 
 /// The Task Center's row of a packaging: the build's own row while the module stages.
@@ -190,13 +205,13 @@ impl Releases {
 
 /// What the packaging tells its row and its job, from any thread.
 #[derive(Clone)]
-struct Feeder {
+pub(crate) struct Feeder {
     releases: Arc<Releases>,
-    ctx: JobCtx,
+    pub(crate) ctx: JobCtx,
 }
 
 impl Feeder {
-    fn stage(&self, text: &str, bytes: u64, files: usize) {
+    pub(crate) fn stage(&self, text: &str, bytes: u64, files: usize) {
         if let Some(s) = self.releases.status.lock().as_mut() {
             s.step = STEP_PACK;
             s.stage = text.to_owned();
@@ -209,10 +224,17 @@ impl Feeder {
         self.ctx.stage(text);
     }
 
-    fn file(&self, rel: &str, bytes: u64) {
+    pub(crate) fn file(&self, rel: &str, bytes: u64) {
         if let Some(s) = self.releases.status.lock().as_mut() {
             s.file = rel.to_owned();
             s.files += 1;
+        }
+        self.bytes(bytes);
+    }
+
+    /// Progress of a stage that counts no files.
+    pub(crate) fn bytes(&self, bytes: u64) {
+        if let Some(s) = self.releases.status.lock().as_mut() {
             s.done += bytes;
             if s.total > 0 {
                 self.ctx.fraction((s.done as f64 / s.total as f64) as f32);
@@ -220,12 +242,12 @@ impl Feeder {
         }
     }
 
-    fn cancelled(&self) -> bool {
+    pub(crate) fn cancelled(&self) -> bool {
         self.ctx.cancel.is_cancelled()
     }
 }
 
-fn cancelled() -> String {
+pub(crate) fn cancelled() -> String {
     "cancelled".to_owned()
 }
 
@@ -262,7 +284,7 @@ fn still_open(editor: &Editor, session: &Arc<ProjectSession>, ctx: &JobCtx) -> R
     if !open || ctx.check().is_err() { Err(cancelled()) } else { Ok(()) }
 }
 
-fn add_warning(to: &mut String, line: &str) {
+pub(crate) fn add_warning(to: &mut String, line: &str) {
     if line.is_empty() {
         return;
     }
@@ -382,8 +404,7 @@ async fn stage_and_pack(
 
     let job = PackJob {
         module_dir: PathBuf::from(&build.path),
-        stage: stage.to_path_buf(),
-        out_dir: out_dir.to_owned(),
+        packages_dir: stage.join("packages"),
         id: m.id.clone(),
         version: m.version.clone(),
         thumbnail: m.thumbnail.clone(),
@@ -393,6 +414,30 @@ async fn stage_and_pack(
     let packed = editor.exec.io(move || job.run()).await;
     add_warning(&mut out.warnings, &packed.warnings);
     let done = packed.result?;
+
+    let ask = update_pack::Ask {
+        id: m.id.clone(),
+        version: m.version.clone(),
+        repo: m.update_github.clone(),
+        releases: session.root.join("releases"),
+        packages: stage.join("packages"),
+        scratch: stage.join("update_pack"),
+    };
+    let made = update_pack::make(editor, feeder, &ask).await?;
+    add_warning(&mut out.warnings, &made.warnings);
+    out.update_pack_note = made.note;
+    out.update_pack = made.pack;
+
+    // only now is the output folder touched
+    feeder.stage("Writing the release", 0, 0);
+    let names = done.packages.iter().chain([&done.index]).chain(&out.update_pack);
+    let files: Vec<String> = names.map(|a| a.name.clone()).collect();
+    let (feeder_io, out_io) = (feeder.clone(), PathBuf::from(out_dir));
+    editor
+        .exec
+        .io(move || write_out(&ask.packages, &out_io, &files, &ask.id, &ask.version, &feeder_io))
+        .await?;
+
     out.catalog_block = done.catalog_block;
     out.catalog_review = done.catalog_review;
     out.network = done.network;
@@ -421,6 +466,7 @@ async fn finish_release(
         requires_game: &out.requires_game,
         files: out.files,
         unpacked: out.unpacked,
+        update_pack: out.update_pack.as_ref(),
     };
     let mut text = descriptor_head(&facts, &out.index, &out.packages);
     let root_io = root.to_path_buf();
@@ -472,12 +518,13 @@ async fn finish_release(
     };
     out.descriptor = path.to_string_lossy().into_owned();
     editor.log.info(format!(
-        "[XMS] release {} {}: {} file(s), {} byte(s) in {} package(s) -> {}",
+        "[XMS] release {} {}: {} file(s), {} byte(s) in {} package(s), {} byte(s) of update pack -> {}",
         m.id,
         m.version,
         out.files,
         out.packed,
         out.packages.len(),
+        out.update_pack.as_ref().map_or(0, |p| p.size),
         out.out_dir
     ));
     Ok(())
@@ -601,8 +648,8 @@ fn dos_time(written: Option<SystemTime>, offset: time::UtcOffset) -> u32 {
 /// The file work of a packaging, on the IO pool.
 struct PackJob {
     module_dir: PathBuf,
-    stage: PathBuf,
-    out_dir: String,
+    /// Where the packages and the index are laid.
+    packages_dir: PathBuf,
     id: String,
     version: String,
     /// `[module] thumbnail` as written.
@@ -696,15 +743,14 @@ impl PackJob {
             ));
         }
 
-        let packages_dir = self.stage.join("packages");
-        let _ = std::fs::create_dir_all(&packages_dir);
+        let _ = std::fs::create_dir_all(&self.packages_dir);
         self.feeder.stage("Packing the release", unpacked, files.len());
         let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
         let mut packages: Vec<Asset> = Vec::with_capacity(parts.len());
         let mut packed = 0u64;
         for (p, &(first, last)) in parts.iter().enumerate() {
             let name = package_name(&self.id, &self.version, p + 1, parts.len());
-            let path = packages_dir.join(&name);
+            let path = self.packages_dir.join(&name);
             let slice = files.get_mut(first..last).ok_or_else(|| "the package plan is damaged".to_owned())?;
             if let Err(e) = self.write_package(&path, slice, offset) {
                 let _ = std::fs::remove_file(&path);
@@ -738,8 +784,8 @@ impl PackJob {
             sha256: sha256_hex(index.as_bytes()),
         };
 
-        self.feeder.stage("Writing the release", 0, 0);
-        self.write_out(&packages_dir, &packages, &index_asset.name, &index)?;
+        let path = self.packages_dir.join(&index_asset.name);
+        std::fs::write(&path, index.as_bytes()).map_err(|_| format!("can't write {}", path.display()))?;
 
         // The Mod Browser's card pins the manifest and the thumbnail by their hashes
         let thumbnail_path = self.thumbnail.replace('\\', "/");
@@ -919,48 +965,44 @@ impl PackJob {
         }
         w.finish().map_err(|_| cant_write())
     }
+}
 
-    /// Only now is the output folder touched. What an earlier packaging of this id and version
-    /// left there goes first - a 3-part build followed by a 1-part one must not leave part2 and
-    /// part3 beside the new release. A release is rebuilt from the module every time, so the
-    /// files it replaces are deleted outright.
-    fn write_out(
-        &self,
-        packages_dir: &Path,
-        packages: &[Asset],
-        index_name: &str,
-        index: &str,
-    ) -> Result<(), String> {
-        let out = Path::new(&self.out_dir);
-        let _ = std::fs::create_dir_all(out);
-        if !out.is_dir() {
-            return Err(format!("can't create the output folder {}", self.out_dir));
-        }
-        if let Ok(listing) = std::fs::read_dir(out) {
-            for entry in listing.flatten() {
-                let is_file = entry.file_type().is_ok_and(|t| !t.is_dir());
-                let name = entry.file_name();
-                if is_file && name.to_str().is_some_and(|n| is_release_file(n, &self.id, &self.version)) {
-                    delete_outright(&entry.path());
-                }
-            }
-        }
-        for p in packages {
-            if self.feeder.cancelled() {
-                return Err(cancelled());
-            }
-            let (from, to) = (packages_dir.join(&p.name), out.join(&p.name));
-            let cant = || {
-                if self.feeder.cancelled() { cancelled() } else { format!("can't write {}", to.display()) }
-            };
-            if std::fs::rename(&from, &to).is_err() {
-                std::fs::copy(&from, &to).map_err(|_| cant())?;
-                let _ = std::fs::remove_file(&from);
-            }
-        }
-        let path = out.join(index_name);
-        std::fs::write(&path, index.as_bytes()).map_err(|_| format!("can't write {}", path.display()))
+/// Moves the `files` of a release from `from` into the output folder. What an earlier packaging
+/// of this id and version left there goes first - a 3-part build followed by a 1-part one must
+/// not leave part2 and part3 beside the new release. A release is rebuilt from the module every
+/// time, so the files it replaces are deleted outright.
+fn write_out(
+    from: &Path,
+    out: &Path,
+    files: &[String],
+    id: &str,
+    version: &str,
+    feeder: &Feeder,
+) -> Result<(), String> {
+    let _ = std::fs::create_dir_all(out);
+    if !out.is_dir() {
+        return Err(format!("can't create the output folder {}", out.display()));
     }
+    if let Ok(listing) = std::fs::read_dir(out) {
+        for entry in listing.flatten() {
+            let is_file = entry.file_type().is_ok_and(|t| !t.is_dir());
+            let name = entry.file_name();
+            if is_file && name.to_str().is_some_and(|n| is_release_file(n, id, version)) {
+                delete_outright(&entry.path());
+            }
+        }
+    }
+    for name in files {
+        if feeder.cancelled() {
+            return Err(cancelled());
+        }
+        let (from, to) = (from.join(name), out.join(name));
+        if std::fs::rename(&from, &to).is_err() {
+            std::fs::copy(&from, &to).map_err(|_| format!("can't write {}", to.display()))?;
+            let _ = std::fs::remove_file(&from);
+        }
+    }
+    Ok(())
 }
 
 /// The files an earlier packaging of this id and version left in the release folder - the ones
@@ -1025,7 +1067,7 @@ fn read_back(zip_path: &Path, files: &mut [Staged], pack: u32) -> Result<(), Str
 }
 
 /// The SHA-256 and the size of a file as the disk holds it.
-fn hash_file(path: &Path, feeder: &Feeder) -> Result<(String, u64), String> {
+pub(crate) fn hash_file(path: &Path, feeder: &Feeder) -> Result<(String, u64), String> {
     let cant = || format!("can't hash {}", path.display());
     let mut file = File::open(path).map_err(|_| cant())?;
     let mut sha = Sha256Stream::default();
@@ -1047,10 +1089,10 @@ fn hash_file(path: &Path, feeder: &Feeder) -> Result<(String, u64), String> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn feeder(rt: &gz_task::Runtime) -> Feeder {
+    pub(crate) fn feeder(rt: &gz_task::Runtime) -> Feeder {
         let jobs = gz_task::Jobs::new(rt.exec());
         let (tx, rx) = std::sync::mpsc::channel();
         jobs.start("t", None, "t", move |ctx| async move {
@@ -1080,11 +1122,10 @@ mod tests {
         )
         .unwrap();
         std::fs::write(module.join("\u{43c}\u{438}\u{440}.txt"), vec![7u8; 4000]).unwrap();
-        let out = base.join("out");
+        let (packages, out) = (base.join("stage").join("packages"), base.join("out"));
         let job = PackJob {
             module_dir: module.clone(),
-            stage: base.join("stage"),
-            out_dir: out.to_string_lossy().into_owned(),
+            packages_dir: packages.clone(),
             id: "od".into(),
             version: "1.0.0".into(),
             thumbnail: String::new(),
@@ -1102,6 +1143,18 @@ mod tests {
                 .warnings
                 .contains("the Mod Browser refuses gamedata/scripts/od.script:2 uses os.execute\n")
         );
+
+        // the output folder: what an earlier packaging left of this version goes, the rest stays
+        std::fs::create_dir_all(&out).unwrap();
+        for name in ["od-1.0.0.part2.zip", "od-1.0.0.pack", "od-0.9.0.zip"] {
+            std::fs::write(out.join(name), "old").unwrap();
+        }
+        let names = [done.packages[0].name.clone(), done.index.name.clone()];
+        write_out(&packages, &out, &names, "od", "1.0.0", &feeder(&rt)).unwrap();
+        let mut there: Vec<_> =
+            std::fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        there.sort();
+        assert_eq!(there, ["od-0.9.0.zip", "od-1.0.0.files", "od-1.0.0.zip"]);
 
         let zip = out.join("od-1.0.0.zip");
         let bytes = std::fs::read(&zip).unwrap();

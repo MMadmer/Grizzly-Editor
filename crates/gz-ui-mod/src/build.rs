@@ -199,6 +199,12 @@ pub fn network_note(places: &[String]) -> Option<Tx<'static>> {
     })
 }
 
+/// The footnote of a release: what its update pack makes smaller, or why it has none.
+#[must_use]
+pub fn update_pack_note(r: &gz_release::PackageResult) -> Option<Tx<'static>> {
+    (!r.update_pack_note.is_empty()).then(|| Tx::ui(r.update_pack_note.clone()))
+}
+
 /// What a build or an export did, in the result dialog every build shares.
 #[must_use]
 pub fn build_report(kind: BuildKind, r: &BuildResult, id: &str) -> ResultSpec {

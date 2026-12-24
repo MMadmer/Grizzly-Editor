@@ -138,10 +138,11 @@ timeout answers `code: running` with its job, never a guess.
   across an `.await`, a frame or a call into another module.
 - Fallible code returns `Result`; `unwrap` and `expect` are denied outside tests. A panic inside a command or a
   job fails that command or job, writes a crash report and leaves every store on its last good snapshot.
-- **Dependencies**: pure Rust first; the C dependencies are two, both vendored behind safe APIs - LuaJIT
-  (`mlua`) and libvorbis (`vorbis_rs`). No strong copyleft is linked: `tools/rust/notices.py` holds the list of
-  licenses a linked crate may have and writes `licenses/THIRD_PARTY_NOTICES.txt`. The editor is MIT. TLS trusts
-  the Windows certificate store. The toolchain is pinned in `rust-toolchain.toml`.
+- **Dependencies**: pure Rust first; the C dependencies are three, all vendored behind safe APIs - LuaJIT
+  (`mlua`), libvorbis (`vorbis_rs`) and Zstandard (`zstd`, the update packs). No strong copyleft is linked:
+  `tools/rust/notices.py` holds the list of licenses a linked crate may have and writes
+  `licenses/THIRD_PARTY_NOTICES.txt`. The editor is MIT. TLS trusts the Windows certificate store. The toolchain
+  is pinned in `rust-toolchain.toml`.
 - **No test writes a program file**, and **nothing a script starts may wait for ever** (`tools/rust/limited.py`).
 - Every line a program prints is a `writeln!` whose failure stops the printing: a reader that leaves is not an
   error.

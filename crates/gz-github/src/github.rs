@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use futures::StreamExt;
 use gz_editor::Cancel;
 use reqwest::Method;
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderName};
+use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderName, RANGE};
 use serde_json::{Value, json};
 
 use crate::CANCELLED;
@@ -33,6 +33,7 @@ const UPLOADS_AT_ONCE: usize = 3;
 /// A release under a tag that was never used is served at once; one under a tag that is used
 /// again is not - see the warning at the end of `publish`. Long enough to tell the two apart.
 const SERVE_ATTEMPTS: u32 = 15;
+const RANGE_ATTEMPTS: u32 = 4;
 
 fn cancelled<T>() -> Result<T, String> {
     Err(CANCELLED.to_owned())
@@ -276,6 +277,43 @@ pub struct ReleaseInfo {
     pub assets: Vec<String>,
     /// All assets together.
     pub bytes: u64,
+}
+
+/// An asset of a published release, as anyone sees it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublicAsset {
+    pub name: String,
+    pub size: u64,
+    /// Lowercase hex; empty when GitHub names none.
+    pub sha256: String,
+}
+
+/// A published release, as anyone sees it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublicRelease {
+    pub tag: String,
+    pub assets: Vec<PublicAsset>,
+}
+
+/// The published releases of an answer of `GET /repos/<repo>/releases`, in its order; drafts and
+/// pre-releases are left out, as the game is never served one.
+fn read_public_releases(items: &[Value]) -> Vec<PublicRelease> {
+    items
+        .iter()
+        .filter(|r| !bool_of(r, "draft") && !bool_of(r, "prerelease"))
+        .map(|r| PublicRelease {
+            tag: str_of(r, "tag_name").to_owned(),
+            assets: array_of(r, "assets")
+                .iter()
+                .filter(|a| str_of(a, "state") == "uploaded")
+                .map(|a| PublicAsset {
+                    name: str_of(a, "name").to_owned(),
+                    size: u64_of(a, "size"),
+                    sha256: str_of(a, "digest").strip_prefix("sha256:").unwrap_or("").to_ascii_lowercase(),
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// What a deletion did.
@@ -914,6 +952,60 @@ impl Github {
         Ok((r.status, r.body))
     }
 
+    /// The bytes `range` of a public file, asked for the way the game asks. A cut exchange is
+    /// tried again; a server that answers with anything but those bytes is an error.
+    pub async fn fetch_range(
+        &self,
+        url: &str,
+        range: std::ops::Range<u64>,
+        cancel: &Cancel,
+    ) -> Result<Vec<u8>, String> {
+        let length = range.end.saturating_sub(range.start);
+        if length == 0 {
+            return Ok(Vec::new());
+        }
+        let mut why = String::new();
+        for attempt in 0..RANGE_ATTEMPTS {
+            if attempt > 0 {
+                http::pause(cancel, self.endpoints().retry_pause_ms).await;
+            }
+            if cancel.is_cancelled() {
+                return cancelled();
+            }
+            let mut rq = Request::new(Kind::Public, Method::GET, url)
+                .header(RANGE, &format!("bytes={}-{}", range.start, range.end - 1));
+            rq.limit = length;
+            let r = self.send(rq, cancel).await;
+            why = match r.status {
+                206 if r.body.len() as u64 == length => return Ok(r.body),
+                0 if r.too_large => return Err("the server does not serve a part of a file".to_owned()),
+                0 => r.error,
+                status if status == 429 || status >= 500 => format!("GitHub answered {status}"),
+                206 | 200 => return Err("the server did not send the part that was asked for".to_owned()),
+                status => return Err(format!("GitHub answered {status}")),
+            };
+        }
+        Err(why)
+    }
+
+    /// The newest hundred published releases of a repository, read without an account: what the
+    /// module's players were served. None for a repository that is not there, or is private.
+    pub async fn public_releases(&self, repo: &str, cancel: &Cancel) -> Result<Vec<PublicRelease>, String> {
+        let url = format!("{}/releases?per_page=100", self.repo_url(repo));
+        let rq = Request::new(Kind::Public, Method::GET, url)
+            .header(ACCEPT, "application/vnd.github+json")
+            .header(HeaderName::from_static("x-github-api-version"), "2022-11-28");
+        let r = self.send(rq, cancel).await;
+        if cancel.is_cancelled() {
+            return cancelled();
+        }
+        match (r.status, r.json()) {
+            (200, Some(Value::Array(items))) => Ok(read_public_releases(&items)),
+            (404, _) => Ok(Vec::new()),
+            _ => Err(problem(&r)),
+        }
+    }
+
     //--------------------------------------------------------------------------
     // the Mod Browser catalog
     //--------------------------------------------------------------------------
@@ -1265,6 +1357,27 @@ mod tests {
         assert!(!is_version_tag("v1.0.0-rc1", "v1.0.0"));
         assert!(!is_version_tag("v1.0.0.1", "v1.0.0"));
         assert!(!is_version_tag("v1.0.1", "v1.0.0"));
+    }
+
+    #[test]
+    fn a_stranger_sees_the_published_releases() {
+        let asset =
+            json!({ "name": "od-1.1.0.files", "size": 9, "state": "uploaded", "digest": "sha256:AB" });
+        let half = json!({ "name": "od-1.1.0.zip", "size": 0, "state": "starter" });
+        let old = json!({ "name": "od-1.0.0.files", "size": 7, "state": "uploaded" });
+        let items = [
+            json!({ "tag_name": "v1.2.0", "draft": true, "assets": [] }),
+            json!({ "tag_name": "v1.2.0-beta", "prerelease": true, "assets": [] }),
+            json!({ "tag_name": "v1.1.0", "assets": [asset, half] }),
+            json!({ "tag_name": "v1.0.0", "assets": [old] }),
+        ];
+        let seen = read_public_releases(&items);
+        assert_eq!(seen.iter().map(|r| r.tag.as_str()).collect::<Vec<_>>(), ["v1.1.0", "v1.0.0"]);
+        assert_eq!(
+            seen[0].assets,
+            [PublicAsset { name: "od-1.1.0.files".to_owned(), size: 9, sha256: "ab".to_owned() }]
+        );
+        assert_eq!(seen[1].assets[0].sha256, "");
     }
 
     #[test]

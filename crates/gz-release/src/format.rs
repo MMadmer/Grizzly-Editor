@@ -39,6 +39,21 @@ pub fn package_name(id: &str, version: &str, part: usize, parts: usize) -> Strin
     if parts > 1 { format!("{id}-{version}.part{part}.zip") } else { format!("{id}-{version}.zip") }
 }
 
+/// `<id>-<version>.pack`, the update pack (2.6).
+#[must_use]
+pub fn pack_name(id: &str, version: &str) -> String {
+    format!("{id}-{version}.pack")
+}
+
+/// 2.1: what an asset of a release may be called. A tag an update pack names is held to it too.
+#[must_use]
+pub fn asset_name_ok(name: &str) -> bool {
+    (1..=MAX_ASSET_NAME).contains(&name.len())
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && name.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_'))
+}
+
 /// `<stem>.zip` or `<stem>.part<N>.zip`, any case - matched whole, so `test-1.0` never claims a
 /// package of `test-1.0.1` that shares the folder.
 #[must_use]
@@ -60,12 +75,13 @@ pub fn is_package_name(name: &str, stem: &str) -> bool {
 }
 
 /// Whether a folder entry is a file an earlier packaging of this id and version left: the
-/// descriptor, the file index or a package.
+/// descriptor, the file index, a package or the update pack.
 #[must_use]
 pub fn is_release_file(name: &str, id: &str, version: &str) -> bool {
     let stem = format!("{id}-{version}");
     name.eq_ignore_ascii_case(&descriptor_name(id))
         || name.eq_ignore_ascii_case(&index_name(id, version))
+        || name.eq_ignore_ascii_case(&pack_name(id, version))
         || is_package_name(name, &stem)
 }
 
@@ -234,6 +250,50 @@ pub fn index_text(packages: &[String], files: &[IndexRecord]) -> String {
     out
 }
 
+/// Reads a file index back: its packages and its files, as they are listed. A line that starts
+/// with another word is passed by, as the game passes it. `None`: no index of format 1, or one
+/// with a record that does not hold - whose files could not be trusted to be where it says.
+#[must_use]
+pub fn read_index(text: &str) -> Option<(Vec<String>, Vec<IndexRecord>)> {
+    let mut lines = text.lines();
+    if lines.next()? != "xms-files 1" {
+        return None;
+    }
+    let (mut packages, mut files) = (Vec::new(), Vec::new());
+    for line in lines {
+        let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+        if word == "pack" {
+            packages.push(rest.to_owned());
+        } else if word == "file" {
+            let mut fields = rest.splitn(7, ' ');
+            files.push(IndexRecord {
+                sha256: fields.next()?.to_owned(),
+                size: fields.next()?.parse().ok()?,
+                pack: fields.next()?.parse().ok()?,
+                offset: fields.next()?.parse().ok()?,
+                packed: fields.next()?.parse().ok()?,
+                method: fields.next()?.parse().ok()?,
+                path: fields.next()?.to_owned(),
+            });
+        }
+    }
+    let sound = packages.iter().all(|p| asset_name_ok(p))
+        && files.iter().all(|f| {
+            is_sha256(&f.sha256)
+                && (1..=packages.len()).contains(&(f.pack as usize))
+                && f.offset.checked_add(f.packed).is_some()
+                && matches!(f.method, 0 | 8)
+                && package_path_ok(&f.path)
+        });
+    sound.then_some((packages, files))
+}
+
+/// A SHA-256 as every text of a release writes it: 64 lowercase hex digits.
+#[must_use]
+pub fn is_sha256(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// An asset of the release: its name, size and SHA-256.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Asset {
@@ -255,6 +315,8 @@ pub struct ReleaseFacts<'a> {
     pub requires_game: &'a str,
     pub files: usize,
     pub unpacked: u64,
+    /// The update pack (2.6); no line without one.
+    pub update_pack: Option<&'a Asset>,
 }
 
 /// The descriptor up to the end of `[packages]` (2.1); the card and the
@@ -271,7 +333,11 @@ pub fn descriptor_head(r: &ReleaseFacts<'_>, index: &Asset, packages: &[Asset]) 
     }
     key(&mut text, "files", &r.files.to_string());
     key(&mut text, "unpacked", &r.unpacked.to_string());
-    key(&mut text, "index", &format!("{}, {}, {}", index.name, index.size, index.sha256));
+    let line = |a: &Asset| format!("{}, {}, {}", a.name, a.size, a.sha256);
+    key(&mut text, "index", &line(index));
+    if let Some(pack) = r.update_pack {
+        key(&mut text, "update_pack", &line(pack));
+    }
     text.push_str("\r\n[packages]\r\n");
     for p in packages {
         text.push_str(&format!("{} = {}, {}\r\n", p.name, p.size, p.sha256));
@@ -296,6 +362,12 @@ mod tests {
         assert!(is_release_file("od.update.ltx", "od", "1.0"));
         assert!(is_release_file("od-1.0.files", "od", "1.0"));
         assert!(!is_release_file("od-1.0.1.files", "od", "1.0"));
+        assert!(is_release_file(&pack_name("od", "1.0"), "od", "1.0"));
+        assert!(!is_release_file("od-1.0.1.pack", "od", "1.0"));
+        assert!(asset_name_ok("od-1.0.0.pack") && asset_name_ok("v1.0.0-r2"));
+        for bad in ["", ".od.zip", "a/b.zip", "a..b", "a b", &"a".repeat(129)] {
+            assert!(!asset_name_ok(bad), "{bad}");
+        }
     }
 
     #[test]
@@ -366,8 +438,14 @@ mod tests {
             index_text(&["od-1.2.0.zip".to_owned()], &files),
             "xms-files 1\npack od-1.2.0.zip\nfile aa 394 1 66 214 8 mod.ltx\nfile bb 0 1 400 2 8 a b/c.txt\n"
         );
-        let facts =
-            ReleaseFacts { id: "od", version: "1.2.0", requires_game: "1.4.2", files: 2, unpacked: 394 };
+        let facts = ReleaseFacts {
+            id: "od",
+            version: "1.2.0",
+            requires_game: "1.4.2",
+            files: 2,
+            unpacked: 394,
+            update_pack: None,
+        };
         let index = Asset { name: "od-1.2.0.files".into(), size: 99, sha256: "cc".into() };
         let pkgs = [Asset { name: "od-1.2.0.zip".into(), size: 777, sha256: "dd".into() }];
         assert_eq!(
@@ -386,6 +464,55 @@ mod tests {
         );
         let none = ReleaseFacts { requires_game: "", ..facts };
         assert!(!descriptor_head(&none, &index, &pkgs).contains("requires_game"));
+        let pack = Asset { name: "od-1.2.0.pack".into(), size: 55, sha256: "ee".into() };
+        let with = ReleaseFacts { update_pack: Some(&pack), ..facts };
+        assert!(descriptor_head(&with, &index, &pkgs).contains(
+            "index         = od-1.2.0.files, 99, cc\r\n\
+             update_pack   = od-1.2.0.pack, 55, ee\r\n\
+             \r\n[packages]\r\n"
+        ));
+    }
+
+    #[test]
+    fn an_index_reads_back() {
+        let packages = ["od-1.2.0.part1.zip".to_owned(), "od-1.2.0.part2.zip".to_owned()];
+        let files = [
+            IndexRecord {
+                sha256: "a".repeat(64),
+                size: 394,
+                pack: 1,
+                offset: 66,
+                packed: 214,
+                method: 8,
+                path: "mod.ltx".into(),
+            },
+            IndexRecord {
+                sha256: "0".repeat(64),
+                size: 5,
+                pack: 2,
+                offset: 40,
+                packed: 5,
+                method: 0,
+                path: "a b/c d.txt".into(),
+            },
+        ];
+        let text = index_text(&packages, &files);
+        assert_eq!(read_index(&text), Some((packages.to_vec(), files.to_vec())));
+        // a record of a later format is passed by
+        let later = text.replace("pack od-1.2.0.part1.zip\n", "note x y\npack od-1.2.0.part1.zip\n");
+        assert_eq!(read_index(&later), read_index(&text));
+
+        for (from, to) in [
+            ("xms-files 1", "xms-files 2"),
+            (" 2 40 5 0 ", " 3 40 5 0 "),
+            (" 2 40 5 0 ", " 2 40 5 9 "),
+            (" 2 40 5 0 ", " 2 -1 5 0 "),
+            ("a b/c d.txt", "a b/../d.txt"),
+            ("od-1.2.0.part1.zip", "..\\od.zip"),
+            ("aaaa", "AAAA"),
+        ] {
+            assert_eq!(read_index(&text.replace(from, to)), None, "{to}");
+        }
     }
 
     #[test]

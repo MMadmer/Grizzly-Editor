@@ -423,11 +423,8 @@ impl Publisher {
                 sha256: p.sha256.clone(),
             })
             .collect();
-        // the descriptor goes last, as it does on disk: it vouches for the rest
         let assets: Vec<Asset> = r
-            .packages
-            .iter()
-            .chain([&r.index, &r.descriptor_file])
+            .assets()
             .map(|f| Asset {
                 path: out_dir.join(&f.name),
                 name: f.name.clone(),
@@ -628,16 +625,13 @@ impl Publisher {
             return (ok, status);
         }
         let Some(r) = self.package_result() else { return (ok, status) };
-        let assets: Vec<Value> = r
-            .packages
-            .iter()
-            .chain([&r.index, &r.descriptor_file])
-            .map(|f| json!({ "name": f.name, "size": f.size, "sha256": f.sha256 }))
-            .collect();
+        let assets: Vec<Value> =
+            r.assets().map(|f| json!({ "name": f.name, "size": f.size, "sha256": f.sha256 })).collect();
         if let Value::Object(map) = &mut status {
             let extra: Map<String, Value> = [
                 ("assets".to_owned(), Value::Array(assets)),
                 ("files".to_owned(), json!(r.files)),
+                ("update_pack_note".to_owned(), json!(r.update_pack_note)),
                 ("requires_game".to_owned(), json!(r.requires_game)),
                 ("baked".to_owned(), json!(r.baked)),
                 ("package_warnings".to_owned(), json!(r.warnings)),
