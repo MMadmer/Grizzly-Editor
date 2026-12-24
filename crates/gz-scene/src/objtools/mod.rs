@@ -6,7 +6,7 @@
 //!   take it back.
 //! - Every change is one [`ToolEdit`] sent as [`SceneCmd::ObjTool`]: a [`Batch`] computed from a
 //!   snapshot (refused when the scene moved meanwhile, and computed again by [`commit`]), or an
-//!   edit of a way's points the store applies directly (the viewport's gestures).
+//!   edit of a way's points or a link's ends the store applies directly (the viewport's gestures).
 //! - The geometry ([`sector`], [`portal`], [`shape`]) is pure, over a snapshot and the library;
 //!   the long parts run as jobs on the CPU pool ([`cmd`]).
 //! - [`cmd::register`] adds `scene.way`, `scene.shape` and `scene.fog_group`; [`zones`] the
@@ -31,7 +31,7 @@ use crate::class::ObjClass;
 use crate::library::Library;
 use crate::math::Vec3;
 use crate::model::{ObjData, ObjId, Object, SceneState};
-use crate::objects::SHAPE_LEVEL_BOUND;
+use crate::objects::{SHAPE_LEVEL_BOUND, points};
 use crate::service::SceneService;
 
 /// What the Sector tool's Edit section holds.
@@ -136,16 +136,16 @@ pub enum ToolEdit {
     Batch(Box<Batch>),
     /// The panels' switches: no undo step, nothing unsaved.
     State(ObjToolState),
-    /// Points of a way: select (in Points mode the selection of a way's points is the point's
-    /// own flag, saved with the scene but not an undo step).
+    /// The points an object is made of ([`crate::objects::points`]): select. The selection is the
+    /// point's own flag - a way's is saved with the scene -, and no undo step.
     SelectPoints {
-        way: ObjId,
+        object: ObjId,
         points: Vec<usize>,
         mode: SelectMode,
     },
-    /// Moves points of a way to positions, as one gesture.
+    /// Moves such points to positions, as one gesture.
     MovePoints {
-        way: ObjId,
+        object: ObjId,
         points: Vec<(usize, Vec3)>,
         merge: Option<SmolStr>,
     },
@@ -162,44 +162,21 @@ pub(crate) fn apply(state: &mut SceneState, edit: ToolEdit, cx: &mut Apply) -> R
             }
             Ok(SceneReply::None)
         }
-        ToolEdit::SelectPoints { way, points, mode } => {
-            let mut o = (**state.get(way).ok_or_else(|| missing(way))?).clone();
-            let ObjData::Way(w) = &mut o.data else {
-                return Err(CmdError::invalid("the object is not a way"));
-            };
-            if mode == SelectMode::Set {
-                for p in &mut w.points {
-                    p.selected = false;
-                }
-            }
-            let mut n = 0;
-            for i in points {
-                let Some(p) = w.points.get_mut(i) else { continue };
-                n += 1;
-                p.selected = match mode {
-                    SelectMode::Set | SelectMode::Add => true,
-                    SelectMode::Remove => false,
-                    SelectMode::Toggle => !p.selected,
-                };
-            }
+        ToolEdit::SelectPoints { object, points, mode } => {
+            let mut o = (**state.get(object).ok_or_else(|| missing(object))?).clone();
+            let n = points::select(&mut o, &points, mode);
             state.replace(o);
             Ok(SceneReply::Count(n))
         }
-        ToolEdit::MovePoints { way, points, merge } => {
-            state.check_editable(way)?;
-            let mut o = (**state.get(way).ok_or_else(|| missing(way))?).clone();
-            let ObjData::Way(w) = &mut o.data else {
-                return Err(CmdError::invalid("the object is not a way"));
-            };
+        ToolEdit::MovePoints { object, points: moves, merge } => {
+            state.check_editable(object)?;
+            let mut o = (**state.get(object).ok_or_else(|| missing(object))?).clone();
             let mut n = 0;
-            for (i, p) in points {
+            for (i, p) in moves {
                 if !p.is_finite() {
                     return Err(CmdError::invalid("non-finite component"));
                 }
-                if let Some(wp) = w.points.get_mut(i) {
-                    wp.position = p;
-                    n += 1;
-                }
+                n += usize::from(points::put(&mut o, i, p));
             }
             if n == 0 {
                 cx.unchanged();

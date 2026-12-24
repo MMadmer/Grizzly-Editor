@@ -42,8 +42,8 @@ pub const EXT: &str = "scene";
 pub const HEADER: &str = "scene";
 pub const VERSION: u32 = 3;
 /// The version of a scene that holds nothing of version 3 - a voxel terrain (`voxels.lua`), a decor
-/// model or a camera (`decor.lua`), a light that flickers as a fire, a patch of trodden snow - and
-/// says so: an editor that knows none of them opens it as before, and refuses by name the one it
+/// model or a camera (`decor.lua`), an AI link (`links.lua`), a light that flickers as a fire, a patch
+/// of trodden snow - and says so: an editor that knows none of them opens it as before, and refuses by name the one it
 /// would show and build without them.
 pub const PLAIN_VERSION: u32 = 2;
 /// The steps that lift an older `.scene` to [`PLAIN_VERSION`]: the first lifts version 1 to 2 (the
@@ -106,7 +106,7 @@ pub struct ClassFile {
     pub lists: &'static [(&'static str, ObjClass)],
 }
 
-pub const CLASS_FILES: [ClassFile; 14] = [
+pub const CLASS_FILES: [ClassFile; 15] = [
     ClassFile { file: "objects.lua", lists: &[("objects", ObjClass::SceneObject)] },
     ClassFile { file: "lights.lua", lists: &[("lights", ObjClass::Light)] },
     ClassFile { file: "glows.lua", lists: &[("glows", ObjClass::Glow)] },
@@ -124,6 +124,7 @@ pub const CLASS_FILES: [ClassFile; 14] = [
     ClassFile { file: "terrain.lua", lists: &[("terrains", ObjClass::Terrain)] },
     ClassFile { file: "voxels.lua", lists: &[("voxels", ObjClass::Voxel)] },
     ClassFile { file: "decor.lua", lists: &[("models", ObjClass::Decor), ("cameras", ObjClass::Camera)] },
+    ClassFile { file: "links.lua", lists: &[("links", ObjClass::Link)] },
 ];
 
 /// The file and the list of a class.
@@ -636,7 +637,7 @@ pub static SCENE_FIELDS: &[Field<SceneState>] = &[
         group: "Editor",
         unit: "",
         ty: Ty::Table(
-            "`{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `voxels`, `ai_map`, `details`, `wallmarks`",
+            "`{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `voxels`, `decor`, `camera`, `link`, `ai_map`, `details`, `wallmarks`",
         ),
         default: "none",
         help: "The kinds of objects that are hidden or locked in the viewport.",
@@ -843,7 +844,7 @@ fn put_dotted(t: &mut Table, key: &str, v: Value) {
 /// The version the `.scene` of a state says: what an editor has to know to open it.
 #[must_use]
 pub fn version_of(s: &SceneState) -> u32 {
-    let newer = [ObjClass::Voxel, ObjClass::Decor, ObjClass::Camera];
+    let newer = [ObjClass::Voxel, ObjClass::Decor, ObjClass::Camera, ObjClass::Link];
     let newer_object = |o: &Arc<Object>| match &o.data {
         ObjData::Light(l) => l.flicker != crate::objects::FLICKER_NONE,
         ObjData::Shape(sh) => sh.usage == crate::objects::SHAPE_TRODDEN_SNOW,
@@ -1622,6 +1623,21 @@ pub fn read_with(
                     span,
                 ));
             }
+            if let ObjData::Link(d) = &o.data
+                && d.to.is_none()
+            {
+                problems.push(at_span(
+                    Problem::error(
+                        "S238",
+                        format!(
+                            "the AI link '{}' says no place it leads to (`to`): the game leaves it out",
+                            o.name
+                        ),
+                    ),
+                    &rel,
+                    span,
+                ));
+            }
             let id = state.insert(o);
             if part.unplaced.contains(&i) {
                 unplaced.push(Unplaced { id, file: rel.clone(), span });
@@ -1645,7 +1661,7 @@ pub fn read_with(
             Problem::warning(
                 "S235",
                 format!(
-                    "the scene holds a voxel terrain and says version {v}: an editor that knows none would open it without its ground (saving writes {HEADER} = {VERSION})"
+                    "the scene holds what version {VERSION} added - a voxel terrain, a decor model, a camera, an AI link, a light that flickers as a fire or trodden snow - and says version {v}: an editor that knows none of it would open the scene without it (saving writes {HEADER} = {VERSION})"
                 ),
             )
             .with_fix(format!("{HEADER} = {VERSION}")),
@@ -2383,6 +2399,51 @@ mod tests {
     }
 
     #[test]
+    fn a_link_is_two_places_and_its_mistakes_have_a_line() {
+        use crate::objects::LinkData;
+        let text = "return {\n  links = {\n    -- up to the attic\n    { name = \"attic\", pos = { 12.4, 0.1, -30.2 }, to = { 12.9, 3.3, -31 }, kind = \"ladder\", both = true },\n    { name = \"gap\", pos = { 1, 0, 0 }, to = { 4, 0, 0 }, cost = 8 },\n  },\n}\n";
+        let disk = |text: &str| Texts {
+            scene: "return {\n  scene = 3,\n}\n".into(),
+            files: vec![("links.lua".into(), text.into())],
+            layers: Vec::new(),
+        };
+        let r = read_back(&disk(text));
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let of = |s: &SceneState, name: &str| {
+            let o = s.find(ObjClass::Link, name).unwrap();
+            let ObjData::Link(d) = &o.data else { panic!() };
+            (o.position(), d.clone())
+        };
+        let (at, d) = of(&r.state, "attic");
+        assert_eq!((at, d.to), (Vec3::new(12.4, 0.1, -30.2), Some(Vec3::new(12.9, 3.3, -31.0))));
+        assert_eq!((d.word(), d.both, d.cost), ("ladder", true, 0.0));
+        assert_eq!(of(&r.state, "gap").1.word(), "jump", "the kind left out");
+        // held ends are the viewport's alone: they write nothing
+        let mut held = r.state.clone();
+        let mut o = (**held.find(ObjClass::Link, "gap").unwrap()).clone();
+        if let ObjData::Link(d) = &mut o.data {
+            d.held = [false, true];
+        }
+        held.replace(o);
+        assert!(write(&held, Some(&r.files), None).unwrap().files.is_empty());
+        // written anew they are the same links
+        let fresh = saved(Texts::default(), &write(&r.state, None, None).unwrap());
+        assert_eq!(of(&read_back(&fresh).state, "attic"), (at, d));
+
+        // a word the game does not know, and a link that leads nowhere
+        let bad = read_back(&disk(&text.replace("ladder", "crawl").replace("to = { 4, 0, 0 }, ", "")));
+        let said = |code: &str| {
+            let p =
+                bad.problems.iter().find(|p| p.code == code).unwrap_or_else(|| panic!("{:?}", bad.problems));
+            (p.line, p.message.clone())
+        };
+        let (line, message) = said("S011");
+        assert!(line == Some(4) && message.contains("\"jump\", \"drop\", \"ladder\""), "{message}");
+        assert_eq!(said("S238").0, Some(5));
+        assert_eq!(of(&bad.state, "gap").1, LinkData { cost: 8.0, ..LinkData::default() });
+    }
+
+    #[test]
     fn a_fire_light_or_trodden_snow_makes_the_scene_of_the_newer_version() {
         let plain = Texts { scene: "return {\n  scene = 2,\n}\n".into(), ..Texts::default() };
         let p = read_back(&plain);
@@ -2395,6 +2456,10 @@ mod tests {
             (
                 "shapes.lua",
                 "return {\n  shapes = {\n    { name = \"camp\", pos = { 0, 0, 0 }, usage = \"trodden_snow\", shapes = { { kind = \"sphere\", radius = 2 } } },\n  },\n}\n",
+            ),
+            (
+                "links.lua",
+                "return {\n  links = {\n    { name = \"attic\", pos = { 0, 0, 0 }, to = { 1, 3, 0 }, kind = \"ladder\", both = true },\n  },\n}\n",
             ),
         ] {
             let disk = Texts {

@@ -13,6 +13,8 @@
 //!   point light).
 //! - On either, the decor models and the cameras: no file of a level carries them. A game reads
 //!   them when it states [`MODELS_ABILITY`]; for any other they are left out with a sentence.
+//! - On either, the AI links (a jump, a drop, a ladder, a door): the ways over a gap of the
+//!   level's AI map, for a game that states [`LINKS_ABILITY`].
 //!
 //! Blocks of `[kind:name]` with `key = value` lines, numbers separated by commas, metres and
 //! radians as the game holds them. Nothing of the level's own is replaced: the game puts these
@@ -33,6 +35,8 @@ use gz_scene::{ObjData, Object, SceneState};
 pub const ABILITY: &str = "level-things";
 /// The ability a game states when it shows the file's decor models and cameras.
 pub const MODELS_ABILITY: &str = gz_game::version::words::LEVEL_MODELS;
+/// The ability a game states when its creatures go by the file's AI links.
+pub const LINKS_ABILITY: &str = gz_game::version::words::LEVEL_LINKS;
 
 /// What the file asks of the models its decor models wear. Its answers may read files: the
 /// writer runs on the IO pool when it is given a library.
@@ -76,6 +80,8 @@ pub struct Options<'a> {
     pub models: &'a dyn Models,
     /// Whether the game shows decor models and cameras ([`MODELS_ABILITY`]).
     pub models_shown: bool,
+    /// Whether the game reads AI links ([`LINKS_ABILITY`]).
+    pub links_read: bool,
 }
 
 /// Whose level the file is written for.
@@ -100,6 +106,7 @@ pub struct Counts {
     pub models: u32,
     pub cameras: u32,
     pub trodden: u32,
+    pub links: u32,
 }
 
 impl Counts {
@@ -110,7 +117,7 @@ impl Counts {
 
     /// The counts by the names the answers use.
     #[must_use]
-    pub fn named(&self) -> [(&'static str, u32); 10] {
+    pub fn named(&self) -> [(&'static str, u32); 11] {
         [
             ("sounds", self.sounds),
             ("particles", self.particles),
@@ -122,6 +129,7 @@ impl Counts {
             ("models", self.models),
             ("cameras", self.cameras),
             ("trodden", self.trodden),
+            ("links", self.links),
         ]
     }
 }
@@ -478,7 +486,7 @@ fn box_lines(out: &mut String, b: &BoxSaid) {
 /// model asset is left out ([`text_with`] reads them).
 #[must_use]
 pub fn text(scene: &SceneState, over: Over) -> Option<Things> {
-    text_with(scene, over, &Options { models: &NoModels, models_shown: true })
+    text_with(scene, over, &Options { models: &NoModels, models_shown: true, links_read: true })
 }
 
 /// The file for what the scene holds, the decor models' models read through `opts`; `None` when
@@ -490,7 +498,7 @@ pub fn text_with(scene: &SceneState, over: Over, opts: &Options<'_>) -> Option<T
     let mut warnings = Vec::new();
     let game = over == Over::Game;
     let written = |o: &Object| !o.marks.base && !o.marks.removed && (!game || o.marks.authored);
-    let mut unshown = 0u32;
+    let (mut unshown, mut unread) = (0u32, 0u32);
     let mut names: Vec<&Object> = scene.objects.values().filter(|o| written(o)).map(|o| &**o).collect();
     names.sort_by_cached_key(|o| o.name.to_lowercase());
     // the decor models first, by name: one that hangs on a model left out is left out with it,
@@ -647,6 +655,29 @@ pub fn text_with(scene: &SceneState, over: Over, opts: &Options<'_>) -> Option<T
             ObjData::Glow(_) => {
                 warnings.push(format!("The glow {} names no texture: it is left out.", o.name))
             }
+            ObjData::Link(_) if !opts.links_read => unread += 1,
+            ObjData::Link(l) => {
+                let Some(to) = l.to else {
+                    warnings
+                        .push(format!("The AI link {} says no place it leads to: it is left out.", o.name));
+                    continue;
+                };
+                let _ = write!(
+                    out,
+                    "\r\n[link:{}]\r\nposition = {}\r\nto = {}\r\nkind = {}\r\n",
+                    block_name(&o.name),
+                    vec3(at),
+                    vec3(to),
+                    l.word()
+                );
+                if l.cost > 0.0 {
+                    let _ = write!(out, "cost = {}\r\n", num(l.cost));
+                }
+                if l.both {
+                    out.push_str("both = true\r\n");
+                }
+                n.links += 1;
+            }
             ObjData::Decor(_) | ObjData::Camera(_) if !opts.models_shown => unshown += 1,
             ObjData::Decor(d) => match decor_blocks[index]
                 .take()
@@ -781,6 +812,11 @@ pub fn text_with(scene: &SceneState, over: Over, opts: &Options<'_>) -> Option<T
             "{unshown} decor model(s) and camera(s) are left out: the linked game does not state {MODELS_ABILITY}, so it shows none of a level's."
         ));
     }
+    if unread > 0 {
+        warnings.push(format!(
+            "{unread} AI link(s) are left out: the linked game does not state {LINKS_ABILITY}, so its creatures go by none."
+        ));
+    }
     (n.total() > 0 || !warnings.is_empty()).then_some(Things { text: out, counts: n, warnings })
 }
 
@@ -790,6 +826,44 @@ mod tests {
     use gz_scene::objects::{LightData, ParticlesData, SoundSrcData};
 
     use super::*;
+
+    #[test]
+    fn a_link_is_two_places_on_any_level_and_waits_for_a_game_that_reads_it() {
+        use gz_scene::objects::LinkData;
+        let mut s = SceneState::default();
+        let mut put = |name: &str, data: LinkData, authored: bool| {
+            let mut o = Object::new(ObjClass::Link, name, ObjData::Link(data));
+            o.xform.position = Vec3::new(12.4, 0.1, -30.2);
+            o.marks.authored = authored;
+            s.insert(o);
+        };
+        let to = Some(Vec3::new(12.9, 3.3, -31.0));
+        put("attic", LinkData { to, kind: 2, both: true, ..LinkData::default() }, true);
+        put("ditch", LinkData { to, cost: 8.5, held: [true, true], ..LinkData::default() }, false);
+        put("lost", LinkData::default(), true);
+        let over = text(&s, Over::Game).unwrap();
+        assert_eq!(over.counts, Counts { links: 1, ..Counts::default() });
+        assert!(
+            over.text.contains(
+                "[link:attic]\r\nposition = 12.4, 0.1, -30.2\r\nto = 12.9, 3.3, -31\r\nkind = ladder\r\nboth = true\r\n"
+            ),
+            "{}",
+            over.text
+        );
+        assert!(over.warnings.len() == 1 && over.warnings[0].contains("lost"), "{:?}", over.warnings);
+        // on a level of the module's own every link of the scene
+        let own = text(&s, Over::Own).unwrap();
+        assert_eq!(own.counts.links, 2);
+        assert!(own.text.contains("kind = jump\r\ncost = 8.5\r\n"), "{}", own.text);
+        let old = Options { models: &NoModels, models_shown: true, links_read: false };
+        let unread = text_with(&s, Over::Own, &old).unwrap();
+        assert_eq!(unread.counts.total(), 0);
+        assert!(
+            unread.warnings.len() == 1 && unread.warnings[0].contains(LINKS_ABILITY),
+            "{:?}",
+            unread.warnings
+        );
+    }
 
     #[test]
     fn the_file_holds_what_the_module_adds_and_nothing_of_the_level() {
@@ -996,7 +1070,7 @@ mod tests {
         tilted.marks.authored = true;
         s.insert(tilted);
 
-        let shown = Options { models: &Guitar, models_shown: true };
+        let shown = Options { models: &Guitar, models_shown: true, links_read: true };
         let Things { text, counts: n, warnings } = text_with(&s, Over::Game, &shown).unwrap();
         assert_eq!(n, Counts { models: 3, cameras: 2, ..Counts::default() });
         assert!(
@@ -1031,7 +1105,9 @@ mod tests {
         assert!(warnings.iter().any(|w| w.contains("reads a name of 64 bytes at most")), "{warnings:?}");
 
         // with no model read, what needs one is left out with its sentence
-        let read_none = text_with(&s, Over::Own, &Options { models: &NoModels, models_shown: true }).unwrap();
+        let read_none =
+            text_with(&s, Over::Own, &Options { models: &NoModels, models_shown: true, links_read: true })
+                .unwrap();
         assert_eq!(read_none.counts.models, 2, "{}", read_none.text);
         assert!(
             read_none.warnings.iter().any(|w| w.contains("model asset models/statue.meshasset")),
@@ -1039,7 +1115,9 @@ mod tests {
             read_none.warnings
         );
         // a game that shows none of them gets none, and the build says why
-        let unshown = text_with(&s, Over::Game, &Options { models: &Guitar, models_shown: false }).unwrap();
+        let unshown =
+            text_with(&s, Over::Game, &Options { models: &Guitar, models_shown: false, links_read: true })
+                .unwrap();
         assert_eq!(unshown.counts.total(), 0);
         assert!(unshown.warnings.iter().any(|w| w.contains(MODELS_ABILITY)), "{:?}", unshown.warnings);
     }

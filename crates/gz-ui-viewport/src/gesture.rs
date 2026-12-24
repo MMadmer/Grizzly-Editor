@@ -260,16 +260,15 @@ fn attached(o: &Object) -> Option<&str> {
     }
 }
 
-/// The points of a way path that moved, by index.
+/// The points of a way path and the ends of a link that moved, by index.
 fn points_moved(b: &Object, o: &Object) -> Option<Value> {
-    let (ObjData::Way(wb), ObjData::Way(wa)) = (&b.data, &o.data) else { return None };
-    let moved: Vec<Value> = wa
-        .points
-        .iter()
-        .zip(&wb.points)
+    use gz_scene::objects::points;
+    let moved: Vec<Value> = points::of(o)
+        .into_iter()
+        .zip(points::of(b))
         .enumerate()
-        .filter(|(_, (a, b))| a.position != b.position)
-        .map(|(i, (a, b))| json!({ "point": i, "from": v3(b.position), "to": v3(a.position) }))
+        .filter(|(_, ((a, _), (b, _)))| a != b)
+        .map(|(i, ((a, _), (b, _)))| json!({ "point": i, "from": v3(b), "to": v3(a) }))
         .collect();
     (!moved.is_empty()).then(|| Value::Array(moved))
 }

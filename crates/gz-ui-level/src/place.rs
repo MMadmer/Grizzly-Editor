@@ -438,6 +438,7 @@ fn builtin() -> Vec<Item> {
         Item::own(C::Shapes, "Terrain", "", Icon::Area, What::of(Kind::Terrain, None)),
         Item::own(C::Shapes, "Voxel Terrain", "", Icon::Sculpt, What::of(Kind::Voxels, None)),
         Item::own(C::Ways, "Way Path", "", Icon::Way, What::of(Kind::Way, None)),
+        Item::own(C::Ways, "AI Link", "", Icon::Link, What::of(Kind::Link, None)),
     ]
 }
 

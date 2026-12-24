@@ -44,6 +44,9 @@ pub(crate) const GLOW_COLOR: u32 = 0x00FF_8507;
 const PARTICLES_COLOR: u32 = 0xFFFF_EBAA;
 /// A camera's frustum, and the mark of a decor model without its model.
 const CAMERA_COLOR: u32 = 0xFFB0_D8FF;
+/// An AI link, and an end of it that is held.
+const LINK_COLOR: u32 = 0xFF40_E0E0;
+const LINK_HELD: u32 = 0xFFFF_FF00;
 /// How far a camera's frustum reaches, metres.
 const CAMERA_REACH: f32 = 0.6;
 
@@ -542,6 +545,33 @@ pub fn build(state: &SceneState, lib: &Library, assets: &Assets, opts: &DrawOpti
             ObjData::Camera(c) => {
                 camera_frustum(h, &rp, c.fov, line(if selected { 0xFFFF_FFFF } else { CAMERA_COLOR }));
             }
+            ObjData::Link(l) => {
+                let c = line(if selected { 0xFFFF_FFFF } else { LINK_COLOR });
+                let lift = Vec3::Y * objects::link::END_LIFT;
+                for (i, (end, held)) in objects::points::of(o).into_iter().enumerate() {
+                    let c = if held { line(LINK_HELD) } else { c };
+                    // the near end is a ball, the far one a cross
+                    if i == 0 {
+                        h.sphere(end + lift, objects::link::END_SIZE, None, Some(c), true);
+                    } else {
+                        h.cross(end + lift, objects::link::END_SIZE, true, c, true);
+                    }
+                    h.line(end, end + lift, c, true);
+                }
+                if let Some(to) = l.to {
+                    let (a, b) = (p + lift, to + lift);
+                    h.arrow(a, b, 0.25, c, true);
+                    if l.both {
+                        h.arrow(b, a, 0.25, c, true);
+                    }
+                    if selected {
+                        h.label((a + b) * 0.5, format!(" {} [{}]", o.name, l.word()), Color::WHITE, false);
+                    }
+                }
+                if selected && let Some(b) = world_box(state, lib, o) {
+                    selection_box(h, &b, &Mat4::IDENTITY, Color::WHITE);
+                }
+            }
             ObjData::Particles(_) => {
                 let c = line(PARTICLES_COLOR);
                 if !selected {
@@ -880,11 +910,10 @@ pub fn selection_gizmo_points(state: &SceneState, lib: &Library) -> Vec<(Vec3, V
         .filter_map(|id| state.get(*id))
         .filter(|o| o.flags.visible && o.editable() && state.changeable(o))
     {
-        // a way path with selected points: the gizmo stands on those points, which it moves
-        if let ObjData::Way(w) = &o.data
-            && w.points.iter().any(|p| p.selected)
-        {
-            out.extend(w.points.iter().filter(|p| p.selected).map(|p| (p.position, Vec3::ZERO, None)));
+        // a way path or a link with selected points: the gizmo stands on those, which it moves
+        let held = objects::points::selected(o);
+        if !held.is_empty() {
+            out.extend(held.into_iter().map(|(_, p)| (p, Vec3::ZERO, None)));
             continue;
         }
         out.push((o.position(), o.rotation(), world_box(state, lib, o)));

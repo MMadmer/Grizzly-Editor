@@ -77,6 +77,29 @@ impl Map {
         })
     }
 
+    /// The node whose floor is under or over a point within `reach` metres: the nearest of those
+    /// whose patch the point is over.
+    pub(super) fn floor(&self, p: Vec3, reach: f32) -> Option<u32> {
+        let half = self.ps * 0.5 + 1e-3;
+        let (cx, cz) = Self::cell_of(self.ps, p);
+        (cx - 1..=cx + 1)
+            .flat_map(|x| (cz - 1..=cz + 1).map(move |z| (x, z)))
+            .filter_map(|c| self.cells.get(&c))
+            .flatten()
+            .filter_map(|&i| {
+                let n = self.nodes.get(i as usize)?;
+                if (p.x - n.pos.x).abs() > half || (p.z - n.pos.z).abs() > half {
+                    return None;
+                }
+                let slope = n.normal.x * (p.x - n.pos.x) + n.normal.z * (p.z - n.pos.z);
+                let y = if n.normal.y.abs() > 1e-3 { n.pos.y - slope / n.normal.y } else { n.pos.y };
+                Some((i, (y - p.y).abs()))
+            })
+            .filter(|(_, off)| *off < reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
     fn point(&self, p: Vec3) -> (Value, Option<u32>) {
         match self.nearest(p) {
             Some((i, d)) => {

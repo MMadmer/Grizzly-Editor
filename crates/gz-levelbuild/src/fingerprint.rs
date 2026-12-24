@@ -14,6 +14,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use gz_base::SmolStr;
+use gz_scene::objects::LinkData;
 use gz_scene::{ObjClass, ObjData, Object, SceneState};
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
@@ -132,6 +133,8 @@ pub fn object_hash(o: &Object) -> ObjHash {
         ObjData::Group(_) => debug_hash(&mut d, &o.data.clone().without_members()),
         ObjData::Spawn(sp) => spawn_hash(&mut d, sp),
         ObjData::SceneObject(so) => scene_object_hash(&mut d, so),
+        // the ends held in the viewport are no change of the link
+        ObjData::Link(l) => debug_hash(&mut d, &LinkData { held: [false; 2], ..l.clone() }),
         other => debug_hash(&mut d, other),
     }
     if let Some(m) = &o.motion {

@@ -11,6 +11,7 @@ use super::values::*;
 use crate::class::ObjClass;
 use crate::math::Vec3;
 use crate::model::{MotionRaw, ObjData, Object, SceneState, co};
+use crate::objects::link::{COST_MAX, COST_MIN, LINK_KINDS};
 use crate::objects::{
     CF_BOX, CF_SPHERE, FLICKER_FIRE, FLICKER_NONE, Fuzzy, LT_DIRECT, LT_POINT, LT_SPOT, SHAPE_COMMON,
     SHAPE_LEVEL_BOUND, SHAPE_TRODDEN_SNOW, SO_USE_SURFACE, SO_VISUAL_MODE, ShapeData, ShapeDef, Stash,
@@ -126,6 +127,7 @@ pub fn class_fields(class: ObjClass) -> &'static [Field<Object>] {
         ObjClass::Voxel => super::voxels::VOXEL,
         ObjClass::Decor => DECOR,
         ObjClass::Camera => CAMERA,
+        ObjClass::Link => LINK,
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => &[],
     }
 }
@@ -995,6 +997,62 @@ static CAMERA: &[Field<Object>] = &[field!(
     |d, v| d.fov =
         as_f32(v)?.clamp(crate::objects::decor::CAMERA_FOV_MIN, crate::objects::decor::CAMERA_FOV_MAX)
 )];
+
+// ---------------------------------------------------------------- AI links
+
+static LINK: &[Field<Object>] = &[
+    field!(
+        Link,
+        "to",
+        "Leads To",
+        "AI Link",
+        "m",
+        Ty::Vec3,
+        "",
+        "Where it ends (`pos` is where it begins). Both ends are held to the floor: the game leaves out a link with an end that has no AI node within a metre of its height (`S236`) - but for a `takeoff`, which may end in the air.",
+        |d| d.to.map_or(Value::Nil, vec3),
+        |d, v| d.to = if v.is_nil() { None } else { Some(as_vec3(v)?) }
+    ),
+    field!(
+        Link,
+        "kind",
+        "Passed By",
+        "AI Link",
+        "",
+        Ty::Words(LINK_KINDS),
+        "\"jump\"",
+        "How a creature passes it: a jump and a drop are thrown, a ladder and a climb go up the wall and over its edge, a door and a takeoff go straight. A creature takes a link only of the kinds its section names (`nav_links = jump, ladder`).",
+        |d| word(d.kind, LINK_KINDS),
+        |d, v| d.kind = as_word(v, LINK_KINDS)?
+    ),
+    field!(
+        Link,
+        "cost",
+        "Cost",
+        "AI Link",
+        "m",
+        Ty::Number { min: 0.0, max: 1000.0, dec: 1 },
+        "0",
+        "The metres of walking it is worth to the search of a path, 0.1 to 1000; 0: its length.",
+        |d| num(d.cost),
+        |d, v| {
+            let c = as_f32(v)?;
+            d.cost = if c > 0.0 { c.clamp(COST_MIN, COST_MAX) } else { 0.0 };
+        }
+    ),
+    field!(
+        Link,
+        "both",
+        "Both Ways",
+        "AI Link",
+        "",
+        Ty::Bool,
+        "false",
+        "It is passed back as well. A takeoff of both ways is a perch: a bird sits at `pos`, comes down to it from `to`, a free place in the air two or three metres off, and leaves by it.",
+        |d| Value::Bool(d.both),
+        |d, v| d.both = as_bool(v)?
+    ),
+];
 
 // ---------------------------------------------------------------- sounds
 

@@ -68,14 +68,20 @@ What a module places over a level:
   collided with, never saved - a guitar in a sitting stalker's hands. **cameras** (`cameras` of `decor.lua`:
   a place, the way it looks along its forward axis and a `fov`): what a main menu screen that stands on the
   level looks from (`mod.ltx [screen.<id>] world` and `camera`).
+- **AI links** (`links.lua`: `pos`, `to`, `kind` - `jump`, `drop`, `ladder`, `door`, `takeoff`, `climb` -, `cost`,
+  `both`): ways over a gap of the AI map - a ditch to jump, a ladder to an attic, a shut door. The AI map joins
+  neighbouring nodes alone, so a creature uses a gap only where a link says so and only when its own section names
+  the kind (`nav_links = jump, ladder`). Both ends stand on the floor, on the AI map (`scene.query action=ai
+  positions=[...]`); a `takeoff` may end in the air, and one that is `both` ways is a perch for a bird.
 - **wallmarks** are painted, not written: `scene.wallmarks action=set texture=<wm\\...>` then `action=add
   start=<x,y,z> dir=<x,y,z>` lays one where the ray meets the level; they ship as faces of the module's piece.
 
-Lights that shine, sounds, effects, environment modifiers, glows, fog volumes, sound environments, decor models
-and cameras the build writes into the module's `levels\<level>\overlay.things`, and the game puts them beside the
-level's own (decor models and cameras for a game that states `level-models`, on a level of the module's own
-too). What a module cannot add to a level of the game says so in the check: sectors, portals and the level's bounds (`S222`),
-grass painted as details and an AI map painted over the level's (`S223`).
+Lights that shine, sounds, effects, environment modifiers, glows, fog volumes, sound environments, trodden
+snow, decor models, cameras and AI links the build writes into the module's `levels\<level>\overlay.things`, and
+the game puts them beside the level's own (decor models and cameras for a game that states `level-models`, AI
+links for one that states `level-links`, on a level of the module's own too). What a module cannot add to a level
+of the game says so in the check: sectors, portals and the level's bounds (`S222`), grass painted as details and an
+AI map painted over the level's (`S223`).
 
 ## 1. What is where: look before writing
 
@@ -330,7 +336,8 @@ return {
   them from a module); an object whose model the game draws nothing for is `S224` at its line - the model's
   card says `invisible`, and a section whose own model is such (a stash is an unseen case inside something
   drawn) is not reported; a glow that names a shader no glow is drawn with is `S225` (the game draws a glow
-  like a lens flare, or like the sun with `effects\sun`); a stash whose name the spawn layer cannot write as it
+  like a lens flare, or like the sun with `effects\sun`); an AI link that says no place it leads to is `S238` (an
+  error: the build leaves it out); a stash whose name the spawn layer cannot write as it
   is, or writes another object under, is `S226` (an error: a quest reaches the stash by its name); a spawn
   point whose story id is not named after the module (the module's id a word of it) is `S227` (a story id is
   one name in the whole game: the game stops when a second object carrying it spawns, another module's too);
@@ -363,6 +370,8 @@ return {
   | `S217` | `on_ghost` | it stands on faces that are drawn and stop nothing: a body falls through |
   | `S218` | `stash_no_case` | a stash whose model has no unseen case (`<ref>_case`): it opens by the inventory box's own |
   | `S219` | `stash_scaled` | a stash that is scaled: its case is not |
+  | `S236` | `link_off_ai_map` | an end of an AI link with no AI node under it, or both ends on one: the game leaves the link out |
+  | `S237` | `link_long` | an AI link longer than 50 m |
 
   The audit reads what stops a body - a level's collision, the faces of a model that collide - and a spawn
   point is the model its entity wears: a crate, a lamp, a stalker stands, floats and overlaps like any object.
@@ -464,6 +473,7 @@ Write - the scene is <name>.scene and a folder of Lua files; the editor follows 
   glows.lua     { name, pos, texture, radius }      fog.lua  { name, pos, scale, kind, group, profile }
   sounds.lua    sources { name, pos, sound }   environments { name, pos, scale, inner, outer }
   decor.lua     models { name, pos, rot, visual, cycle, speed, parent, bone }   cameras { name, pos, rot, fov }
+  links.lua     { name, pos, to = {...}, kind = "jump"|"drop"|"ladder"|"door"|"takeoff"|"climb", cost, both }
   wallmarks     scene.wallmarks action=set texture=... then action=add start=... dir=...
   groups.lua    a group with ref = "<x.group>" and no members is a prefab: placed when read
   terrain.lua   { name, pos, size, cell, base = "ground", edits = {...}, surface = "ground", cut = true }
@@ -478,7 +488,7 @@ Settle:  scene.align action=drop|surface objects=... [offset=<m>], then scene.sa
 Check:   asset.check (S220 a name nobody has, S221-S223 what the game does not take, S224 a model nobody sees,
          S225 a glow's shader, S226 a stash's name, S227 a story id and S229 a level of the module's
          own not named after the module)
-         scene.audit [objects=...|area=...] [checks=...]   (S201 floating ... S219 stash_scaled)
+         scene.audit [objects=...|area=...] [checks=...]   (S201 floating ... S219 stash_scaled, S236 an AI link)
 Build:   level.status   level.build   level.inspect part=pieces|cuts|ai_edits   mod.build (answers media)   mod.info
          level.inspect part=visuals piece=main [shader=<text>]   what the module's piece of the level holds
 Play:    level.play

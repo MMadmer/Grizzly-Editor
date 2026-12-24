@@ -446,6 +446,7 @@ pub fn ray_object_of(
         ObjData::SoundEnv(s) => s.shape.ray_pick(&o.xform, start, dir, range).map(at),
         ObjData::FogVolume(s) => s.shape.ray_pick(&o.xform, start, dir, range).map(at),
         ObjData::Way(w) => w.ray_pick(start, dir, range).map(at),
+        ObjData::Link(l) => l.ray_pick(p, start, dir, range).map(at),
         // a decor model is hit on its model's faces, a camera at its place
         ObjData::Decor(_) => match objects::decor_ref(o).and_then(|r| lib.cached(&r)) {
             Some(lo) => ray_library_at(&lo, o, &o.world(), start, dir, range, None),

@@ -48,10 +48,11 @@ pub enum Kind {
     Voxels,
     Decor,
     Camera,
+    Link,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 15] = [
+    pub const ALL: [Kind; 16] = [
         Kind::Object,
         Kind::Group,
         Kind::Light,
@@ -67,6 +68,7 @@ impl Kind {
         Kind::Voxels,
         Kind::Decor,
         Kind::Camera,
+        Kind::Link,
     ];
 
     /// The word `scene.place kind=` takes.
@@ -88,6 +90,7 @@ impl Kind {
             Kind::Voxels => "voxels",
             Kind::Decor => "decor",
             Kind::Camera => "camera",
+            Kind::Link => "link",
         }
     }
 
@@ -115,6 +118,7 @@ impl Kind {
             Kind::Voxels => ObjClass::Voxel,
             Kind::Decor => ObjClass::Decor,
             Kind::Camera => ObjClass::Camera,
+            Kind::Link => ObjClass::Link,
         }
     }
 
@@ -231,6 +235,10 @@ impl Placeable {
             a.insert("points".into(), json!([[position.x, position.y, position.z]]));
         } else {
             a.insert("position".into(), json!([position.x, position.y, position.z]));
+        }
+        // a click says one end: the other stands on the ground beside it
+        if self.kind == Kind::Link {
+            a.insert("on_surface".into(), json!(true));
         }
         if let Some(r) = rotation.filter(|_| self.kind.class().caps().rotates) {
             a.insert("rotation".into(), json!([r.x, r.y, r.z]));
@@ -553,5 +561,8 @@ mod tests {
         assert_eq!((sphere.get("box"), sphere.get("usage")), (Some(&json!(false)), None));
         let w = Placeable::new(Kind::Way, None).args(Vec3::ONE, None, None);
         assert_eq!(w.get("points"), Some(&json!([[1.0, 1.0, 1.0]])));
+        let l = Placeable::new(Kind::Link, None).args(Vec3::ONE, Some(Vec3::ONE), None);
+        assert_eq!((l.get("kind"), l.get("on_surface")), (Some(&json!("link")), Some(&json!(true))));
+        assert!(l.get("rotation").is_none(), "a link does not turn");
     }
 }

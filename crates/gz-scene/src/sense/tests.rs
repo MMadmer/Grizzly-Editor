@@ -698,7 +698,7 @@ fn the_audit_finds_points_under_the_ground_and_ways_off_the_ai_map() {
         (a.findings[0].code, a.findings[0].text.as_str()),
         ("S207", "deep is under ground: nothing is under it within 50 m")
     );
-    assert_eq!(a.skipped, ["S206, S208: the scene has no AI map"]);
+    assert_eq!(a.skipped, ["S206: the scene has no AI map"]);
     let nodes = vec![
         AiMapNode::new(Vec3::new(0.0, 0.0, 0.0), Vec3::Y),
         AiMapNode::new(Vec3::new(0.7, 0.0, 0.0), Vec3::Y),
@@ -710,6 +710,43 @@ fn the_audit_finds_points_under_the_ground_and_ways_off_the_ai_map() {
     assert_eq!(lines, ["S206 start", "S208 walk"]);
     let a = audit_of(&w, json!({ "objects": ["walk"] }), None).unwrap_or_else(|e| panic!("{}", e.message));
     assert_eq!(a.findings[0].text, "walk: p1 off the AI map");
+}
+
+#[test]
+fn the_audit_finds_links_the_game_leaves_out_and_links_too_long() {
+    use crate::objects::LinkData;
+    let link = |name: &str, from: Vec3, to: Vec3, kind: u32| {
+        let data = LinkData { to: Some(to), kind, ..LinkData::default() };
+        let mut o = Object::new(ObjClass::Link, name, ObjData::Link(data));
+        o.xform.position = from;
+        o
+    };
+    let far = Vec3::new(70.0, 3.0, 0.0);
+    let mut w = world_with(|s| {
+        s.insert(link("fine", Vec3::ZERO, Vec3::new(5.0, 3.2, 0.1), 2));
+        s.insert(link("hung", Vec3::new(0.0, 1.5, 0.0), Vec3::new(5.0, 3.0, 0.0), 0));
+        s.insert(link("lost", Vec3::ZERO, Vec3::new(9.0, 0.0, 0.0), 0));
+        s.insert(link("still", Vec3::ZERO, Vec3::new(0.2, 0.0, 0.0), 0));
+        s.insert(link("perch", Vec3::new(9.0, 9.0, 0.0), Vec3::new(11.0, 11.0, 0.0), 4));
+        s.insert(link("long", Vec3::ZERO, far, 0));
+    });
+    let checks = json!({ "checks": ["link_off_ai_map", "link_long"] });
+    let a = audit_of(&w, checks.clone(), None).unwrap_or_else(|e| panic!("{}", e.message));
+    assert_eq!(a.skipped, ["S236: the scene has no AI map"]);
+    assert_eq!(a.findings.iter().map(|f| f.code).collect::<Vec<_>>(), ["S237"]);
+    let nodes: Vec<AiMapNode> =
+        [Vec3::ZERO, Vec3::new(5.0, 3.0, 0.0), far].map(|p| AiMapNode::new(p, Vec3::Y)).to_vec();
+    let header = SceneAiMap { bbox: gz_fmt_level::nodes_bbox(&nodes), ..SceneAiMap::default() };
+    w.state.bulk.ai_map = Some(Arc::new(AiMapPart::from_nodes(header, &nodes, None)));
+    assert_eq!(found(&w, checks), ["S236 hung", "S236 lost", "S236 still", "S237 long"]);
+    let text = |name: &str| {
+        let a = audit_of(&w, json!({ "objects": [name], "checks": ["S236"] }), None)
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        a.findings[0].text.clone()
+    };
+    assert!(text("hung").contains("begins where nobody can stand"), "{}", text("hung"));
+    assert!(text("lost").contains("ends where nobody can stand"), "{}", text("lost"));
+    assert!(text("still").contains("on one node"), "{}", text("still"));
 }
 
 #[test]

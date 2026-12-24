@@ -2,6 +2,8 @@
 //! `crate::format::fields`; the X-Ray SDK importer reads them in `crate::sdk::objects`.
 
 pub mod decor;
+pub mod link;
+pub mod points;
 pub mod radio;
 mod shape;
 mod simple;
@@ -14,6 +16,7 @@ mod way;
 use gz_base::{Blob, SmolStr};
 
 pub use decor::{CameraData, DecorData, decor_ref};
+pub use link::LinkData;
 pub use shape::{
     CF_BOX, CF_SPHERE, FV_EMITTER, FV_OCCLUSION, FogData, SHAPE_COMMON, SHAPE_LEVEL_BOUND,
     SHAPE_TRODDEN_SNOW, ShapeData, ShapeDef, SoundEnvData, entity_shapes, shape_defs,
@@ -84,6 +87,7 @@ pub fn default_data(class: ObjClass) -> ObjData {
         ObjClass::Voxel => ObjData::Voxel(Box::default()),
         ObjClass::Decor => ObjData::Decor(DecorData::default()),
         ObjClass::Camera => ObjData::Camera(CameraData::default()),
+        ObjClass::Link => ObjData::Link(LinkData::default()),
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => {
             ObjData::Kept(KeptObject::Stream { why: "not an object class".into(), body: Blob::from(&[][..]) })
         }
@@ -168,7 +172,7 @@ pub fn world_box(state: &SceneState, obj: &Object, local_ref: &dyn Fn(&str) -> O
             for id in &g.members {
                 let Some(m) = state.get(*id) else { continue };
                 match m.class {
-                    ObjClass::SpawnPoint | ObjClass::SceneObject | ObjClass::Way => {
+                    ObjClass::SpawnPoint | ObjClass::SceneObject | ObjClass::Way | ObjClass::Link => {
                         if let Some(mb) = world_box(state, m, local_ref) {
                             b.merge(&mb);
                         }
@@ -189,6 +193,7 @@ pub fn world_box(state: &SceneState, obj: &Object, local_ref: &dyn Fn(&str) -> O
                 .map_or_else(|| point_box(p, decor::CAMERA_SIZE), |b| xform_box(&b, &obj.world())),
         ),
         ObjData::Camera(_) => Some(point_box(p, decor::CAMERA_SIZE)),
+        ObjData::Link(d) => Some(d.world_box(p)),
         ObjData::Kept(_) => Some(point_box(p, VIS_RADIUS)),
     }
 }

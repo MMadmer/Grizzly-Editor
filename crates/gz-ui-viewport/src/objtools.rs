@@ -367,24 +367,15 @@ pub fn new_shape(editor: &Arc<Editor>) -> ObjData {
     ObjData::Shape(shape::new_shape_data(sphere))
 }
 
-/// The selected points of the ways a move drag holds, as they are at the press.
+/// The selected points (a way's, the ends of a link) of the objects a move drag holds, as they are
+/// at the press.
 #[must_use]
-pub fn held_points(editor: &Arc<Editor>, ways: &[ObjId]) -> Vec<(ObjId, Vec<(usize, Vec3)>)> {
+pub fn held_points(editor: &Arc<Editor>, ids: &[ObjId]) -> Vec<(ObjId, Vec<(usize, Vec3)>)> {
     let Some(svc) = svc(editor) else { return Vec::new() };
     let snap = svc.store.snapshot();
-    ways.iter()
-        .filter_map(|id| match snap.get(*id).map(|o| &o.data) {
-            Some(ObjData::Way(w)) => Some((
-                *id,
-                w.points
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, p)| p.selected)
-                    .map(|(i, p)| (i, p.position))
-                    .collect(),
-            )),
-            _ => None,
-        })
+    ids.iter()
+        .filter_map(|id| snap.get(*id).map(|o| (*id, gz_scene::objects::points::selected(o))))
+        .filter(|(_, points)| !points.is_empty())
         .collect()
 }
 
@@ -403,7 +394,7 @@ pub(crate) fn move_points(
         let points = pts.iter().map(|(i, p)| (*i, *p + delta)).collect();
         svc.store.post(
             SceneCmd::ObjTool(Box::new(ToolEdit::MovePoints {
-                way: *id,
+                object: *id,
                 points,
                 merge: Some(merge.clone()),
             })),

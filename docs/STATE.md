@@ -235,6 +235,11 @@ What the suites hold, beyond what their names say:
   with the game's keys, a model on a bone placed against the bone's rest pose, a model asset by the name it is
   published under. The linked game of the run did not state `level-models`, so the build left both out and
   said so by name; the blocks a game that states it reads are proven by the unit test alone.
+- **AI links** (`gz-scene`'s, `gz-export-level`'s and `gz-ui-viewport`'s tests, `test_scene_tools` I,
+  `test_level_commands` E): two places written into `links.lua`, placed with both ends on the ground, an end
+  picked, moved and undone by itself, the audit's `S236` and `S237`, `[link:]` with the game's keys on both kinds
+  of level, left out by name for a game that does not state `level-links`. What a creature does with one is the
+  game's own suite.
 - **One raw file, one asset** (`gz-project`'s `is_raw` tests, `gz-build`'s walk test, `gz-media`'s tests of
   `taken`, `unwrapped`, `kept_as_files`, M117 and M118, `asset.export`'s `files_of`; `test_build_contents` D,
   `test_level_design` H, `test_build_job`, `test_mod_publish`, `test_bridge`): a picture no asset wraps is no
@@ -524,6 +529,9 @@ What the suites hold, beyond what their names say:
 - A camera is an object of the scene, not a key of `mod.ltx`: where a level is looked at from is the level's, and
   a main menu screen only names it. A decor model and a camera are no ground: no ray of the ground queries, no
   drop and no audit finding stands on either.
+- An AI link is one object with two places, not two objects tied together: the gizmo moves it whole, a click on an
+  end holds that end alone, and Position in Details is the near end's, as `pos` is in the file. A `takeoff` is held
+  to no floor by the audit, because the game lets one end in the air.
 
 ### The level build
 

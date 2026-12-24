@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 /// Number of classes; `by_class` and the tool table are indexed by [`ObjClass::index`].
-pub const CLASSES: usize = 20;
+pub const CLASSES: usize = 21;
 
 /// What the gizmo may do to an object of a class. A selection's is the intersection of its
 /// objects' ([`Caps::and`]).
@@ -31,8 +31,8 @@ impl Caps {
 }
 
 /// The kinds. The discriminant is the id the X-Ray SDK's scene files carry for the class; a kind
-/// of the editor's own (a terrain, a voxel terrain, a decor model, a camera) follows them and has
-/// no X-Ray SDK file.
+/// of the editor's own (a terrain, a voxel terrain, a decor model, a camera, an AI link) follows
+/// them and has no X-Ray SDK file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ObjClass {
@@ -59,6 +59,8 @@ pub enum ObjClass {
     Decor = 18,
     /// A place to look at the level from (`[camera:]` of the level's `overlay.things`).
     Camera = 19,
+    /// A way over a gap of the AI map (`[link:]` of the level's `overlay.things`).
+    Link = 20,
 }
 
 impl ObjClass {
@@ -84,6 +86,7 @@ impl ObjClass {
         Self::Voxel,
         Self::Decor,
         Self::Camera,
+        Self::Link,
     ];
 
     #[must_use]
@@ -125,6 +128,7 @@ impl ObjClass {
             Self::Voxel => "voxels",
             Self::Decor => "decor",
             Self::Camera => "camera",
+            Self::Link => "link",
         }
     }
 
@@ -152,6 +156,7 @@ impl ObjClass {
             Self::Voxel => "voxels",
             Self::Decor => "decor",
             Self::Camera => "camera",
+            Self::Link => "link",
         }
     }
 
@@ -179,6 +184,7 @@ impl ObjClass {
             Self::Voxel => "Voxel Terrain",
             Self::Decor => "Decor Model",
             Self::Camera => "Camera",
+            Self::Link => "AI Link",
         }
     }
 
@@ -206,6 +212,7 @@ impl ObjClass {
             Self::Voxel => "voxel terrain",
             Self::Decor => "decor model",
             Self::Camera => "camera",
+            Self::Link => "AI link",
         }
     }
 
@@ -233,6 +240,7 @@ impl ObjClass {
             Self::Voxel => "Voxel Terrains",
             Self::Decor => "Decor Models",
             Self::Camera => "Cameras",
+            Self::Link => "AI Links",
         }
     }
 
@@ -255,7 +263,7 @@ impl ObjClass {
     }
 
     /// What the gizmo may do to one: a glow scales (its radius) and does not turn, a sound
-    /// source and a way path only move, a terrain moves and turns about the vertical (its size is
+    /// source, a way path and an AI link only move, a terrain moves and turns about the vertical (its size is
     /// a key of its own), a voxel terrain only moves (its grid lies along the world's axes), sectors
     /// and portals stand where their meshes are.
     #[must_use]
@@ -270,7 +278,7 @@ impl ObjClass {
             | Self::Group => (true, true, true),
             Self::Light | Self::Particles | Self::Terrain | Self::Camera => (true, true, false),
             Self::Glow => (true, false, true),
-            Self::SoundSrc | Self::Way | Self::Voxel => (true, false, false),
+            Self::SoundSrc | Self::Way | Self::Voxel | Self::Link => (true, false, false),
             Self::Sector | Self::Portal | Self::DetailObjects | Self::AiMap | Self::Wallmark => {
                 (false, false, false)
             }
@@ -297,7 +305,7 @@ mod tests {
             assert_eq!(ObjClass::by_name(c.name()), Some(c));
             assert_eq!(ObjClass::by_key(c.key()), Some(c));
         }
-        assert_eq!(ObjClass::from_id(20), None);
+        assert_eq!(ObjClass::from_id(21), None);
         assert_eq!(ObjClass::by_name("SPAWN"), Some(ObjClass::SpawnPoint));
         assert_eq!(ObjClass::by_key("ps"), Some(ObjClass::Particles));
         assert_eq!(ObjClass::by_key("Sound Source"), Some(ObjClass::SoundSrc));

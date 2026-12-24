@@ -44,6 +44,9 @@ const GROUP_KEYS: &[&str] = &[
     "groups",
     "terrains",
     "voxels",
+    "models",
+    "cameras",
+    "links",
 ];
 
 /// The scene kind.

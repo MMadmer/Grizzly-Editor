@@ -308,6 +308,27 @@ pub fn shot_map(sc: &Scene<'_>, p: &MapParams) -> Result<Value, CmdError> {
             ObjData::Light(_) => point(PointKind::Light),
             ObjData::SoundSrc(_) => point(PointKind::Sound),
             ObjData::Particles(_) => point(PointKind::Particles),
+            ObjData::Link(l) => {
+                // named once, at its near end
+                for (n, end) in std::iter::once(at).chain(l.to).enumerate() {
+                    if inside(end.x, end.z) {
+                        points.push(MapPoint {
+                            name: o.name.to_string(),
+                            kind: PointKind::WayPoint,
+                            at: [end.x, end.z],
+                            highlight: lit,
+                            named: n == 0,
+                        });
+                    }
+                }
+                if let Some(to) = l.to {
+                    lines.push(MapLine {
+                        points: vec![[at.x, at.z], [to.x, to.z]],
+                        closed: false,
+                        way: true,
+                    });
+                }
+            }
             ObjData::Way(w) => {
                 for (n, wp) in w.points.iter().enumerate() {
                     let a = wp.position;

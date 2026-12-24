@@ -223,17 +223,24 @@ async fn run_spawn(
         let made = editor
             .exec
             .io(move || {
-                let models_shown = !game_root.is_empty()
-                    && gz_game::version::game_states(
-                        std::path::Path::new(&game_root),
-                        &gz_game::version::LINKED_GAME,
-                        crate::things::MODELS_ABILITY,
-                    );
+                let states = |ability: &str| {
+                    !game_root.is_empty()
+                        && gz_game::version::game_states(
+                            std::path::Path::new(&game_root),
+                            &gz_game::version::LINKED_GAME,
+                            ability,
+                        )
+                };
                 let models: &dyn crate::things::Models = match &lib {
                     Some(l) => &**l,
                     None => &crate::things::NoModels,
                 };
-                crate::things::text_with(&snap, over, &crate::things::Options { models, models_shown })
+                let opts = crate::things::Options {
+                    models,
+                    models_shown: states(crate::things::MODELS_ABILITY),
+                    links_read: states(crate::things::LINKS_ABILITY),
+                };
+                crate::things::text_with(&snap, over, &opts)
             })
             .await;
         if let Some(t) = &made {

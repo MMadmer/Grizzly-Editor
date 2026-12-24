@@ -22,7 +22,7 @@ use crate::library::normalize;
 use crate::math::{Transform, Vec3};
 use crate::model::{ObjData, ObjId, Object, SceneState};
 use crate::objects::{
-    PointKind, SceneObjectData, ShapeData, ShapeDef, SpawnData, SpawnEntity, WayData, default_data,
+    LinkData, PointKind, SceneObjectData, ShapeData, ShapeDef, SpawnData, SpawnEntity, WayData, default_data,
 };
 use crate::pick::ray_scene_objects;
 use crate::sense::{self, QueryAction, QueryParams};
@@ -41,7 +41,7 @@ pub(crate) fn register(reg: &mut Registry) {
     reg.cmd(
         Spec::write(
             "scene.place",
-            "Places an object, a light, a spawn point, a way path, a terrain or another thing in the scene.",
+            "Places an object, a light, a spawn point, a way path, an AI link, a terrain or another thing in the scene.",
         )
         .example("kind=object ref=props\\box_wood_01 position=1,0,2 on_surface=true"),
         scene_place,
@@ -335,6 +335,9 @@ enum PlaceKind {
     Decor,
     /// A camera: a place to look at the level from, looking along its turn (`rotation`).
     Camera,
+    /// An AI link: a way over a gap of the AI map, from `position` to `to` (`link` says how it is
+    /// passed).
+    Link,
 }
 
 impl PlaceKind {
@@ -355,6 +358,7 @@ impl PlaceKind {
             Self::Voxels => ObjClass::Voxel,
             Self::Decor => ObjClass::Decor,
             Self::Camera => ObjClass::Camera,
+            Self::Link => ObjClass::Link,
         }
     }
 }
@@ -409,7 +413,23 @@ struct PlaceParams {
     /// The step of the terrain's height grid, 0.5 to 4 metres (kind=terrain; default 1).
     #[serde(default)]
     cell: Option<f32>,
+    /// Where the AI link leads, metres (kind=link; left out: three metres along z).
+    #[serde(default)]
+    to: Option<[f32; 3]>,
+    /// How the AI link is passed (kind=link): jump (the default), drop, ladder, door, takeoff or
+    /// climb.
+    #[serde(default)]
+    link: Option<String>,
+    /// The metres of walking the AI link is worth, 0.1 to 1000 (kind=link; left out: its length).
+    #[serde(default)]
+    cost: Option<f32>,
+    /// The AI link is passed back as well (kind=link).
+    #[serde(default)]
+    both: Option<bool>,
 }
+
+/// Where a link placed with no far end leads from its near one.
+const LINK_STEP: Vec3 = Vec3::new(0.0, 0.0, 3.0);
 
 /// The name a placed thing gets: the one asked for (refused when taken), or one made from `pref`.
 fn name_for(s: &SceneState, asked: Option<&str>, pref: &str) -> Result<String, CmdError> {
@@ -422,17 +442,52 @@ fn name_for(s: &SceneState, asked: Option<&str>, pref: &str) -> Result<String, C
     }
 }
 
+/// Points each put on what is below it (from two metres over it), with whether all of them met
+/// something; one that met nothing stays.
+async fn on_ground(
+    ed: &Arc<Editor>,
+    svc: &Arc<SceneService>,
+    snap: &SceneState,
+    points: Vec<Vec3>,
+) -> (Vec<Vec3>, bool) {
+    svc.prefetch_library(ed, snap).await;
+    let (s, pick) = svc.pick().await;
+    let lib = svc.library.clone();
+    ed.exec
+        .cpu(move || {
+            let mut all = true;
+            let landed = points
+                .into_iter()
+                .map(|q| {
+                    let from = q + Vec3::Y * 2.0;
+                    match ray_scene_objects(&pick, &s, &lib, from, Vec3::NEG_Y, DROP_REACH, None) {
+                        Some(h) if h.point.is_finite() => h.point,
+                        _ => {
+                            all = false;
+                            q
+                        }
+                    }
+                })
+                .collect();
+            (landed, all)
+        })
+        .await
+}
+
+/// The answer of a placing; `landed` says of what stands on points of its own whether they met
+/// the ground, everything else is dropped onto it here.
 async fn place_reply(
     ed: &Arc<Editor>,
     svc: &Arc<SceneService>,
     id: ObjId,
     p: &PlaceParams,
+    landed: Option<bool>,
     o: Origin,
 ) -> Reply {
-    let mut landed = false;
-    if p.on_surface && p.kind != PlaceKind::Way {
-        landed = !drop_ids(ed, svc, &[id], p.align, false, 0.0, o).await?.is_empty();
-    }
+    let landed = match landed {
+        Some(all) => all,
+        None => p.on_surface && !drop_ids(ed, svc, &[id], p.align, false, 0.0, o).await?.is_empty(),
+    };
     let s = svc.store.snapshot();
     let obj = s.get(id).ok_or_else(|| CmdError::internal("the placed object is gone"))?;
     let mut out = json!({ "object": brief(&s, obj) });
@@ -440,8 +495,14 @@ async fn place_reply(
         if p.on_surface {
             m.insert("landed".into(), json!(landed));
         }
-        if let ObjData::Way(w) = &obj.data {
-            m.insert("points".into(), json!(w.points.len()));
+        match &obj.data {
+            ObjData::Way(w) => {
+                m.insert("points".into(), json!(w.points.len()));
+            }
+            ObjData::Link(l) => {
+                m.insert("to".into(), l.to.map_or(Value::Null, v3));
+            }
+            _ => {}
         }
     }
     Ok(out)
@@ -466,6 +527,17 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
     if p.cell.is_some() && p.kind != PlaceKind::Terrain {
         return Err(CmdError::invalid(format!("kind={} takes no cell", class.key())));
     }
+    if p.kind != PlaceKind::Link {
+        let given = [
+            ("to", p.to.is_some()),
+            ("link", p.link.is_some()),
+            ("cost", p.cost.is_some()),
+            ("both", p.both.is_some()),
+        ];
+        if let Some((name, _)) = given.into_iter().find(|(_, on)| *on) {
+            return Err(CmdError::invalid(format!("kind={} takes no {name}", class.key())));
+        }
+    }
     let caps = class.caps();
     if rot.is_some() && !caps.rotates {
         return Err(CmdError::invalid(format!(
@@ -477,6 +549,7 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
         return Err(CmdError::invalid(format!("a {} takes no scale", class.label().to_lowercase())));
     }
     let reference = p.r#ref.as_deref().map(|r| r.trim().replace('/', "\\")).filter(|r| !r.is_empty());
+    let mut landed = None;
     let mut obj = match p.kind {
         PlaceKind::Object => {
             let reference =
@@ -517,33 +590,39 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
                 .ok_or_else(|| CmdError::invalid("kind=way takes points: [[x,y,z], ...]"))?;
             let mut pts = points.iter().map(|v| finite(*v, "points")).collect::<Result<Vec<_>, _>>()?;
             if p.on_surface {
-                svc.prefetch_library(&ed, &snap).await;
-                let (s, pick) = svc.pick().await;
-                let lib = svc.library.clone();
-                pts = ed
-                    .exec
-                    .cpu(move || {
-                        pts.into_iter()
-                            .map(|q| {
-                                match ray_scene_objects(
-                                    &pick,
-                                    &s,
-                                    &lib,
-                                    q + Vec3::Y * 2.0,
-                                    Vec3::NEG_Y,
-                                    DROP_REACH,
-                                    None,
-                                ) {
-                                    Some(h) if h.point.is_finite() => h.point,
-                                    _ => q,
-                                }
-                            })
-                            .collect()
-                    })
-                    .await;
+                let (put, all) = on_ground(&ed, &svc, &snap, pts).await;
+                pts = put;
+                landed = Some(all);
             }
             let name = name_for(&snap, p.name.as_deref(), "way")?;
             Object::new(class, &name, ObjData::Way(WayData::build(&pts, p.closed.unwrap_or(true))))
+        }
+        PlaceKind::Link => {
+            if reference.is_some() {
+                return Err(CmdError::invalid("kind=link takes no ref"));
+            }
+            let to = p.to.map(|v| finite(v, "to")).transpose()?.unwrap_or(pos + LINK_STEP);
+            let (mut from, mut to) = (pos, to);
+            if p.on_surface {
+                let (put, all) = on_ground(&ed, &svc, &snap, vec![from, to]).await;
+                if let [a, b] = put[..] {
+                    (from, to) = (a, b);
+                }
+                landed = Some(all);
+            }
+            let name = name_for(&snap, p.name.as_deref(), class.key())?;
+            let data = LinkData { to: Some(to), both: p.both.unwrap_or(false), ..LinkData::default() };
+            let mut n = Object::new(class, &name, ObjData::Link(data));
+            n.xform.position = from;
+            for (param, key, v) in [
+                ("link", "kind", p.link.as_deref().map(|w| values::text(w.trim()))),
+                ("cost", "cost", p.cost.map(values::num)),
+            ] {
+                if let (Some(v), Some(f)) = (v, fields::object_field(class, key)) {
+                    (f.set)(&mut n, &v).map_err(|e| CmdError::invalid(format!("{param} {e}")))?;
+                }
+            }
+            n
         }
         _ => {
             let name = name_for(&snap, p.name.as_deref(), reference.as_deref().unwrap_or(class.key()))?;
@@ -595,7 +674,8 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
             n
         }
     };
-    if p.kind != PlaceKind::Way {
+    // a way and a link stand on points of their own
+    if !matches!(p.kind, PlaceKind::Way | PlaceKind::Link) {
         let mut x = Transform { position: pos, rotation: obj.xform.rotation, scale: obj.xform.scale };
         if let Some(r) = rot {
             x.rotation = if p.kind == PlaceKind::Terrain { Vec3::new(0.0, r.y, 0.0) } else { r };
@@ -616,7 +696,7 @@ async fn scene_place(ed: Arc<Editor>, p: PlaceParams, o: Origin) -> Reply {
     let SceneReply::Id(id) = svc.store.send(SceneCmd::Place(Box::new(obj)), o).await? else {
         return Err(CmdError::internal("the place gave no object"));
     };
-    place_reply(&ed, &svc, id, &p, o).await
+    place_reply(&ed, &svc, id, &p, landed, o).await
 }
 
 /// A spawn point of a section (or one of the editor's points), made as the game's factory makes

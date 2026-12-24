@@ -284,7 +284,8 @@ A change of plan is a change of its document first.
   scene's files - floating (`S201`), buried (`S202`), overlapping (`S203`), twice there (`S204`), nothing under it
   (`S205`), a walker's spawn point or a way point off the AI map (`S206`, `S208`), a spawn point or a light under
   the ground (`S207`, `S209`), not the game's and not `authored` (`S210`), a terrain's border off the ground
-  (`S211`), a terrain whose model cannot be made (`S212`) or that wears a ground that is not there (`S213`). On a
+  (`S211`), a terrain whose model cannot be made (`S212`) or that wears a ground that is not there (`S213`), an AI
+  link with an end off the AI map or longer than a creature is led in one go (`S236`, `S237`). On a
   level of the game it reads what the module adds - a terrain among it, marked or not. A terrain is ground: what
   stands on it is not "in" it. A new kind of mistake an agent can make with a file gets a check here, with a
   scene that trips it and one that does not.
@@ -346,7 +347,8 @@ A change of plan is a change of its document first.
   of the module is a spawn section (`gz_game::OwnSections`: whoever owns assets the game makes sections of says
   them to the editor - never a quest to put a person somewhere); a zone has one `shape`; what a spawn point's
   entity wears stands there as a body in every ray, fit, audit and picture; the module's sounds, effects,
-  `dynamic` lights (a spot with its cone), environment modifiers, glows, fog volumes and sound environments ship
+  `dynamic` lights (a spot with its cone), environment modifiers, glows, fog volumes, sound environments, trodden snow, decor models,
+  cameras and AI links (ways over a gap of the AI map, `links.lua`; a game that states `level-links`) ship
   as `levels\<level>\overlay.things`, which the game puts beside the level's own (its `XMS_ARCHITECTURE.md` 8.5,
   ability `level-things`); wallmarks painted over the level are faces of the module's piece.
 - **The scene reads the configs a game with the module would read** (`gz_game::ComposedConfigs`, said by the
@@ -540,7 +542,7 @@ A change of plan is a change of its document first.
 - **A height map is a picture of the project** (a 16-bit PNG, a TIFF, `.r16` / `.r32` / `.raw`), copied beside the scene
   by `scene.voxels action=import` and laid by a `heightmap` edit with its low and high; changed, it makes the ground
   again by itself. It does not ship, like every file of a scene.
-- **The scene's header says version 3 only when the scene has a voxel terrain, a decor model, a camera, a light that flickers as a fire or trodden snow**: every other
+- **The scene's header says version 3 only when the scene has a voxel terrain, a decor model, a camera, an AI link, a light that flickers as a fire or trodden snow**: every other
   scene stays readable by the released editors (`PLAIN_VERSION`).
 - **The build** writes `level.voxels` and the light's ground (`build.ground`), compiles `level.details` on it and gives
   `level.ai` (version 13) a node in every cell, spares without links where nobody can stand yet: digging changes links

@@ -49,8 +49,8 @@ pub enum ReplaceKind {
     Recovered,
 }
 
-/// Moves an object by `d`: a way path with its points, a sound source with its sound, a spawn
-/// point with its shape.
+/// Moves an object by `d`: a way path with its points, an AI link with both its ends, a sound
+/// source with its sound, a spawn point with its shape.
 pub fn translate(o: &mut Object, d: Vec3) {
     if d == Vec3::ZERO {
         return;
@@ -231,8 +231,8 @@ fn missing(id: ObjId) -> CmdError {
     CmdError::not_found(format!("object {} is not in the scene", id.0))
 }
 
-/// The class rules of a position change; a spawn carries its shape, a way path its points, a
-/// sound source its parameters.
+/// The class rules of a position change; a spawn carries its shape, a way path its points, an AI
+/// link its far end, a sound source its parameters.
 fn set_position(o: &mut Object, p: Vec3) {
     match &mut o.data {
         ObjData::SoundSrc(s) => s.position = p,
@@ -254,6 +254,11 @@ fn set_position(o: &mut Object, p: Vec3) {
             }
             o.xform.position = p;
         }
+        ObjData::Link(l) => {
+            let by = p - o.xform.position;
+            l.to = l.to.map(|t| t + by);
+            o.xform.position = p;
+        }
         _ => o.xform.position = p,
     }
 }
@@ -262,8 +267,8 @@ fn set_rotation(o: &mut Object, r: Vec3) {
     // a terrain turns about the vertical alone: its mesh, its cut and the game read the heading
     let r = match &o.data {
         ObjData::Terrain(_) => Vec3::new(0.0, r.y, 0.0),
-        // the grid of a voxel terrain lies along the axes
-        ObjData::Voxel(_) => return,
+        // the grid of a voxel terrain lies along the axes; a link is its two ends
+        ObjData::Voxel(_) | ObjData::Link(_) => return,
         _ => r,
     };
     o.xform.rotation = r;
@@ -293,7 +298,7 @@ fn set_scale(o: &mut Object, v: Vec3) {
         }
         ObjData::Shape(sh) => o.xform.scale = sh.constrain_scale(v),
         // a terrain's size is its `size`
-        ObjData::Terrain(_) | ObjData::Voxel(_) => {}
+        ObjData::Terrain(_) | ObjData::Voxel(_) | ObjData::Link(_) => {}
         ObjData::Spawn(s) => {
             o.xform.scale = v;
             if let Some(a) = &mut s.attached {
@@ -397,8 +402,13 @@ impl SceneState {
                         TransformEdit::Scale(_) => set_scale(mo, mo.scale() + ds),
                         _ => {}
                     }
-                    let p = now.transform_tiny(prev_inv.transform_tiny(mo.position()));
-                    set_position(mo, p);
+                    let carried = |p: Vec3| now.transform_tiny(prev_inv.transform_tiny(p));
+                    // a link is its two ends: the group carries each
+                    let far = if let ObjData::Link(l) = &mo.data { l.to.map(carried) } else { None };
+                    set_position(mo, carried(mo.position()));
+                    if let ObjData::Link(l) = &mut mo.data {
+                        l.to = far;
+                    }
                 })?;
             }
         }
@@ -1431,6 +1441,42 @@ mod tests {
         t.send(SceneCmd::DeleteSelected).unwrap();
         let s = t.state();
         assert!(s.get(a).is_none() && s.get(g).is_none());
+    }
+
+    #[test]
+    fn a_link_moves_with_both_its_ends_and_turns_with_its_group() {
+        use crate::objects::LinkData;
+        let mut s = SceneState::default();
+        let data = LinkData { to: Some(Vec3::X * 3.0), ..LinkData::default() };
+        let a = s.insert(Object::new(ObjClass::Link, "gap", ObjData::Link(data)));
+        s.selection.insert(a);
+        let t = T::new(s);
+        let ends = || {
+            let s = t.state();
+            let o = s.get(a).unwrap();
+            let ObjData::Link(l) = &o.data else { panic!() };
+            (o.position(), l.to.unwrap())
+        };
+        let transform = |id: ObjId, e: TransformEdit| {
+            t.send(SceneCmd::Transform {
+                items: vec![(id, e)],
+                members: true,
+                label: "Move".into(),
+                merge: None,
+            })
+            .unwrap();
+        };
+        transform(a, TransformEdit::Position(Vec3::Z));
+        assert_eq!(ends(), (Vec3::Z, Vec3::new(3.0, 0.0, 1.0)));
+        // it neither turns nor scales by itself
+        transform(a, TransformEdit::Rotation(Vec3::new(0.0, 1.0, 0.0)));
+        transform(a, TransformEdit::Scale(Vec3::splat(2.0)));
+        let o = t.state().get(a).unwrap().clone();
+        assert_eq!((o.rotation(), o.scale()), (Vec3::ZERO, Vec3::ONE));
+        let Ok(SceneReply::Id(g)) = t.send(SceneCmd::Group { name: "00".into() }) else { panic!() };
+        transform(g, TransformEdit::Rotation(Vec3::new(0.0, std::f32::consts::FRAC_PI_2, 0.0)));
+        let (from, to) = ends();
+        assert!(((to - from).length() - 3.0).abs() < 1e-3 && (to - from).x.abs() < 1e-3, "{from} {to}");
     }
 
     /// A library group as read: two lights about the file's origin.

@@ -256,7 +256,9 @@ async fn select_points(
     if !snap.is_selected(id) {
         svc.store.send(SceneCmd::Select { ids: vec![id], mode: SelectMode::Add }, o).await?;
     }
-    svc.store.send(SceneCmd::ObjTool(Box::new(ToolEdit::SelectPoints { way: id, points, mode })), o).await?;
+    svc.store
+        .send(SceneCmd::ObjTool(Box::new(ToolEdit::SelectPoints { object: id, points, mode })), o)
+        .await?;
     Ok(())
 }
 
@@ -337,7 +339,11 @@ async fn scene_way(ed: Arc<Editor>, p: WayParams, o: Origin) -> Reply {
             let moves = points.into_iter().map(|i| (i, at)).collect();
             svc.store
                 .send(
-                    SceneCmd::ObjTool(Box::new(ToolEdit::MovePoints { way: id, points: moves, merge: None })),
+                    SceneCmd::ObjTool(Box::new(ToolEdit::MovePoints {
+                        object: id,
+                        points: moves,
+                        merge: None,
+                    })),
                     o,
                 )
                 .await?;

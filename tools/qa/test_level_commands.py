@@ -26,7 +26,7 @@
   E  level.export: the static geometry as OBJ, the spawn layer of one object named, the visuals - models that name
      the editor that built them and neither this computer nor this user; a decor model and a camera reach the
      level's overlay.things as [model:] and [camera:] with the game's keys (or, for a game that does not state
-     level-models, a warning naming it)
+     level-models, a warning naming it), and an AI link as [link:] the same way (level-links)
   Y  Play takes no folder it did not make: level.play start / root with root= a folder that is a project, inside one,
      holds a file of somebody else's, is the editor's or relative - every one refused before anything is built or
      written, the folders unchanged, no game started
@@ -442,6 +442,17 @@ def phase_e() -> None:
         check(built.get("ok") and "[model:" not in body, "E a game that does not state level-models: both left out, said by name",
               short(built))
     cmd("scene.delete", objects=[decor, camera])
+    link = (cmd("scene.place", kind="link", position=[0, 0, 0], to=[0, 0, 4], link="drop", cost=6).get("object") or {}).get("name")
+    built = cmd("level.build", only="spawn_layer", force=True, timeout=600)
+    body = open(things, encoding="utf-8").read() if os.path.isfile(things) else ""
+    warned = "level-links" in json.dumps(cmd("level.problems", limit=1000))
+    if "[link:" in body or not warned:
+        check(built.get("ok") and ("[link:%s]" % link) in body and "to = 0, 0, 4" in body and "kind = drop" in body and "cost = 6" in body,
+              "E the AI link reaches overlay.things with the game's keys", short(built) + " " + body[-300:])
+    else:
+        check(built.get("ok") and "[link:" not in body, "E a game that does not state level-links: the link left out, said by name",
+              short(built))
+    cmd("scene.delete", objects=[link])
 
 
 # ---- D: the doors -------------------------------------------------------------------------------------------------

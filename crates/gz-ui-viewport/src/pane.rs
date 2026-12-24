@@ -150,7 +150,7 @@ struct Drag {
     /// A ring seen edge-on: its angle is the pointer's travel across it.
     edge: bool,
     held: Vec<Held>,
-    /// Way paths with selected points: those points, as at the press.
+    /// Way paths and links with selected points: those points, as at the press.
     points: Vec<(ObjId, Vec<(usize, Vec3)>)>,
     /// The AI map's selected nodes, as at the press.
     nodes: Vec<(u32, Vec3)>,
@@ -901,11 +901,8 @@ impl ViewportPane {
             });
             slot
         });
-        let way_ids: Vec<ObjId> = held.iter().map(|h| h.id).collect();
-        let points = crate::objtools::held_points(&self.editor, &way_ids)
-            .into_iter()
-            .filter(|(_, pts)| !pts.is_empty())
-            .collect();
+        let ids: Vec<ObjId> = held.iter().map(|h| h.id).collect();
+        let points = crate::objtools::held_points(&self.editor, &ids);
         Some(Drag { held, points, copies, ..base })
     }
 
@@ -1625,8 +1622,8 @@ fn accept(o: &Object, state: &gz_scene::SceneState) -> bool {
 }
 
 /// A click of Select: Ctrl adds to the selection, toggling the object hit; without it the click
-/// replaces the selection. Any kind is picked. A way path's point under the click is selected
-/// with its way, so the gizmo moves that point.
+/// replaces the selection. Any kind is picked. A way path's point or a link's end under the click
+/// is selected with it, so the gizmo moves that point.
 fn click_select(editor: &Arc<Editor>, vp: &Arc<Viewport>, ray: Ray, b: Buttons) {
     let Ok(svc) = SceneService::of(editor) else { return };
     let far = vp.read(|s| s.nav.far);
@@ -1654,12 +1651,12 @@ fn click_select(editor: &Arc<Editor>, vp: &Arc<Viewport>, ray: Ray, b: Buttons) 
         };
         let mode = if b.ctrl { SelectMode::Toggle } else { SelectMode::Add };
         let _ = svc.store.send(SceneCmd::Select { ids: vec![id], mode }, origin).await;
-        if let ObjData::Way(w) = &obj.data
-            && let Some((point, _)) = gz_scene::objtools::way::pick_point(w, ray.origin, ray.dir, far)
-        {
+        // a point of a way path, an end of a link; a link clicked between its ends is held whole
+        let point = gz_scene::objects::points::pick(obj, ray.origin, ray.dir, far);
+        if point.is_some() || (matches!(obj.data, ObjData::Link(_)) && !b.ctrl) {
             let edit = ToolEdit::SelectPoints {
-                way: obj.id,
-                points: vec![point],
+                object: obj.id,
+                points: point.into_iter().collect(),
                 mode: if b.ctrl { SelectMode::Toggle } else { SelectMode::Set },
             };
             let _ = svc.store.send(SceneCmd::ObjTool(Box::new(edit)), origin).await;
@@ -1728,7 +1725,7 @@ fn apply_drag(vp: &Viewport, d: &mut Drag, ray: &Ray, now: Pos2, editor: &Arc<Ed
             }
             let mut items = Vec::with_capacity(d.held.len());
             for h in &d.held {
-                // a way path with selected points: those points move
+                // a way path or a link with selected points: those points move
                 if let Some((_, pts)) = d.points.iter().find(|(id, _)| *id == h.id) {
                     crate::objtools::move_points(
                         &d.svc,

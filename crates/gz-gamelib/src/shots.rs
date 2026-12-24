@@ -651,6 +651,7 @@ fn mark_of(o: &Object) -> Option<(Rgba, f32)> {
         ObjData::SoundSrc(_) => (Rgba(80, 160, 255, 255), 4.0),
         ObjData::Particles(_) => (Rgba(230, 90, 220, 255), 4.0),
         ObjData::Glow(_) => (Rgba(255, 255, 255, 255), 3.0),
+        ObjData::Link(_) => (Rgba(120, 235, 235, 255), 3.0),
         ObjData::Spawn(_) if gz_scene::objects::visual_ref(o).is_none() => (Rgba(90, 220, 110, 255), 4.0),
         _ => return None,
     })
@@ -766,6 +767,14 @@ async fn shot_scene(ed: Arc<Editor>, p: SceneShotParams, _o: Origin) -> Reply {
                     }
                 }
             }
+            // AI links: the two places each joins
+            for o in state.of_class(ObjClass::Link).filter(|o| own(o) && o.flags.visible) {
+                if let ObjData::Link(l) = &o.data
+                    && let Some(to) = l.to
+                {
+                    r.line(&cam, o.position() + Vec3::Y * 0.1, to + Vec3::Y * 0.1, Rgba(120, 235, 235, 255));
+                }
+            }
             // what the scene holds of its own, where it stands in the picture
             let mut legend = Vec::new();
             let mut marks: Vec<(f32, f32, Rgba, f32, String, bool)> = Vec::new();
@@ -814,7 +823,7 @@ async fn shot_scene(ed: Arc<Editor>, p: SceneShotParams, _o: Origin) -> Reply {
             extra.insert("legend".into(), json!(legend));
             extra.insert(
                 "marks".into(),
-                json!({ "light": "yellow", "sound": "blue", "particles": "magenta", "spawn point without a model": "green", "way path": "orange line", "a model": "white dot at its top" }),
+                json!({ "light": "yellow", "sound": "blue", "particles": "magenta", "spawn point without a model": "green", "way path": "orange line", "AI link": "cyan line", "a model": "white dot at its top" }),
             );
             Ok((canvas, extra))
         })

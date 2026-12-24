@@ -31,6 +31,20 @@ return {
   { "Plays the looped motion in the viewport at the model's speed, as the game plays it; what hangs on the model's bones moves with them. Nothing of it is saved.", "Проигрывает зацикленную анимацию во вьюпорте со скоростью модели, как в игре; то, что висит на костях модели, движется вместе с ними. Ничего из этого не сохраняется." },
   { "How wide it looks, degrees from top to bottom of the picture.", "Насколько широко она смотрит: угол в градусах от верха до низа кадра." },
 
+  -- AI links
+  { "Passed By", "Способ прохода" },
+  { "Both Ways", "В обе стороны" },
+  { "Jump", "Прыжок" },
+  { "Drop", "Спрыгивание" },
+  { "Ladder", "Лестница" },
+  { "Door", "Дверь" },
+  { "Takeoff", "Взлёт" },
+  { "Climb", "Вскарабкивание" },
+  { "Where it ends (`pos` is where it begins). Both ends are held to the floor: the game leaves out a link with an end that has no AI node within a metre of its height (`S236`) - but for a `takeoff`, which may end in the air.", "Где он кончается (начало — `pos`). Оба конца должны стоять на полу: игра пропускает переход, у конца которого нет узла ИИ-сетки в пределах метра по высоте (`S236`); исключение — `takeoff`, он может кончаться в воздухе." },
+  { "How a creature passes it: a jump and a drop are thrown, a ladder and a climb go up the wall and over its edge, a door and a takeoff go straight. A creature takes a link only of the kinds its section names (`nav_links = jump, ladder`).", "Как существо его проходит: прыжок и спрыгивание — по дуге, лестница и вскарабкивание — вверх по стене и через её край, дверь и взлёт — по прямой. Существо пользуется только теми видами переходов, которые называет его секция (`nav_links = jump, ladder`)." },
+  { "The metres of walking it is worth to the search of a path, 0.1 to 1000; 0: its length.", "Скольким метрам ходьбы он равен при поиске пути, от 0,1 до 1000; 0 — его длина." },
+  { "It is passed back as well. A takeoff of both ways is a perch: a bird sits at `pos`, comes down to it from `to`, a free place in the air two or three metres off, and leaves by it.", "Проходится и обратно. Взлёт в обе стороны — это насест: птица сидит в точке `pos`, прилетает на неё из `to` — свободного места в воздухе в двух-трёх метрах — и туда же улетает." },
+
   -- every object
   { "Transform", "Трансформация" },
   { "Module", "Модуль" },

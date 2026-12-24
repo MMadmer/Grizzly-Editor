@@ -30,6 +30,7 @@ pub fn icon(class: ObjClass) -> Icon {
         ObjClass::Voxel => Icon::Sculpt,
         ObjClass::Decor => Icon::ModelAsset,
         ObjClass::Camera => Icon::Perspective,
+        ObjClass::Link => Icon::Link,
     }
 }
 
@@ -73,7 +74,7 @@ mod tests {
     #[test]
     fn kinds_are_named_and_ordered_by_their_names() {
         let l = listed();
-        assert_eq!(l.first(), Some(&ObjClass::Camera));
+        assert_eq!(l.first(), Some(&ObjClass::Link));
         let names: Vec<&str> = l.iter().map(|c| plural(*c)).collect();
         let mut sorted = names.clone();
         sorted.sort_unstable();

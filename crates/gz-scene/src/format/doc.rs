@@ -53,7 +53,7 @@ escape\\\n",
     out.push_str(&format!(
         "```\n\n\
 Every file is Lua data (`return {{ ... }}` of literals). The `.scene` starts with the header `{HEADER} = {PLAIN_VERSION}`, \
-or `{HEADER} = {VERSION}` when the scene has a voxel terrain, a decor model, a camera, a light that flickers as a fire or a patch of trodden snow (an editor from before there were any refuses that one by its number); \
+or `{HEADER} = {VERSION}` when the scene has a voxel terrain, a decor model, a camera, an AI link, a light that flickers as a fire or a patch of trodden snow (an editor from before there were any refuses that one by its number); \
 the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of \
 does not exist. A key at its default is not written, and a key the editor does not know is kept where it is \
 through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.\n\n\
@@ -102,7 +102,8 @@ when the scene paints it. Wallmarks painted so ship as part of the module's piec
 (grass) and a painted AI map do not ship - the game grows the level's own grass and keeps the level's own \
 AI map, which a module changes under a terrain that cuts the ground alone (`S223`).\n\
 - What the module adds beside objects and spawn points - sound sources, particle effects, lights that shine \
-in the game, environment modifiers, glows, fog volumes, sound environments - the build writes into \
+in the game, environment modifiers, glows, fog volumes, sound environments, trodden snow, decor models, \
+cameras, AI links - the build writes into \
 `levels\\<level>\\overlay.things`, which the game puts beside the level's own. Sectors, portals, the bound of \
 the level and of its AI map are the game's there (`S222`).\n\
 - A level the game library cannot give (`S060`: no game linked, no level of that name) leaves the scene with what \
@@ -213,6 +214,9 @@ fn kind_text(class: ObjClass) -> &'static str {
         }
         ObjClass::Camera => {
             "Cameras: a place to look at the level from, and where it looks (the object's turn: it looks along its forward axis, and its bank tilts the picture). A screen of the main menu that stands on the level names one (`mod.ltx [screen.<id>] camera`); with none named it takes the first. They reach the game through the level's `overlay.things` (`[camera:]`, a game that states `level-models`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`."
+        }
+        ObjClass::Link => {
+            "AI links: ways over a gap of the AI map, which joins a node to its neighbours alone - a jump over a ditch, a ladder to an attic, a door. A link is two places, `pos` and `to`. A creature takes one only when its section names the link's kind (`nav_links = jump, ladder` in the section of a monster or a stalker): it walks to the near end, is led over and walks on from the far one. They reach the game through the level's `overlay.things` (`[link:]`, a game that states `level-links`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`."
         }
         ObjClass::DetailObjects | ObjClass::AiMap | ObjClass::Wallmark => "",
     }

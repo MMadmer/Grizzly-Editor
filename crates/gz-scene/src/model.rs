@@ -11,8 +11,9 @@ use crate::class::{CLASSES, Caps, ObjClass};
 pub use crate::math::Transform;
 use crate::math::{Aabb, Mat4, Vec3};
 use crate::objects::{
-    CameraData, DecorData, FogData, GlowData, GroupData, KeptObject, LightData, ParticlesData, PortalData,
-    SceneObjectData, SectorData, ShapeData, SoundEnvData, SoundSrcData, SpawnData, TerrainData, WayData,
+    CameraData, DecorData, FogData, GlowData, GroupData, KeptObject, LightData, LinkData, ParticlesData,
+    PortalData, SceneObjectData, SectorData, ShapeData, SoundEnvData, SoundSrcData, SpawnData, TerrainData,
+    WayData,
 };
 pub use crate::tools::{BulkData, LevelOptions, SceneMode, ToolPart, ToolSettings};
 
@@ -144,6 +145,8 @@ pub enum ObjData {
     Decor(DecorData),
     /// A camera (`crate::objects::decor`).
     Camera(CameraData),
+    /// A way over a gap of the AI map (`crate::objects::link`).
+    Link(LinkData),
     /// An object of an X-Ray SDK scene of a version the importer does not read.
     Kept(KeptObject),
 }

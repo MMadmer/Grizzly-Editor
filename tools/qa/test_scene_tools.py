@@ -48,6 +48,10 @@ The Level tab's left panel and World Outliner (level.view answers what they draw
   E  a decor model of a game model and a camera placed (scene.place kind=decor / camera): Details names their keys,
      a save writes them into decor.lua (models, cameras), the scene follows the file edited from outside, the audit
      finds nothing on either (a camera stands in the air by design), the viewport draws them
+  I  an AI link (scene.place kind=link) stands with both ends on the ground: Details names its keys, a save writes it
+     into links.lua, the viewport draws it, the scene follows an end moved in the file and the other end stays, the
+     audit says an end in the air and lets a takeoff be; a word the game does not know and a link that leads nowhere
+     are problems at their line
   S  a screenshot is current: the scene opened again, ONE shot.window and ONE shot.viewport right after it
      show the scene (the viewport is not flat) and say nothing is pending
   (The level compiler and Play's roots are test_level_commands.py's.)
@@ -71,14 +75,14 @@ import qa
 from qa import check, cmd, short
 
 
-PHASES = "FOKXRALMGQHBPVDWETUNSZ"
+PHASES = "FOKXRALMGQHBPVDWEITUNSZ"
 # what opening the Escape scene may take: its load is measured here, not in a benchmark of its own
 OPEN_BUDGET_S = 30
 SCENE = "rawdata/levels/l01_escape.scene"
 LEVEL = "rawdata/levels/l01_escape.level"
 # open ground of Escape east of the village, no tree over it; every phase works round a point of its own
 SPOTS = {"Q": (-112.0, -150.0), "H": (-127.0, -140.0), "R": (-119.0, -162.0), "A": (-130.0, -147.0), "L": (-125.0, -156.0), "M": (-100.0, -154.0), "G": (-119.0, -136.0),
-         "P": (-101.0, -136.0), "U": (-104.0, -170.0), "E": (-121.0, -176.0), "V": (-130.0, -166.0), "D": (-110.0, -190.0), "W": (-110.0, -190.0)}
+         "P": (-101.0, -136.0), "U": (-104.0, -170.0), "E": (-121.0, -176.0), "I": (-117.0, -146.0), "V": (-130.0, -166.0), "D": (-110.0, -190.0), "W": (-110.0, -190.0)}
 BOX = "dynamics\\equipment_cache\\equipment_box_01"
 CABINET = "statics\\shkaf\\cabinet_village_140x210_ph"
 TERRAIN = "scenes\\escape\\escape_terrain"
@@ -1200,12 +1204,62 @@ def phase_e() -> None:
     view(place_search="")
 
 
+# ---- I: AI links ----------------------------------------------------------------------------------------------
+
+def phase_i() -> None:
+    x, y, z = look_down("I")
+    before = picture("i_before")
+    refused = cmd("scene.place", kind="link", position=[x, y, z], link="fly")
+    check(not refused.get("ok") and "jump" in str(refused.get("error")), "I a kind the game does not know is refused by the kinds it knows",
+          short(refused))
+    placed = cmd("scene.place", kind="link", position=[x, y + 1.0, z], to=[x + 4.0, y + 1.0, z], link="ladder", both=True,
+                 on_surface=True)
+    name = (placed.get("object") or {}).get("name") or ""
+    if not check(placed.get("ok") and name and placed.get("landed") is True, "I scene.place kind=link stands both ends on the ground",
+                 short(placed)):
+        return
+    rows = properties(name)
+    check(all(k in rows for k in ("to", "kind", "cost", "both")), "I Details names an AI link's keys", short(sorted(rows)))
+    _, got = until_changed("i_placed", before, share=0.001)
+    check(got > 0.001, "I the viewport draws the link (%.2f %% of the picture changed)" % (got * 100))
+    saved = cmd("scene.save", path=SCENE, timeout=120)
+    body = read("links.lua") if os.path.isfile(folder("links.lua")) else ""
+    check(saved.get("ok") and name in body and '"ladder"' in body and re.search(r"both\s*=\s*true", body) and "to = " in body,
+          "I a save writes it into links.lua", short(saved) + " " + body[:300])
+    ends = [position(name), placed.get("to") or [0.0, 0.0, 0.0]]
+    # one end lifted off the ground, by hand in the file: the open scene follows, the audit names the end
+    lifted = re.sub(r"to = \{[^}]*\}", "to = { %.3f, %.3f, %.3f }" % (ends[1][0], ends[1][1] + 6.0, ends[1][2]), body)
+    write("links.lua", lifted)
+
+    def off_map() -> list:
+        return [p for p in cmd("scene.audit", objects=[name], checks=["link_off_ai_map"], timeout=120).get("problems") or []
+                if p.get("code") == "S236"]
+    check(qa.until(lambda: bool(off_map()), 20), "I the audit says an end that stands on no AI node", short(off_map()))
+    check(position(name) == ends[0], "I the near end stays where it was", short(position(name)))
+    write("links.lua", lifted.replace('"ladder"', '"takeoff"'))
+    check(qa.until(lambda: not off_map(), 20), "I a takeoff may end in the air", short(off_map()))
+    # the mistakes of the file, at their line
+    write("links.lua", lifted.replace('"ladder"', '"fly"'))
+    said = qa.until(lambda: [p for p in cmd("asset.check", path=SCENE, timeout=120).get("problems") or []
+                             if "links.lua" in str(p.get("file")) and p.get("line")], 20)
+    check(bool(said), "I a kind the game does not know is a problem at its line", short(said))
+    write("links.lua", re.sub(r"\s*to = \{[^}]*\},?", "", body))
+    said = qa.until(lambda: [p for p in cmd("asset.check", path=SCENE, timeout=120).get("problems") or [] if p.get("code") == "S238"], 20)
+    check(bool(said) and bool(said[0].get("line")), "I a link that leads nowhere is an error at its line", short(said))
+    write("links.lua", body)
+    qa.until(lambda: "to" in properties(name) and not off_map(), 20)
+    cmd("scene.delete", objects=[name])
+    rows = {r["item"]: r for r in items(view(place_search="AI Link"))}
+    check((rows.get("AI Link") or {}).get("payload") == "link", "I the Place panel offers AI Link", short(sorted(rows)))
+    view(place_search="")
+
+
 def job_of(job_id: int) -> dict:
     return next((j for j in cmd("job.list").get("jobs", []) if j.get("id") == job_id), {})
 
 
 STEPS = {"F": phase_f, "O": phase_o, "K": phase_k, "X": phase_x, "R": phase_r, "A": phase_a, "L": phase_l, "M": phase_m, "G": phase_g, "Q": phase_q, "H": phase_h, "B": phase_b, "P": phase_p, "V": phase_v, "D": phase_d,
-         "W": phase_w, "E": phase_e, "T": phase_t, "U": phase_u, "N": phase_n, "S": phase_s, "Z": phase_z}
+         "W": phase_w, "E": phase_e, "I": phase_i, "T": phase_t, "U": phase_u, "N": phase_n, "S": phase_s, "Z": phase_z}
 
 
 def run(ctx: qa.Run) -> None:

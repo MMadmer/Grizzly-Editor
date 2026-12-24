@@ -23,12 +23,13 @@ escape\
   terrain.lua       terrains (Terrains)
   voxels.lua        voxels (Voxel Terrains)
   decor.lua         models (Decor Models), cameras (Cameras)
+  links.lua         links (AI Links)
   ai_map.bin        the ai_map layer (binary)
   details.bin       the details layer (binary)
   wallmarks.bin     the wallmarks layer (binary)
 ```
 
-Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`, or `scene = 3` when the scene has a voxel terrain, a decor model, a camera, a light that flickers as a fire or a patch of trodden snow (an editor from before there were any refuses that one by its number); the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
+Every file is Lua data (`return { ... }` of literals). The `.scene` starts with the header `scene = 2`, or `scene = 3` when the scene has a voxel terrain, a decor model, a camera, an AI link, a light that flickers as a fire or a patch of trodden snow (an editor from before there were any refuses that one by its number); the files of the folder are parts of the scene and carry no header. A file of a kind the scene has no objects of does not exist. A key at its default is not written, and a key the editor does not know is kept where it is through every save. A save writes only what changed: an object nobody touched keeps its bytes and its comments.
 
 Positions are metres, angles degrees, colours `{ r, g, b }` from 0 to 1. Things are named, never numbered: an object's `name` is unique in the scene (in any case; the case written is kept), and whatever points at an object - a group's members, a sector's meshes, a portal's sectors, a way's links - names it. A number is the shortest text that reads back to the very value; the few values a number of the file cannot be are words: `"-0"`, `"nan"`, `"inf"`, `"-inf"`.
 
@@ -61,7 +62,7 @@ Positions are metres, angles degrees, colours `{ r, g, b }` from 0 to 1. Things 
 | `camera.heading` | number (deg) | 0 | Where the camera looked, round the vertical. |
 | `camera.pitch` | number (deg) | 0 | How far the camera looked up or down. |
 | `camera.bank` | number (deg) | 0 | The camera's roll. |
-| `classes` | `{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `voxels`, `ai_map`, `details`, `wallmarks` | none | The kinds of objects that are hidden or locked in the viewport. |
+| `classes` | `{ <kind> = { hidden = true, locked = true } }` - kinds: `object`, `light`, `glow`, `sound`, `sound_env`, `particles`, `shape`, `fog`, `spawn`, `way`, `sector`, `portal`, `group`, `terrain`, `voxels`, `decor`, `camera`, `link`, `ai_map`, `details`, `wallmarks` | none | The kinds of objects that are hidden or locked in the viewport. |
 | `view_flags` | `{ <kind> = n }` | none | What the viewport draws of each kind (names, crosses, solid sectors), as the kinds' flags. |
 | `random_placement` | `{ on = true, scale = { {min}, {max} }, rotation = { {min}, {max} }, proportional = true, objects = { ref, ... } }` | off | What placing a library object picks at random: the object of a list, its scale and its rotation. |
 | `layers` | `{ ai_map = "ai_map.bin", details = "details.bin", wallmarks = "wallmarks.bin" }` | none | The painted layers' files in the scene's folder. |
@@ -91,7 +92,7 @@ The level itself is the game's and is never copied into the project: as the scen
 - An entry of `spawns.lua` with `removed = true` and no `section` is no spawn point of the scene's: it takes the level's spawn point of that `name` out of the game for the module's mode. It says `name` and `removed` alone. An entry that names what the level has not is a warning (`S061`) and stays in the file.
 - A key of the `.scene` left out is the level's: its folder, its sun, its light controls.
 - The level's painted layers are the level's; a layer file in the scene's folder is the module's own, made when the scene paints it. Wallmarks painted so ship as part of the module's piece of the level; details (grass) and a painted AI map do not ship - the game grows the level's own grass and keeps the level's own AI map, which a module changes under a terrain that cuts the ground alone (`S223`).
-- What the module adds beside objects and spawn points - sound sources, particle effects, lights that shine in the game, environment modifiers, glows, fog volumes, sound environments - the build writes into `levels\<level>\overlay.things`, which the game puts beside the level's own. Sectors, portals, the bound of the level and of its AI map are the game's there (`S222`).
+- What the module adds beside objects and spawn points - sound sources, particle effects, lights that shine in the game, environment modifiers, glows, fog volumes, sound environments, trodden snow, decor models, cameras, AI links - the build writes into `levels\<level>\overlay.things`, which the game puts beside the level's own. Sectors, portals, the bound of the level and of its AI map are the game's there (`S222`).
 - A level the game library cannot give (`S060`: no game linked, no level of that name) leaves the scene with what its own files say; a save then writes them as they are.
 
 A scene without `base` is a level of the module's own, or an X-Ray SDK scene imported whole, where `authored` and `removed` are said object by object.
@@ -335,6 +336,17 @@ Cameras: a place to look at the level from, and where it looks (the object's tur
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `fov` | number (deg) | 55 | How wide it looks, degrees from top to bottom of the picture. |
+
+## AI Links - `links` of `links.lua`
+
+AI links: ways over a gap of the AI map, which joins a node to its neighbours alone - a jump over a ditch, a ladder to an attic, a door. A link is two places, `pos` and `to`. A creature takes one only when its section names the link's kind (`nav_links = jump, ladder` in the section of a monster or a stalker): it walks to the near end, is led over and walks on from the far one. They reach the game through the level's `overlay.things` (`[link:]`, a game that states `level-links`), over a level of the game and on a level of the module's own alike. A scene that holds one says `scene = 3`.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `to` | { x, y, z } (m) | - | Where it ends (`pos` is where it begins). Both ends are held to the floor: the game leaves out a link with an end that has no AI node within a metre of its height (`S236`) - but for a `takeoff`, which may end in the air. |
+| `kind` | `"jump"` `"drop"` `"ladder"` `"door"` `"takeoff"` `"climb"` | "jump" | How a creature passes it: a jump and a drop are thrown, a ladder and a climb go up the wall and over its edge, a door and a takeoff go straight. A creature takes a link only of the kinds its section names (`nav_links = jump, ladder`). |
+| `cost` | number (m) | 0 | The metres of walking it is worth to the search of a path, 0.1 to 1000; 0: its length. |
+| `both` | boolean | false | It is passed back as well. A takeoff of both ways is a perch: a bird sits at `pos`, comes down to it from `to`, a free place in the air two or three metres off, and leaves by it. |
 
 ## Spawn properties
 

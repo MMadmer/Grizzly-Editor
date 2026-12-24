@@ -18,7 +18,7 @@ use crate::math::{Aabb, Vec3};
 use crate::model::{ObjData, ObjId, Object};
 use crate::names::Names;
 use crate::objects::radio::RadioCx;
-use crate::objects::{PointKind, stash};
+use crate::objects::{LinkData, PointKind, link, stash};
 use crate::pick::{RayFilter, RayKinds, ray_scene};
 
 /// The objects one audit reads at most: past it the caller names objects or an area.
@@ -33,7 +33,7 @@ pub const OFF_MAP: f32 = 1.0;
 const GROUND_SIDE: f32 = 20.0;
 
 /// The checks: code, word, what it finds.
-pub const CHECKS: [(&str, &str, &str); 21] = [
+pub const CHECKS: [(&str, &str, &str); 23] = [
     ("S201", "floating", "an object more than 0.25 m above whatever is under it, touching nothing"),
     ("S202", "buried", "an object more than half under the ground"),
     ("S203", "overlap", "two objects standing in each other"),
@@ -63,6 +63,12 @@ pub const CHECKS: [(&str, &str, &str); 21] = [
     ("S219", "stash_scaled", "a stash that is scaled: its case is not"),
     ("S230", "voxels_no_ground", "a voxel terrain without its ground"),
     ("S231", "voxels_edit", "an edit of the voxel terrain that is left out of the ground"),
+    (
+        "S236",
+        "link_off_ai_map",
+        "an AI link with an end that has no AI node within a metre under it, or with both ends on one node",
+    ),
+    ("S237", "link_long", "an AI link longer than 50 m"),
 ];
 
 /// `scene.audit`'s parameters.
@@ -81,7 +87,7 @@ pub struct AuditParams {
     /// `unsupported`, `off_ai_map`, `underground`, `way_off_ai_map`, `light_underground`,
     /// `not_authored`, `terrain_border`, `terrain_unmade`, `terrain_bare`, `radio_playlist`,
     /// `in_geometry`, `ghost`, `on_ghost`, `stash_no_case`, `stash_scaled`,
-    /// `voxels_no_ground`, `voxels_edit`). Left out: all of them.
+    /// `voxels_no_ground`, `voxels_edit`, `link_off_ai_map`, `link_long`). Left out: all of them.
     #[serde(default)]
     pub checks: Option<Vec<String>>,
     /// At most this many problems in the answer (200); `total` counts them all.
@@ -538,6 +544,45 @@ fn stash_findings(
     }
 }
 
+/// A link the game would leave out, and one too long to be a step, a wall or a door.
+fn link_findings(
+    o: &Object,
+    l: &LinkData,
+    ai: Option<&AiMap>,
+    want: &FxHashSet<&'static str>,
+    out: &mut Vec<Finding>,
+) {
+    let Some(to) = l.to else { return };
+    let from = o.position();
+    let mut say = |code: &'static str, text: String| out.push(Finding { code, object: o.id, text });
+    // who flies may take off from anywhere and into the air
+    if want.contains("S236")
+        && !l.flown()
+        && let Some(map) = ai
+    {
+        let (a, b) = (map.floor(from, link::FLOOR_REACH), map.floor(to, link::FLOOR_REACH));
+        let off = match (a, b) {
+            (None, None) => Some("begins and ends where nobody can stand"),
+            (None, _) => Some("begins where nobody can stand"),
+            (_, None) => Some("ends where nobody can stand"),
+            (Some(a), Some(b)) if a == b => Some("begins and ends on one node of the AI map"),
+            _ => None,
+        };
+        if let Some(why) = off {
+            let rule = if a.is_some() && a == b {
+                "it leads nowhere"
+            } else {
+                "an end needs an AI node within a metre of its height"
+            };
+            say("S236", format!("{} {why}: the game leaves it out ({rule})", o.name));
+        }
+    }
+    let length = from.distance(to);
+    if want.contains("S237") && length > link::LONG {
+        say("S237", format!("{} is {length:.0} m long: a creature is led over it in one go", o.name));
+    }
+}
+
 /// [`audit`] with the module's radio playlists (without them `S214` does not run) and the
 /// names of the game's models (without them `S218` does not run).
 pub fn audit_with(
@@ -564,8 +609,9 @@ pub fn audit_with(
         }
     }
     let ai = sc.state.bulk.ai_map.as_ref().map(|m| AiMap::new(m.all_nodes(), m.header.params.patch_size));
-    if ai.is_none() && (want.contains("S206") || want.contains("S208")) && p.checks.is_some() {
-        out.skipped.push("S206, S208: the scene has no AI map".to_owned());
+    let on_map: Vec<&str> = ["S206", "S208", "S236"].into_iter().filter(|c| want.contains(c)).collect();
+    if ai.is_none() && !on_map.is_empty() && p.checks.is_some() {
+        out.skipped.push(format!("{}: the scene has no AI map", on_map.join(", ")));
     }
     if base.is_none() && want.contains("S210") && p.checks.is_some() {
         out.skipped.push("S210: the game's own level was not found among the base scenes".to_owned());
@@ -739,6 +785,7 @@ pub fn audit_with(
                     }
                 }
             }
+            ObjData::Link(l) => link_findings(o, l, ai.as_ref(), &want, f),
             _ => {}
         }
         if want.contains("S210")

@@ -1556,6 +1556,11 @@ pub fn set_object(
             n.name = name.into();
             return Ok(Effect::Object(n));
         }
+        // each end of a link has a row of its own, as each has a key in the file
+        "pos" if matches!(o.data, ObjData::Link(_)) => {
+            n.xform.position = vec_of(p);
+            return Ok(Effect::Object(n));
+        }
         "pos" => return Ok(Effect::Transform(TransformEdit::Position(vec_of(p)))),
         "rot" => return Ok(Effect::Transform(TransformEdit::Rotation(vec_of(p)))),
         "scale" => return Ok(Effect::Transform(TransformEdit::Scale(vec_of(p)))),
