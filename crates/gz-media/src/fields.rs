@@ -226,6 +226,80 @@ pub const BUSES: &[(&str, u32)] = &[
     ("world", 11),
 ];
 
+/// The rules the game hears its sounds by (the `[rule_<name>]` sections of its
+/// `configs\dead_air_x64_sound_rules.ltx`), in its order. A module may add one.
+pub const SOUND_RULES: &[(&str, u32)] = &[
+    ("voice", 0),
+    ("voice_fight", 1),
+    ("voice_hurt", 2),
+    ("voice_idle", 3),
+    ("voice_sleep", 4),
+    ("voice_breath", 5),
+    ("voice_story", 6),
+    ("voice_record", 7),
+    ("radio", 8),
+    ("creature", 9),
+    ("creature_quiet", 10),
+    ("creature_giant", 11),
+    ("creature_psi", 12),
+    ("creature_step", 13),
+    ("small_step", 14),
+    ("giant_step", 15),
+    ("creature_body", 16),
+    ("step", 17),
+    ("step_player", 18),
+    ("splash", 19),
+    ("impact", 20),
+    ("collision", 21),
+    ("ice", 22),
+    ("whine", 23),
+    ("shell", 24),
+    ("shot", 25),
+    ("shot_suppressed", 26),
+    ("shot_thin", 27),
+    ("launch", 28),
+    ("explosion", 29),
+    ("hiss", 30),
+    ("layer", 31),
+    ("rocket", 32),
+    ("reload", 33),
+    ("click", 34),
+    ("draw", 35),
+    ("holster", 36),
+    ("handling", 37),
+    ("blade", 38),
+    ("pain", 39),
+    ("breath", 40),
+    ("wear", 41),
+    ("detector", 42),
+    ("item", 43),
+    ("use", 44),
+    ("inner", 45),
+    ("interface", 46),
+    ("bed", 47),
+    ("ambience", 48),
+    ("murmur", 49),
+    ("faint", 50),
+    ("outdoors", 51),
+    ("underground", 52),
+    ("thunder", 53),
+    ("storm", 54),
+    ("wind", 55),
+    ("foliage", 56),
+    ("rain", 57),
+    ("blowout", 58),
+    ("blowout_bed", 59),
+    ("world", 60),
+    ("machine", 61),
+    ("anomaly", 62),
+    ("anomaly_idle", 63),
+    ("acid", 64),
+    ("campfire_music", 65),
+    ("vehicle", 66),
+    ("helicopter", 67),
+    ("score", 68),
+];
+
 /// The game's sound types, by the game's own names (its `SOUND_TYPE_` list without the prefix,
 /// in lower case): what NPCs make of a sound. The whole kinds first - a value is named by the
 /// first word that stands for it -, then the single bits they are made of.
@@ -622,21 +696,31 @@ pub const SOUND: &[Field] = &[
         "min_distance",
         Ty::Number { min: 0.0, max: 1_000_000.0 },
         "1",
-        "Up to this distance the sound plays at its full volume, metres.",
+        "Up to this distance the sound plays at its full volume, metres. A distance the asset says is taken as it is; one left out is held between the bounds of the sound's `rule`.",
     )
     .titled("Full Volume Within")
+    .tip("Up to this distance the sound plays at its full volume, metres.")
     .unit("m")
     .on_surface(),
     f(
         "max_distance",
         Ty::Number { min: 0.1, max: 1_000_000.0 },
         "300",
-        "Beyond this distance it is not heard, metres.",
+        "Beyond this distance it is not heard, metres. Said and left out like `min_distance`.",
     )
     .titled("Heard Within")
+    .tip("Beyond this distance it is not heard, metres.")
     .unit("m")
     .on_surface(),
-    f("volume", Ty::Number { min: 0.0, max: 10.0 }, "1", "Its base volume.").titled("Volume").on_surface(),
+    f(
+        "volume",
+        Ty::Number { min: 0.0, max: 10.0 },
+        "1",
+        "How loud it is, on top of what its `rule` makes of the recording. A game without rules plays the recording at this volume.",
+    )
+    .titled("Volume")
+    .tip("How loud it is, on top of what its rule makes of the recording.")
+    .on_surface(),
     f(
         "ai_distance",
         Ty::Number { min: 0.1, max: 1_000_000.0 },
@@ -646,9 +730,17 @@ pub const SOUND: &[Field] = &[
     .titled("NPCs Hear It Within")
     .unit("m"),
     f(
+        "rule",
+        Ty::Words(SOUND_RULES),
+        "its use, name and type tell",
+        "What kind of a sound it is: the game's rule for that kind says how loud it is, from how far it is heard, how wide it is and which bus it goes to. A module that adds a rule (`configs\\dead_air_x64_sound_rules.ltx`, `[rule_<name>]`) names it the same way; a game older than the key passes it by.",
+    )
+    .titled("Rule")
+    .tip("What kind of a sound it is: how loud it is, from how far it is heard, how wide it is and which bus it goes to."),
+    f(
         "bus",
         Ty::Words(BUSES),
-        "its name and type tell",
+        "its rule tells",
         "The bus of the game's mix it goes to: which volume of the player's it follows and what it steps back for. A module that adds a bus to the mix (`configs\\dead_air_x64_sound_mix.ltx`) names it the same way; a game older than the key passes it by.",
     )
     .titled("Bus")

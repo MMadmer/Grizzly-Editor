@@ -948,7 +948,7 @@ def run_sound(project: str, shots: str | None) -> None:
           "A the sound itself: its game name, its file, its format and length", qa.short(s))
     surface = [k for k, r in rows.items() if r.get("surface")]
     check(surface == ["type", "min_distance", "max_distance", "volume", "copyrighted", "streamer"]
-          and {"source", "name", "ai_distance", "bus", "quality"} <= set(rows),
+          and {"source", "name", "ai_distance", "rule", "bus", "quality"} <= set(rows),
           "A the table's rows: what an author meets on the surface, the rest under More", qa.short(surface))
     check(rows["max_distance"].get("set") and rows["max_distance"].get("value") == 40 and not rows["volume"].get("set")
           and rows["volume"].get("default") == "1" and rows["ai_distance"].get("default") == "40"

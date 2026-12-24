@@ -537,6 +537,7 @@ fn game(textures: bool) -> GameLists {
         dynamic_materials: Default::default(),
         rights: Vec::new(),
         buses: Vec::new(),
+        rules: Vec::new(),
         files: None,
     }
 }
@@ -965,6 +966,34 @@ fn a_copyrighted_sound_names_a_free_replacement_and_the_game_list_reads_its_mask
     assert_eq!((f.mark, f.instead.as_str()), (crate::sound::Mark::Free, ""));
     assert_eq!(crate::sound::facts(&d.0, &index, &lone, "nobody\\x").mark, crate::sound::Mark::Missing);
     assert_eq!(crate::sound::facts(&d.0, &index, &game(false), "nobody\\x").mark, crate::sound::Mark::Free);
+}
+
+#[test]
+fn a_sound_names_its_rule_and_one_the_game_lacks_is_said() {
+    let table = "; [rule_no]\r\n[limits]\r\nraise = 22\r\n[rule_Whistle] ; a kettle\r\nbus = world\r\n\t[rule_voice]\r\n[names]\r\nweapons\\* = shot\r\n";
+    let rules = crate::sound::parse_rules(table);
+    assert_eq!(rules, ["whistle", "voice"]);
+    let lists = GameLists { rules, ..GameLists::default() };
+    let none = GameLists::default();
+    assert!(crate::sound::has_rule(&none, "Voice") && crate::sound::has_rule(&none, "shot_suppressed"));
+    assert!(crate::sound::has_rule(&lists, "WHISTLE") && !crate::sound::has_rule(&none, "whistle"));
+
+    let v = gz_luadata::parse("return { snd = 1, rule = \"shot\", bus = \"weapons\" }").unwrap();
+    let (a, issues) = SoundAsset::from_value(&v);
+    assert!(issues.is_empty() && a.rule.as_deref() == Some("shot"), "{issues:?}");
+    assert!(write_asset("", &a.to_table()).contains("rule = \"shot\""));
+
+    let d = Dir::new("rule");
+    d.put("mod.ltx", "[module]\nid = od\n");
+    d.put("s/kettle.wav", wav());
+    d.put("s/kettle.sndasset", "return { snd = 1, rule = \"whistle\" }\n");
+    let index = index::scan(&d.0);
+    let of = |game: &GameLists| issues_of(&d, "s/kettle.sndasset", MediaKind::Sound, &index, game);
+    assert!(of(&lists).is_empty());
+    let said = of(&none);
+    assert_eq!(codes(&said), ["M123"]);
+    assert_eq!(said[0].severity, Severity::Warning);
+    assert_eq!(gz_luadata::path::show(&said[0].path), "rule");
 }
 
 #[test]

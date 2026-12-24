@@ -47,6 +47,9 @@ pub struct GameLists {
     /// The buses of the game's mix ([`crate::sound::MIX_FILE`]), lower case. Empty when the game has
     /// no such file.
     pub buses: Vec<String>,
+    /// The game's rules of how its sounds are heard ([`crate::sound::RULES_FILE`]), lower case. Empty
+    /// when the game has no such file.
+    pub rules: Vec<String>,
     pub files: Option<Arc<GameFiles>>,
 }
 
@@ -316,6 +319,7 @@ impl Media {
                         "gamemtl.xr",
                         crate::sound::RIGHTS_FILE,
                         crate::sound::MIX_FILE,
+                        crate::sound::RULES_FILE,
                     ]
                     .map(|n| f.read(n).ok()),
                     scripts,
@@ -326,7 +330,7 @@ impl Media {
             .fresh(&(), rev, move || {
                 let lower =
                     |v: Vec<String>| v.into_iter().map(|s| s.to_lowercase()).collect::<FxHashSet<_>>();
-                let [sh, xrlc, mtl, rights, mix] = read;
+                let [sh, xrlc, mtl, rights, mix, rules] = read;
                 let materials = mtl.and_then(|b| gz_fmt_xr::GameMaterials::read(&b).ok());
                 let library = sh.and_then(|b| gz_fmt_xr::Shaders::read(&b).ok());
                 let names = |level: bool| {
@@ -375,6 +379,9 @@ impl Media {
                         .unwrap_or_default(),
                     buses: mix
                         .map(|b| crate::sound::parse_buses(&gz_base::text::cp1251_to_utf8(&b)))
+                        .unwrap_or_default(),
+                    rules: rules
+                        .map(|b| crate::sound::parse_rules(&gz_base::text::cp1251_to_utf8(&b)))
                         .unwrap_or_default(),
                     files: Some(files),
                 }

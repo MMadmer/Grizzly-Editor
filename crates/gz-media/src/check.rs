@@ -23,6 +23,7 @@
 //! | `M120` | a bus the game's mix does not have (warning) |
 //! | `M121` | a sound of a sound event nobody has (warning) |
 //! | `M122` | what the game leaves out of a sound event: a row that says too little, a layer past the eighth |
+//! | `M123` | a rule for a sound the game does not have (warning) |
 
 use std::path::Path;
 use std::sync::Arc;
@@ -56,6 +57,7 @@ pub const STALE_THM: &str = "M118";
 pub const LEVEL_SHADER: &str = "M119";
 pub const NO_BUS: &str = "M120";
 pub const NO_SOUND: &str = "M121";
+pub const NO_RULE: &str = "M123";
 
 fn problem(i: &Issue) -> Problem {
     Problem::new(i.code, i.severity, i.message.clone())
@@ -381,6 +383,7 @@ pub fn issues(
                         source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     out.push(Issue::new(resolve::UNREADABLE, Severity::Error, at, format!("{name}: {e}")));
                 }
+                out.extend(rule_issue(game, asset.rule.as_deref()));
                 out.extend(bus_issue(game, asset.bus.as_deref()));
                 out.extend(streamer_issues(root, index, game, &asset));
             }
@@ -511,6 +514,22 @@ fn bus_issue(game: &GameLists, bus: Option<&str>) -> Option<Issue> {
             format!(
                 "the game's mix has no bus '{bus}': unless a module adds it, the key does nothing (the game's own: {})",
                 known.join(", ")
+            ),
+        )
+    })
+}
+
+/// The problem of a `rule` the game does not have (`M123`), at the key: a warning, like a bus.
+fn rule_issue(game: &GameLists, rule: Option<&str>) -> Option<Issue> {
+    let rule = rule?;
+    (!crate::sound::has_rule(game, rule)).then(|| {
+        Issue::new(
+            NO_RULE,
+            Severity::Warning,
+            vec![Seg::key("rule")],
+            format!(
+                "the game has no rule '{rule}' for a sound: unless a module adds it, the key does nothing (the game's own are the `[rule_<name>]` sections of {})",
+                crate::sound::RULES_FILE
             ),
         )
     })

@@ -240,6 +240,11 @@ What the suites hold, beyond what their names say:
   picked, moved and undone by itself, the audit's `S236` and `S237`, `[link:]` with the game's keys on both kinds
   of level, left out by name for a game that does not state `level-links`. What a creature does with one is the
   game's own suite.
+- **What a sound says beside its parameters, and sound events** (`gz-media`'s tests, `test_previews` A): `rule`
+  and `bus` read, written, picked in the Sound tab and checked against the game's words and the linked game's two
+  tables; a sound event's layers, moments, fades and curves read as the game reads them, what the game would leave
+  out said at its row, the text published among the sounds. How a sound follows its rule and what an event sounds
+  like is the game's own suite.
 - **One raw file, one asset** (`gz-project`'s `is_raw` tests, `gz-build`'s walk test, `gz-media`'s tests of
   `taken`, `unwrapped`, `kept_as_files`, M117 and M118, `asset.export`'s `files_of`; `test_build_contents` D,
   `test_level_design` H, `test_build_job`, `test_mod_publish`, `test_bridge`): a picture no asset wraps is no

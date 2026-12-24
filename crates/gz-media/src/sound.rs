@@ -16,6 +16,9 @@ pub struct SoundAsset {
     pub max_distance: Option<f64>,
     pub volume: Option<f64>,
     pub ai_distance: Option<f64>,
+    /// The game's rule of its kind of sounds, as written: one of [`fields::SOUND_RULES`], or one a
+    /// module adds.
+    pub rule: Option<String>,
     /// The bus of the game's mix it goes to, as written: one of [`fields::BUSES`], or one a module
     /// adds.
     pub bus: Option<String>,
@@ -39,6 +42,7 @@ impl SoundAsset {
             max_distance: read::number(&mut cx, v, SOUND, "max_distance"),
             volume: read::number(&mut cx, v, SOUND, "volume"),
             ai_distance: read::number(&mut cx, v, SOUND, "ai_distance"),
+            rule: read::text(&mut cx, v, "rule").filter(|s| !s.trim().is_empty()),
             bus: read::text(&mut cx, v, "bus").filter(|s| !s.trim().is_empty()),
             ty: read::word_set(&mut cx, v, SOUND, "type"),
             quality: read::number(&mut cx, v, SOUND, "quality"),
@@ -82,6 +86,7 @@ impl SoundAsset {
             max_distance: some(t.max_dist, d.max_dist),
             volume: some(t.base_volume, d.base_volume),
             ai_distance: some(t.max_ai_dist, t.max_dist),
+            rule: None,
             bus: None,
             ty: (t.game_type != d.game_type).then_some(t.game_type),
             quality: some(t.quality, d.quality),
@@ -102,6 +107,7 @@ impl SoundAsset {
                 "max_distance" => self.max_distance.map(Value::from),
                 "volume" => self.volume.map(Value::from),
                 "ai_distance" => self.ai_distance.map(Value::from),
+                "rule" => self.rule.clone().map(Value::from),
                 "bus" => self.bus.clone().map(Value::from),
                 // one word where one stands for it, else the words of its bits
                 "type" => self.ty.map(|n| match fields::words_of(fields::SOUND_TYPES, n).as_slice() {
@@ -158,6 +164,29 @@ pub fn has_bus(game: &crate::service::GameLists, bus: &str) -> bool {
     fields::value_of(fields::BUSES, bus).is_some()
         || ROOT_BUSES.iter().any(|b| b.eq_ignore_ascii_case(bus))
         || game.buses.iter().any(|b| b.eq_ignore_ascii_case(bus))
+}
+
+// ---- the rules ---------------------------------------------------------------------------------
+
+/// The table of the game's rules (the game's `docs/dead-air/SOUND.md`, "The rules").
+pub const RULES_FILE: &str = "configs\\dead_air_x64_sound_rules.ltx";
+
+/// The rules a table has (its `[rule_<name>]` sections), lower case, in its order.
+#[must_use]
+pub fn parse_rules(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| line.trim_start().strip_prefix('[')?.split_once(']'))
+        .filter_map(|(name, _)| name.trim().to_lowercase().strip_prefix("rule_").map(str::to_owned))
+        .collect()
+}
+
+/// Whether the game has a rule of this name: one of its own words, or one the linked game's table
+/// has.
+#[must_use]
+pub fn has_rule(game: &crate::service::GameLists, rule: &str) -> bool {
+    let rule = rule.trim();
+    fields::value_of(fields::SOUND_RULES, rule).is_some()
+        || game.rules.iter().any(|r| r.eq_ignore_ascii_case(rule))
 }
 
 // ---- the streamer mode -------------------------------------------------------------------------

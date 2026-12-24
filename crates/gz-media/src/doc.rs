@@ -58,7 +58,8 @@ const CODES: &str = "\
 | `M119` | warning | A shader of a level's geometry (lit by lightmaps or by its vertices) on a dynamic model: the game draws such a surface flat and pale - name a shader for models (`models\\model`). |\n\
 | `M120` | warning | A `bus` the game's mix does not have: unless a module adds it, the key does nothing. |\n\
 | `M121` | warning | A sound of a sound event nobody has: not a sound asset, not the game's. |\n\
-| `M122` | error | What the game leaves out of a sound event: a layer without a sound, a moment that names no sound or does not say when it is, a layer past the eighth, a fade or a curve that changes nothing. |\n";
+| `M122` | error | What the game leaves out of a sound event: a layer without a sound, a moment that names no sound or does not say when it is, a layer past the eighth, a fade or a curve that changes nothing. |\n\
+| `M123` | warning | A `rule` for a sound the game does not have: unless a module adds it, the key does nothing. |\n";
 
 /// The reference of a kind, as Markdown.
 #[must_use]

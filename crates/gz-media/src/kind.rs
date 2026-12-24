@@ -81,6 +81,7 @@ const SOUND_TOP: &[&str] = &[
     "max_distance",
     "volume",
     "ai_distance",
+    "rule",
     "bus",
     "quality",
     "copyrighted",

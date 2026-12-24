@@ -1129,7 +1129,8 @@ mod tests {
         assert_eq!(hint_of(key("name"), &l), "od\\rain");
         assert_eq!(hint_of(key("source"), &l), "rain.ogg");
         assert_eq!(hint_of(key("type"), &l), "no_sound");
-        assert_eq!(hint_of(key("bus"), &l), "its name and type tell");
+        assert_eq!(hint_of(key("rule"), &l), "its use, name and type tell");
+        assert_eq!(hint_of(key("bus"), &l), "its rule tells");
         l.value = gz_luadata::parse("return { snd = 1, max_distance = 50 }").unwrap();
         assert_eq!(hint_of(key("ai_distance"), &l), "50");
         assert_eq!(typed_value(key("volume"), "20").unwrap(), Some(Value::from(10.0)));

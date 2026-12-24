@@ -424,7 +424,9 @@ A change of plan is a change of its document first.
   What the level build would refuse is an error of the asset's own check, said first: a surface without a texture
   (`M112`), a surface's game material the game lacks (`M107`). A surface that names no material is the game's
   `default`. A word the game reads is the game's word: a sound's `type` is one or a list of the game's own sound
-  types, and a form of a key the game takes (`bump = true`, `detail = false`) the editor takes too.
+  types, its `rule` and its `bus` are those of the game's `dead_air_x64_sound_rules.ltx` and
+  `dead_air_x64_sound_mix.ltx` (one neither the game nor its table has is a warning, `M123` and `M120`: a module
+  may add its own), and a form of a key the game takes (`bump = true`, `detail = false`) the editor takes too.
 - **A sound event is a description alone** (`*.sndevent`, `sndevent = 1`; `gz-media`'s `event.rs`, `docs/assets/SOUND_EVENT.md`):
   layers (loops whose loudness and pitch follow a value the thing says) and moments, each naming a sound. It has no
   source and nothing of it is baked: the build ships its text as `sounds\<name>.sndevent`, and the Text tab opens
