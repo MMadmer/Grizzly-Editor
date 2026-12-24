@@ -65,7 +65,7 @@ fn sound_parameters_read_and_write_back() {
         },
     );
     println!(
-        "ogg: every {OGG_STRIDE}th of {total}; {} without parameters, {} the game cannot read, {} with a longer block",
+        "ogg: every {OGG_STRIDE}th of {total}; {} without parameters, {} the game cannot read, {} written again with their own word beside",
         without.load(Ordering::Relaxed),
         unreadable.load(Ordering::Relaxed),
         rebuilt.load(Ordering::Relaxed)

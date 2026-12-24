@@ -146,8 +146,22 @@ pub fn read_ogg_params(ogg: &[u8]) -> Result<Option<OggParams>> {
     packet.comments.first().map(|c| OggParams::from_comment(c)).transpose()
 }
 
+/// The comment that keeps what a recording said of itself - its distances and its volume, or
+/// nothing - before other parameters were written over it. The game tells by it what an asset says
+/// of its own from what it repeats, and holds the latter to the rule of the sound's kind.
+const RECORDED: &[u8] = b"RECORDED=";
+
+fn recorded_of(old: &CommentPacket<'_>) -> Vec<u8> {
+    let mut out = RECORDED.to_vec();
+    if let Some(p) = old.comments.first().and_then(|c| OggParams::from_comment(c).ok()) {
+        out.extend_from_slice(format!("{} {} {}", p.min_dist, p.max_dist, p.base_volume).as_bytes());
+    }
+    out
+}
+
 /// The same `.ogg` with other parameters. Only the comment header changes: its packet is built
-/// again around the new block - the vendor string and any further comments stay - and the pages
+/// again around the new block - the vendor string and any further comments stay, and what the
+/// recording itself said is kept beside them (`RECORDED`) - and the pages
 /// that carried the comment and setup headers are written anew. Audio pages are copied; when
 /// the number of header pages changes they are renumbered, with their checksums. Audio packets
 /// an encoder left on the last header page go on a page of their own after the headers, with
@@ -159,8 +173,13 @@ pub fn write_ogg_params(ogg: &[u8], params: &OggParams) -> Result<Vec<u8>> {
     }
     let old = parse_comment_packet(&headers.comment)?;
     let block = params.to_comment();
-    let mut comments: Vec<&[u8]> = Vec::with_capacity(old.comments.len().max(1));
+    let recorded = recorded_of(&old);
+    let kept = old.comments.iter().any(|c| c.starts_with(RECORDED));
+    let mut comments: Vec<&[u8]> = Vec::with_capacity(old.comments.len() + 2);
     comments.push(&block);
+    if !kept {
+        comments.push(&recorded);
+    }
     comments.extend(old.comments.iter().skip(1));
     let packet = build_comment_packet(old.vendor, &comments);
 
@@ -298,14 +317,18 @@ pub(crate) mod tests {
             max_ai_dist: 45.0,
         };
         let out = write_ogg_params(&file, &new).unwrap();
-        // same size, same pages: only the block and a checksum differ
-        assert_eq!(out.len(), file.len());
         assert_eq!(read_ogg_params(&out).unwrap(), Some(new));
 
         let (pages, headers) = headers_of(&out).unwrap();
         let packet = parse_comment_packet(&headers.comment).unwrap();
         assert_eq!(packet.vendor, VENDOR);
-        assert_eq!(packet.comments[1], b"TITLE=keep me");
+        assert_eq!(packet.comments[1..], [&b"RECORDED=1 30 1"[..], b"TITLE=keep me"]);
+        // written over again, it keeps the recording's word: same size, same pages
+        let newer = OggParams { max_dist: 70.0, ..new };
+        let again = write_ogg_params(&out, &newer).unwrap();
+        assert_eq!((again.len(), read_ogg_params(&again).unwrap()), (out.len(), Some(newer)));
+        let (_, headers) = headers_of(&again).unwrap();
+        assert_eq!(parse_comment_packet(&headers.comment).unwrap().comments[1], b"RECORDED=1 30 1");
         // the audio page is untouched
         let last = pages.last().unwrap();
         assert_eq!(last.granule, 44100);
