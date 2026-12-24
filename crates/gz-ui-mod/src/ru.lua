@@ -388,7 +388,7 @@ return {
   { "file names the game cannot open (characters outside cp1251): {names}", "имена файлов, которые игра не сможет открыть (символы вне cp1251): {names}" },
   -- what gz-release says when it packages
   { "a release needs an orderable version: 1-4 numbers separated by dots, e.g. 1.2.0", "релизу нужна сравнимая версия: от 1 до 4 чисел через точку, например 1.2.0" },
-  { "module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -)", "ID модуля в mod.ltx не задан или недопустим (допустимы a-z 0-9 _ . -)" },
+  { "module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -, with no dot at the end and no xms. at the start)", "ID модуля в mod.ltx не задан или недопустим (допустимы a-z 0-9 _ . -, без точки в конце и без xms. в начале)" },
   { "invalid website in mod.ltx: only https://ap-pro.ru or https://moddb.com links are allowed", "недопустимый сайт в mod.ltx: разрешены только ссылки https://ap-pro.ru и https://moddb.com" },
   { "module id starts with a dot - a release asset name cannot", "ID модуля начинается с точки — имя файла релиза так начинаться не может" },
   { "module id and version are too long for a release asset name (128 characters)", "ID модуля и версия слишком длинные для имени файла релиза (128 символов)" },

@@ -115,7 +115,7 @@ pub fn package_path_ok(path: &str) -> bool {
 /// Everything that decides whether this manifest can be released at all.
 pub fn release_gate(m: &Manifest) -> Result<(), String> {
     if !validate_id(&m.id) {
-        return Err("module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -)".to_owned());
+        return Err("module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -, with no dot at the end and no xms. at the start)".to_owned());
     }
     if !validate_version(&m.version) {
         return Err(
@@ -394,7 +394,7 @@ mod tests {
         );
         assert_eq!(
             release_gate(&m("[module]\nversion = 1\n")).unwrap_err(),
-            "module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -)"
+            "module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -, with no dot at the end and no xms. at the start)"
         );
         let long = format!("[module]\nid = {}\nversion = 1.0.0\n", "a".repeat(112));
         assert_eq!(

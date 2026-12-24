@@ -20,7 +20,7 @@ writes `mod.ltx` as you edit (MCP: `mod.info`, `mod.set`).
 
 | Field | What it is |
 |---|---|
-| `id` | Folder name in the game (`a-z 0-9 _ . -`). The module lands in `<game>\modules\<id>`. |
+| `id` | Folder name in the game (`a-z 0-9 _ . -`, no dot at the end, no `xms.` at the start). The module lands in `<game>\modules\<id>`. |
 | `name` | Shown to the player in the game's Mods menu. |
 | `version` | One to four numbers separated by dots: `1`, `1.2`, `1.2.0`, `1.2.0.4`. The game offers an update only when the released version is higher than the installed one. |
 | `author`, `description` | Optional. Shown in the Mods menu; the description may span lines. Both (and `name`) may be a string table id the module ships in its own `gamedata\configs\text\<language>\*.xml`. |
@@ -910,7 +910,7 @@ and the module that loads first keeps it) and help text outside cp1251 (`W408`) 
 |---|---|
 | `no target game mode` | Write `target = default` under `[module]` in `mod.ltx` (or `mode = <id>, <id>`, `mode = *`, or a `[provides_mode]` section), or run `mod.set`; in the window, Mod → Mod Settings, Game Mode. |
 | `E209 module: mode = a, b names a list of games, and the linked game reads one mode id` | The linked game is older than Dead Air: Refined 1.6.5: update it, or name one mode (a module that brings its own mode: leave the mode line out). |
-| `Module id is missing or invalid` | Mod → Mod Settings, General: **Module ID** must be `a-z 0-9 _ . -`. |
+| `Module id is missing or invalid` | Mod → Mod Settings, General: **Module ID** must be `a-z 0-9 _ . -`, with no dot at the end and no `xms.` at the start. |
 | `[module] version = ...: version takes 1 to 4 numbers ...` and the like (`mod.version`, `mod.website`, `mod.tags`, `mod.target_value`, `mod.mode`, `mod.mode_id`, `mod.github`, `mod.description`, `mod.var_name`, `mod.var_twice`) | A value `mod.ltx` holds is one the editor would not save. The line is in the message; `Grizzly-Cmd.exe reference manifest` says what the key takes, and where the fix is mechanical the problem carries it (`fix`). |
 | `[module] target = default with mode = night: ...` (`mod.target_default`, `mod.target_existing`, `mod.target_new`, `mod.target_any`) | The target and the mode do not go together: `default` takes no mode, `existing` one mode id or several (`plain` alone is `default`), `new` a `[provides_mode]` section, `any` the mode `*`. The message says which line to change; the problem carries the line to write. |
 | a warning `mod.key` / `mod.value` / `mod.tags_case` / `mod.section_id` | The build goes on: the game does not read that key or value of `[world]` / `[screens]` as written (a typo), or a tag is not in lower case. |

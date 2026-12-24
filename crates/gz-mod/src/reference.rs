@@ -149,7 +149,8 @@ pub const SECTIONS: &[SectionDoc] = &[
                 "id",
                 "a-z 0-9 _ . -",
                 "required",
-                "The module's id: its folder under the game's modules folder, and what other modules and \
+                "The module's id: its folder under the game's modules folder (so no dot at its end, and no xms. at \
+                 its start: that is the game's own), and what other modules and \
                  mode gates call it. A project's folder name seeds it.",
             ).judged(Check::Id),
             key(

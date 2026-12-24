@@ -17,16 +17,21 @@ fn id_char(c: u8) -> bool {
     c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'.' | b'-')
 }
 
-/// The XMS id charset: `[a-z0-9_.-]+`.
+fn id_chars(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(id_char)
+}
+
+/// A module's id: `[a-z0-9_.-]+`. It names the module's folder, and Windows drops a dot at the end of
+/// a folder's name; ids that begin with `xms.` are the game's own.
 #[must_use]
 pub fn validate_id(id: &str) -> bool {
-    !id.is_empty() && id.bytes().all(id_char)
+    id_chars(id) && !id.ends_with('.') && !id.starts_with("xms.")
 }
 
 /// A mode id follows the module id charset, but empty is allowed (= no mode: the ordinary game).
 #[must_use]
 pub fn validate_mode_id(id: &str) -> bool {
-    id.is_empty() || validate_id(id)
+    id.is_empty() || id_chars(id)
 }
 
 /// The word of a mode list that names the ordinary game - a game started with no mode (the game's
@@ -53,7 +58,7 @@ pub fn validate_mode_ref(mode: &str) -> bool {
     }
     let list = mode_list(mode);
     mode.split(',').all(|m| !trim(m).is_empty())
-        && list.iter().all(|m| validate_id(m))
+        && list.iter().all(|m| id_chars(m))
         && list.iter().enumerate().all(|(i, m)| !list[..i].contains(m))
 }
 
@@ -532,7 +537,7 @@ fn manifest_rules(m: &Manifest) -> Vec<Problem> {
     let mut out = Vec::new();
     if !validate_id(&m.id) {
         out.push(
-            Problem::error("mod.id", "module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -)")
+            Problem::error("mod.id", "module id missing or invalid in mod.ltx (allowed: a-z 0-9 _ . -, with no dot at the end and no xms. at the start)")
                 .in_field("id"),
         );
     }
@@ -1009,6 +1014,9 @@ mod tests {
         assert!(validate_id("od.mod-2_x"));
         assert!(!validate_id("Od"));
         assert!(!validate_id(""));
+        assert!(
+            !validate_id("..") && !validate_id("mod.") && !validate_id("xms.mine") && validate_id("xms_mine")
+        );
         assert!(validate_mode_id(""));
         assert!(validate_mode_ref("*") && !validate_mode_id("*"));
         assert!(validate_own_mode_id("night") && !validate_own_mode_id(&"a".repeat(65)));
