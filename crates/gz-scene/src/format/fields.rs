@@ -1028,7 +1028,7 @@ static LINK: &[Field<Object>] = &[
     field!(
         Link,
         "cost",
-        "Cost",
+        "Path Cost",
         "AI Link",
         "m",
         Ty::Number { min: 0.0, max: 1000.0, dec: 1 },

@@ -32,6 +32,7 @@ return {
   { "How wide it looks, degrees from top to bottom of the picture.", "Насколько широко она смотрит: угол в градусах от верха до низа кадра." },
 
   -- AI links
+  { "Path Cost", "Цена пути" },
   { "Passed By", "Способ прохода" },
   { "Both Ways", "В обе стороны" },
   { "Jump", "Прыжок" },
