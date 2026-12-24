@@ -5,7 +5,7 @@
 //! | Code | Severity | What |
 //! |---|---|---|
 //! | `I411` | error | A key the game stops without, which the section does not get from its bases. |
-//! | `I412` | warning | A value that is no value of the key's type. |
+//! | `I412` | warning | A value that is no value of the key's type, or a part in `object_parts` the game does not have. |
 //! | `I413`..`I419` | warning | A model, sound, texture, particle effect, section, string id or motion nobody has. |
 //! | `I420` | warning | A text with characters the game's code page lacks. |
 //! | `I421` | error | An icon picture that is not there, lies outside the project or is no picture. |
@@ -32,6 +32,7 @@ use gz_luadata::Seg;
 use crate::catalog::{self, Catalog, KeyType, check_value, named};
 use crate::compose::{Applied, Composition};
 use crate::model::{Changes, Icon, Issue, Item, Kind, Scene};
+use crate::parts::{self, Named};
 use crate::tables::{Rows, TableFile, trader_file};
 
 pub use crate::compose::{BAD_ID, BAD_SECTION, BOTH, NEITHER};
@@ -234,6 +235,26 @@ fn check_values(
     }
 }
 
+/// What a section of the item names of the parts and the seats of its object that is not there.
+fn check_parts(out: &mut Vec<Issue>, changes: &Changes, base_path: &[Seg], comp: &Composition, cx: &Cx<'_>) {
+    let set = changes.set.iter().map(|(key, v)| ("set", key, v.ltx()));
+    let added = changes.add.iter().map(|(key, list)| ("add", key, list.join(", ")));
+    for (how, key, text) in set.chain(added) {
+        let Some(what) = Named::of_key(key) else { continue };
+        for (_, name) in parts::members(&text) {
+            let (there, code) = match what {
+                Named::Part => (parts::part_known(cx.catalog, name), BAD_TYPE),
+                Named::SeatSection => (comp.ltx.section(&name.to_ascii_lowercase()).is_some(), NO_SECTION),
+            };
+            if !there {
+                let mut path = base_path.to_vec();
+                path.extend([Seg::key(how), Seg::key(key)]);
+                out.push(Issue::warning(code, path, what.missing(key, name)));
+            }
+        }
+    }
+}
+
 /// `I434`: a section the item makes that is not named after the module. A section is one name
 /// for the whole game: another module that makes it too is left out, or its item is (the game keeps
 /// the first). An item's section left out is `<module>_<id>`, which is.
@@ -400,6 +421,10 @@ pub fn validate(item: &Item, applied: &Applied, comp: &Composition, cx: &Cx<'_>)
         cache.get_or_init(|| hud_visual.as_deref().and_then(|v| cx.lookups.motions(v))).clone()
     };
     check_values(&mut out, &item.changes, &[], catalog::ITEM, family, comp, cx, &motions);
+    check_parts(&mut out, &item.changes, &[], comp, cx);
+    for (row, s) in item.sections.iter().enumerate() {
+        check_parts(&mut out, &s.changes, &[Seg::key("sections"), Seg::Index(row)], comp, cx);
+    }
     if let Some(h) = &item.hud {
         check_values(&mut out, &h.changes, &[Seg::key("hud")], catalog::HUD, family, comp, cx, &motions);
     }

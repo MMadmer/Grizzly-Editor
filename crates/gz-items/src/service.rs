@@ -821,12 +821,15 @@ impl GameLookups {
     }
 }
 
-/// What the linked game has, for the names a module brings (`crate::names`): the game's alone,
-/// never the project's.
+/// What the linked game has, for the names a module brings (`crate::names`): the game's alone, but
+/// for what is asked of the game with the module in it.
 pub(crate) struct GameNamesOf {
     pub lookups: Arc<GameLookups>,
     /// The game's config tree without the module.
     pub game: Arc<gz_ltx::Ltx>,
+    /// The game's config tree with the module.
+    pub composition: Arc<crate::compose::Composition>,
+    pub catalog: Arc<CatalogRead>,
     /// The sections the module's configs and items make.
     pub own: Arc<gz_mod::SectionSet>,
     /// The module's id, lower case.
@@ -858,6 +861,14 @@ impl crate::names::GameNames for GameNamesOf {
 
     fn other_module(&self, name: &str) -> bool {
         self.lookups.modules.iter().any(|m| *m != self.module && gz_mod::names::is_own(name, m))
+    }
+
+    fn composed_section(&self, name: &str) -> bool {
+        self.composition.ltx.section_exist(&name.to_ascii_lowercase())
+    }
+
+    fn part(&self, name: &str) -> bool {
+        crate::parts::part_known(&self.catalog.catalog, name)
     }
 }
 

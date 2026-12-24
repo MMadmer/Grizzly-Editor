@@ -223,6 +223,7 @@ mod i18n_tests {
             ("I412", "'hit_type' is \"x\": it takes one of fire_wound, wound, explosion".into()),
             ("I412", "'use1_functor' is \"x\": it takes a script function: module.function".into()),
             ("I412", "a chance of 1.5: a chance is from 0 to 1".into()),
+            ("I412", "'object_parts' names the part 'qa', which the game does not have".into()),
             ("I413", "'visual' names the model 'weapons\\qa', which neither the game nor the project has".into()),
             ("I414", "'snd_shoot' names the sound 'weapons\\qa', which neither the game nor the project has".into()),
             ("I415", "'scope_texture' names the texture 'wpn\\qa', which neither the game nor the project has".into()),

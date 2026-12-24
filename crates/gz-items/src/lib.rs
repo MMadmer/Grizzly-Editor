@@ -27,6 +27,7 @@
 //!   order, every change reaching what inherits; [`Composition`], [`compose::Applied`].
 //! - [`resolve`] - [`Resolution`]: an item's section, HUD section and owned sections as the game
 //!   holds them, every key with its value and where it comes from; a change's values before.
+//! - [`parts`] - the parts and the seats a section names, checked in items, configs and patches.
 //! - [`validate`] - the check over [`validate::Lookups`] (`I401`..`I426`).
 //! - [`atlas`] - the icon atlas: [`atlas::plan`] (deterministic shelf packing by section),
 //!   [`atlas::bake`] (DXT5), [`atlas::shipped_text`] (the asset with `icon` rewritten).
@@ -59,6 +60,7 @@ pub mod doc;
 pub mod fields;
 pub mod model;
 pub mod names;
+pub mod parts;
 pub mod resolve;
 pub mod roster;
 mod service;

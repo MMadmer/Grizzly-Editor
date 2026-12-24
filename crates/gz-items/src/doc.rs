@@ -138,7 +138,7 @@ first one.\n\n\
 | `I409` | error | An edit of a section that is not there (the item's, its HUD's, a row of `sections`). |\n\
 | `I410` | error | The bases of the module's items lead back to themselves. |\n\
 | `I411` | error | A key the catalog says the game stops without, which the section does not get (a base of the game that lacks it too shows the game does without it). |\n\
-| `I412` | warning | A value that is no value of the key's type. |\n\
+| `I412` | warning | A value that is no value of the key's type, or a part in `object_parts` the game does not have. |\n\
 | `I413` | warning | A model nobody has. |\n\
 | `I414` | warning | A sound nobody has. |\n\
 | `I415` | warning | A texture nobody has. |\n\

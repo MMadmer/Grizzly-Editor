@@ -1579,6 +1579,10 @@ A change of plan is a change of its document first.
 - **A section has one file.** A row of an item's `sections` makes the item's own extra sections (sound mixins,
   scope variants, upgrades) or changes one nobody else is about; a row about the section another item asset of
   the module makes or changes is an error (`I433`): what changes an item is written in that item's file.
+- **What an object does beside its class is its section's** (`object_parts`, `seats` and the seats' sections; the game's
+  MODDING.md): no surface of its own. `gz-items`' `parts.rs` says a part the game does not have and a seat whose
+  section nobody has, at the name, in an item (`I412`, `I417`) and in a config or a patch that goes into the system
+  config (`N005`).
 - **A change says only what changes**: `set`, `unset`, `add` / `drop` for the members of a list, `hud` for the
   HUD section, `sections` for the sections the item brings or changes. That is what keeps two modules on one
   weapon working - neither carries the other's keys. A whole section copied from the game is what a classic

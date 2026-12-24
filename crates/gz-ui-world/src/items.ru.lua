@@ -1368,6 +1368,7 @@ return {
   -- what a key names that nobody has (I413..I419)
   { "'{key}' names the model '{name}', which neither the game nor the project has.", "«{key}» называет модель «{name}», которой нет ни в игре, ни в проекте." },
   { "'{key}' names the sound '{name}', which neither the game nor the project has.", "«{key}» называет звук «{name}», которого нет ни в игре, ни в проекте." },
+  { "'{key}' names the part '{name}', which the game does not have.", "«{key}» называет составляющую «{name}», которой в игре нет." },
   { "'{key}' names the texture '{name}', which neither the game nor the project has.", "«{key}» называет текстуру «{name}», которой нет ни в игре, ни в проекте." },
   { "'{key}' names the particle effect '{name}', which neither the game nor the project has.", "«{key}» называет эффект частиц «{name}», которого нет ни в игре, ни в проекте." },
   { "'{key}' names the section '{name}', which neither the game nor the project has.", "«{key}» называет секцию «{name}», которой нет ни в игре, ни в проекте." },

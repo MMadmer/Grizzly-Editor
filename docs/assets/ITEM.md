@@ -151,7 +151,7 @@ What a key of an item's section means is the game's: its `configs\item_catalog.l
 | `I409` | error | An edit of a section that is not there (the item's, its HUD's, a row of `sections`). |
 | `I410` | error | The bases of the module's items lead back to themselves. |
 | `I411` | error | A key the catalog says the game stops without, which the section does not get (a base of the game that lacks it too shows the game does without it). |
-| `I412` | warning | A value that is no value of the key's type. |
+| `I412` | warning | A value that is no value of the key's type, or a part in `object_parts` the game does not have. |
 | `I413` | warning | A model nobody has. |
 | `I414` | warning | A sound nobody has. |
 | `I415` | warning | A texture nobody has. |

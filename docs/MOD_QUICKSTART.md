@@ -920,6 +920,7 @@ and the module that loads first keeps it) and help text outside cp1251 (`W408`) 
 | `E202 world: N rules offered to the player` | Mod → World Rules: the new-game screen has room for three *Player Decides* ticks. |
 | `E207 world: a start kit row ...` | Mod → World Rules, *Starting Kit*: every row names one item with a count of at least 1, and an item has one row. |
 | `E401`-`E406 commands: '<name>' ...` | Mod → Mod Settings, *Commands*: a name of `a-z 0-9 _` that the game does not have, declared once, calling a `<script>.<function>` your `gamedata\scripts` define. |
+| a warning `N005` / `I412` / `I417`: `'object_parts' names the part ...`, `'seats' names the section ...` | The build goes on, and the game makes the object without that part or seat: the parts are `rolling`, `levitation`, `discharge`, `leaping`, `fragile`, `seats`, letter for letter, and every seat of the list is a section of the module or the game. |
 | `a release needs an orderable version` | Package Release only: set `version` to 1-4 numbers separated by dots (`1.2.0`). |
 | `package … is N bytes - GitHub refuses a release asset of 2 GiB and more` | Package Release only: one file is too big to ship as a GitHub asset even alone. The message names it. |
 

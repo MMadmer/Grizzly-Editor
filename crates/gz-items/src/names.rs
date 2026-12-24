@@ -48,6 +48,10 @@ pub trait GameNames: Send + Sync {
     /// Whether a name is another installed module's (its id a word of it): a change of what that
     /// module brings.
     fn other_module(&self, name: &str) -> bool;
+    /// Whether the game's config tree has the section once the module is laid over it.
+    fn composed_section(&self, name: &str) -> bool;
+    /// Whether the game has a part of an object of that name (`crate::parts`).
+    fn part(&self, name: &str) -> bool;
 }
 
 /// A 1-based place of a byte offset of a text.
@@ -58,7 +62,7 @@ fn place(text: &str, at: usize) -> (u32, u32) {
     (u32::try_from(line).unwrap_or(u32::MAX), u32::try_from(column).unwrap_or(u32::MAX))
 }
 
-fn at(p: Problem, text: &str, start: usize, len: usize) -> Problem {
+pub(crate) fn at(p: Problem, text: &str, start: usize, len: usize) -> Problem {
     let (line, column) = place(text, start);
     let width = u32::try_from(text.get(start..start + len).map_or(1, |s| s.chars().count())).unwrap_or(1);
     p.at(line, column, line, column + width.max(1))
@@ -132,12 +136,44 @@ fn section_problem(name: &str, module: &str) -> Problem {
     )
 }
 
-/// `N001` of a config of the module at `virt` (its path in the game's files: `configs\...`), or of
-/// a patch (`patch\*.ltxp`, `is_patch`): every section it makes in the system config that the game
-/// does not have. A config the system config reads is `configs\xms\*.ltx` or a file of the game's
-/// tree the module replaces; a patch's lines go to the system config, or by `#file` to another
-/// config, which counts when it is a file of the tree. Every other config is read by the scripts by
-/// its path, and its sections are its own.
+/// The lines of a config of the module at `virt` (its path in the game's files: `configs\...`), or
+/// of a patch (`patch\*.ltxp`, `is_patch`), that go into the system config, each with its byte
+/// offset. A config the system config reads is `configs\xms\*.ltx` or a file of the game's tree the
+/// module replaces; a patch's lines go to the system config, or by `#file` to another config, which
+/// counts when it is a file of the tree. Every other config is read by the scripts by its path, and
+/// what it says is its own.
+pub(crate) fn system_lines<'t>(
+    virt: &str,
+    text: &'t str,
+    is_patch: bool,
+    game: &dyn GameNames,
+) -> Vec<(usize, &'t str)> {
+    let virt = virt.replace('/', "\\").to_ascii_lowercase();
+    let reaches = |file: &str| {
+        let flat_xms = file.strip_prefix("xms\\").is_some_and(|rest| !rest.contains('\\'));
+        flat_xms || game.in_tree(file)
+    };
+    let mut out = Vec::new();
+    if !is_patch && !virt.strip_prefix("configs\\").is_some_and(reaches) {
+        return out;
+    }
+    // a patch starts at the system config
+    let mut counts = true;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let start = offset;
+        offset += line.len();
+        if is_patch && let Some(to) = file_switch(line) {
+            counts = to.as_deref().is_none_or(reaches);
+        } else if counts {
+            out.push((start, line));
+        }
+    }
+    out
+}
+
+/// `N001` of a config of the module at `virt`, or of a patch: every section it makes in the system
+/// config ([`system_lines`]) that the game does not have.
 #[must_use]
 pub fn config_names(
     module: &str,
@@ -149,31 +185,8 @@ pub fn config_names(
     if module.is_empty() {
         return Vec::new();
     }
-    let virt = virt.replace('/', "\\").to_ascii_lowercase();
-    let reaches = |file: &str| {
-        let flat_xms = file.strip_prefix("xms\\").is_some_and(|rest| !rest.contains('\\'));
-        flat_xms || game.in_tree(file)
-    };
-    if !is_patch {
-        let Some(file) = virt.strip_prefix("configs\\") else { return Vec::new() };
-        if !reaches(file) {
-            return Vec::new();
-        }
-    }
     let mut out = Vec::new();
-    // a patch starts at the system config
-    let mut counts = true;
-    let mut offset = 0;
-    for line in text.split_inclusive('\n') {
-        let start = offset;
-        offset += line.len();
-        if is_patch && let Some(to) = file_switch(line) {
-            counts = to.as_deref().is_none_or(reaches);
-            continue;
-        }
-        if !counts {
-            continue;
-        }
+    for (start, line) in system_lines(virt, text, is_patch, game) {
         for (name, at_byte, len, gone) in headers(line) {
             // a patch's header with no parents changes a section; one of the module's own is its
             // change, said where the section is made
@@ -417,16 +430,20 @@ async fn game_of(editor: &Arc<Editor>, module: &str) -> Option<Arc<dyn GameNames
     let roster = items.roster(editor).await;
     let own = gz_mod::sections::own_sections(editor).await;
     let library = gz_project::library_root(editor).join("gamedata");
+    let catalog = items.catalog(editor).await;
     Some(Arc::new(crate::service::GameNamesOf {
         lookups,
         game: roster.game.clone(),
+        composition: roster.composition.clone(),
+        catalog,
         own,
         module: module.to_ascii_lowercase(),
         library,
     }))
 }
 
-/// The names one text file of the project writes, in that file.
+/// The names one text file of the project writes, in that file, and what its sections name that is
+/// not there.
 fn text_names(
     module: &str,
     vfs: &[(String, String)],
@@ -436,14 +453,19 @@ fn text_names(
 ) -> Vec<Problem> {
     let name = rel.as_str().to_ascii_lowercase();
     let in_patch = rel.parent().is_some_and(|p| p.as_str().eq_ignore_ascii_case("patch"));
+    let config = |virt: &str, is_patch: bool| {
+        let mut said = config_names(module, virt, text, is_patch, game);
+        said.extend(crate::parts::missing_parts(virt, text, is_patch, game));
+        said
+    };
     // a patch is read from the module's own `patch\` folder
     let found = if name.ends_with(".ltxp") {
-        if in_patch { config_names(module, "patch", text, true, game) } else { Vec::new() }
+        if in_patch { config("patch", true) } else { Vec::new() }
     } else if name.ends_with(".xmlp") {
         if in_patch { xmlp_names(module, text, game) } else { Vec::new() }
     } else if let Some(virt) = virtual_path(rel.as_str(), vfs) {
         if name.ends_with(".ltx") {
-            config_names(module, &virt, text, false, game)
+            config(&virt, false)
         } else if name.ends_with(".xml") {
             xml_names(module, &virt, text, game)
         } else {
@@ -600,6 +622,12 @@ mod tests {
         }
         fn other_module(&self, name: &str) -> bool {
             is_own(name, "other")
+        }
+        fn composed_section(&self, name: &str) -> bool {
+            self.section(name) || self.module_section(name)
+        }
+        fn part(&self, _: &str) -> bool {
+            true
         }
     }
 

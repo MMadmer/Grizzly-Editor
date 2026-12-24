@@ -413,6 +413,29 @@ fn a_new_item_and_a_change_resolve_in_the_games_order() {
 }
 
 #[test]
+fn a_part_and_a_seat_of_an_item_that_are_not_there_are_said() {
+    let r = roster(&[(
+        "a.itemasset",
+        "return { item = 1, section = \"od_a\", base = \"wpn_ak74\", set = { object_parts = { \"rolling\", \"glow\" }, seats = \"od_seat, od_none\" }, sections = { { name = \"od_seat\", set = { seat_role = \"driver\", object_parts = \"hum\" } } } }",
+    )]);
+    let i = r.find("a.itemasset").unwrap();
+    let said: Vec<(&str, String)> =
+        issues_of(&r, i, &Catalog::parse(CATALOG), &NoGame, Path::new("D:\\nowhere"))
+            .iter()
+            .filter(|x| x.message.contains("names the part") || x.message.contains("names the section"))
+            .map(|x| (x.code, gz_luadata::path::show(&x.path)))
+            .collect();
+    assert_eq!(
+        said,
+        [
+            ("I412", "set.object_parts".to_owned()),
+            ("I417", "set.seats".to_owned()),
+            ("I412", "sections[0].set.object_parts".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn an_edit_is_checked_as_the_module_would_be_with_it() {
     let r = roster(&[("items/ak.itemasset", CHANGE), ("items/sil.itemasset", NEW)]);
     let catalog = Catalog::parse(CATALOG);
