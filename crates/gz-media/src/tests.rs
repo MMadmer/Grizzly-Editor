@@ -150,6 +150,19 @@ fn the_kinds_know_the_keys_of_their_tables() {
             assert_eq!(*keys, fields::keys(table).as_slice(), "{k:?} {at}");
         }
     }
+    // what a layer and a moment both say is one table
+    let shaped = |own: &[fields::Field]| {
+        fields::keys(own).into_iter().chain(fields::keys(fields::EVENT_SHAPE)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kind::known(MediaKind::SoundEvent),
+        [
+            ("", fields::keys(fields::EVENT).as_slice()),
+            ("layers.*", shaped(fields::EVENT_LAYER).as_slice()),
+            ("moments.*", shaped(fields::EVENT_MOMENT).as_slice()),
+            ("moments.*.vary", fields::keys(fields::EVENT_VARY).as_slice()),
+        ]
+    );
 }
 
 // ---- the texture -----------------------------------------------------------------------------
@@ -986,6 +999,116 @@ fn a_sound_names_its_bus_and_one_the_mix_lacks_is_said() {
     assert_eq!(codes(&said), ["M120"]);
     assert_eq!(said[0].severity, Severity::Warning);
     assert_eq!(gz_luadata::path::show(&said[0].path), "bus");
+}
+
+/// The game's own example (its MODDING.md, "A sound event").
+const EVENT: &str = r#"return {
+  sndevent = 1,
+  bus = "vehicles",
+  settles = { rpm = 0.1, load = 0.25 },
+  layers = {
+    { sound = [[my_mod\uaz\idle]],
+      fade = { by = "rpm", to = { 1100, 1700 } },
+      pitch = { by = "rpm", { 800, 1 }, { 1700, 1.6 } } },
+    { sound = [[my_mod\uaz\pull]],
+      fade = { { by = "rpm", from = { 1100, 1700 } }, { by = "load", from = { 0.1, 0.6 } } },
+      pitch = { by = "rpm", { 1100, 0.7 }, { 4500, 1.8 } } },
+    { sound = [[my_mod\uaz\tyres]], start = "random",
+      gain = { by = "speed", { 0, 0 }, { 5, 0.3 }, { 20, 1 } } },
+  },
+  moments = {
+    { when = "gear", sounds = { [[my_mod\uaz\gear_1]], [[my_mod\uaz\gear_2]] },
+      gain = 0.5, vary = { pitch = 0.04, level = 2 } },
+  },
+}
+"#;
+
+#[test]
+fn a_sound_event_says_its_problems_where_they_are() {
+    let read = |text: &str| crate::SoundEvent::from_value(&gz_luadata::parse(text).unwrap());
+    let (event, issues) = read(EVENT);
+    assert!(issues.is_empty(), "{issues:?}");
+    assert_eq!(event.bus.as_deref(), Some("vehicles"));
+    let named: Vec<(String, &str)> =
+        event.sounds.iter().map(|(p, n)| (gz_luadata::path::show(p), n.as_str())).collect();
+    assert_eq!(named.len(), 5);
+    assert_eq!(named[0], ("layers[0].sound".to_owned(), "my_mod\\uaz\\idle"));
+    assert_eq!(named[4], ("moments[0].sounds[1]".to_owned(), "my_mod\\uaz\\gear_2"));
+
+    // each problem at its row and key: `where`, the code
+    let said = |body: &str| -> Vec<(String, &'static str)> {
+        let (_, issues) = read(&format!("return {{ sndevent = 1, {body} }}"));
+        issues.iter().map(|i| (gz_luadata::path::show(&i.path), i.code)).collect()
+    };
+    let at = |path: &str, code: &'static str| vec![(path.to_owned(), code)];
+    assert_eq!(said("layers = { { gain = 1 } }"), at("layers[0]", "M122"));
+    assert_eq!(said("layers = { { sound = \"a\", start = \"Random\" } }"), at("layers[0].start", "M109"));
+    assert_eq!(said("layers = { { sound = \"a\", gain = -1 } }"), at("layers[0].gain", "M109"));
+    assert_eq!(
+        said("layers = { { sound = \"a\", fade = { from = { 0, 1 } } } }"),
+        at("layers[0].fade", "M109")
+    );
+    assert_eq!(
+        said("layers = { { sound = \"a\", fade = { by = \"load\" } } }"),
+        at("layers[0].fade", "M122")
+    );
+    assert_eq!(
+        said("layers = { { sound = \"a\", fade = { { by = \"load\", to = { 1, 0 } } } } }"),
+        at("layers[0].fade[0].to", "M109")
+    );
+    assert_eq!(
+        said("layers = { { sound = \"a\", pitch = { by = \"rpm\" } } }"),
+        at("layers[0].pitch", "M122")
+    );
+    assert_eq!(
+        said("layers = { { sound = \"a\", pitch = { by = \"rpm\", { 0, 1 }, { 1 } } } }"),
+        at("layers[0].pitch[1]", "M109")
+    );
+    assert_eq!(said("moments = { { sound = \"a\" } }"), at("moments[0]", "M122"));
+    assert_eq!(said("moments = { { when = \"start\" } }"), at("moments[0]", "M122"));
+    assert_eq!(
+        said("moments = { { when = \"start\", sound = \"a\", vary = { pitch = 0.6 } } }"),
+        at("moments[0].vary.pitch", "M109")
+    );
+    assert_eq!(said("settles = { rpm = -1 }"), at("settles.rpm", "M109"));
+    assert!(said("settles = 0, ai_distance = 0").is_empty());
+    let nine = "{ sound = \"a\" }, ".repeat(9);
+    assert_eq!(said(&format!("layers = {{ {nine} }}")), at("layers[8]", "M122"));
+}
+
+#[test]
+fn a_sound_event_ships_as_its_text_and_names_sounds_somebody_has() {
+    let d = Dir::new("event");
+    d.put("mod.ltx", "[module]\nid = od\n");
+    d.put("cars/idle.sndasset", "return { snd = 1, name = \"uaz\\\\idle\" }\n");
+    d.put("cars/idle.wav", wav());
+    let text = "return { sndevent = 1, bus = \"drones\", layers = { { sound = \"uaz/idle\" }, { sound = \"uaz/gone\" } } }\n";
+    d.put("cars/engine.sndevent", text);
+    // one that lies among the game's sounds goes by its path there
+    d.put("gamedata/sounds/uaz/horn.sndevent", "return { sndevent = 1, moments = {} }\n");
+    let index = index::scan(&d.0);
+    let e = index.at("cars/engine.sndevent").unwrap();
+    assert!(e.ships() && e.source.is_none() && e.error.is_none());
+    assert_eq!(crate::publish::paths_of(e), ["gamedata\\sounds\\od\\engine.sndevent"]);
+    assert_eq!(
+        index.by_name(MediaKind::SoundEvent, "uaz/horn").map(|e| e.path.as_str()),
+        Some("gamedata/sounds/uaz/horn.sndevent")
+    );
+    assert!(crate::export::files_of(e, |_| false).unwrap_err().contains("a sound event has no file"));
+
+    let shipped = published(&d, &resolve::no_game());
+    let bytes = |name: &str| shipped.iter().find(|(n, _)| n == name).map(|(_, b)| b.as_slice());
+    assert_eq!(bytes("gamedata\\sounds\\od\\engine.sndevent"), Some(text.as_bytes()));
+
+    // without a game nobody can tell that a sound is missing; with one it is said where it is named
+    let of = |game: &GameLists| {
+        let said = issues_of(&d, "cars/engine.sndevent", MediaKind::SoundEvent, &index, game);
+        said.iter().map(|i| (i.code, i.severity, gz_luadata::path::show(&i.path))).collect::<Vec<_>>()
+    };
+    let bus = ("M120", Severity::Warning, "bus".to_owned());
+    assert_eq!(of(&GameLists::default()), [bus.clone()]);
+    let linked = GameLists { linked: true, ..GameLists::default() };
+    assert_eq!(of(&linked), [bus, ("M121", Severity::Warning, "layers[1].sound".to_owned())]);
 }
 
 #[test]

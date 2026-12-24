@@ -1,6 +1,6 @@
 //! The media assets in the module build (`docs/ASSETS.md` section 6): what `gz-build` asks of
 //! them ([`MediaBuild`], set by [`crate::install`]). Every asset that ships - a texture, a sound,
-//! a dynamic model - is baked through `gz_media::publish` into the project's `temp\media` and
+//! a sound event, a dynamic model - is baked through `gz_media::publish` into the project's `temp\media` and
 //! handed to the build under the game's place for its name; the asset where it lies and every
 //! file it is made of are sources, which the build never ships as they are - but a source that is
 //! the game's container already, which is handed on itself (`gz_media::publish`). A release stages
@@ -15,6 +15,7 @@ use gz_build::{BuildFile, FileFrom, MediaPlan, MediaPublisher, Publication, Sour
 use gz_editor::{Editor, ProjectSession};
 use gz_game::version::{LINKED_GAME, game_states, game_version, words};
 use gz_media::{Index, Media, Payload};
+use gz_project::asset_kind::MediaKind;
 
 /// The publisher the build asks.
 pub struct MediaBuild;
@@ -87,6 +88,17 @@ pub fn no_descriptions_warning(version: Option<&str>) -> String {
     )
 }
 
+/// The sentence the build says when the linked game plays no sound events: the files ship, and
+/// what they are named after sounds as its own recording or not at all.
+#[must_use]
+pub fn no_events_warning(version: Option<&str>) -> String {
+    format!(
+        "The linked game{} does not state {}: it does not play the module's sound events, and a thing that names one needs a sound of the same name.",
+        version.map(|v| format!(" ({v})")).unwrap_or_default(),
+        words::SOUND_EVENTS
+    )
+}
+
 /// Bakes and publishes every asset of `index` that ships; `game` is the linked game's folder,
 /// asked whether it reads the descriptions. Blocking: run it on the IO pool.
 #[must_use]
@@ -142,11 +154,16 @@ pub fn publication(
     let done = gz_media::publish(root, index, models, &mut sink);
     out.errors.extend(done.problems);
     out.files = files;
-    if let Some(game) = game
-        && !out.files.is_empty()
-        && !game_states(game, &LINKED_GAME, words::ASSET_DESCRIPTIONS)
-    {
-        out.warnings.push(no_descriptions_warning(game_version(game, &LINKED_GAME).as_deref()));
+    if let Some(game) = game {
+        let lacks = |word: &str| !game_states(game, &LINKED_GAME, word);
+        let version = || game_version(game, &LINKED_GAME);
+        if !out.files.is_empty() && lacks(words::ASSET_DESCRIPTIONS) {
+            out.warnings.push(no_descriptions_warning(version().as_deref()));
+        }
+        let mut shipped = index.entries.iter().filter(|e| e.ships());
+        if shipped.any(|e| e.kind == MediaKind::SoundEvent) && lacks(words::SOUND_EVENTS) {
+            out.warnings.push(no_events_warning(version().as_deref()));
+        }
     }
     out
 }
@@ -369,6 +386,11 @@ mod tests {
         assert_eq!(p.warnings, [no_descriptions_warning(None)]);
         assert!(p.warnings[0].contains("asset-descriptions"));
         assert!(no_descriptions_warning(Some("1.6.4")).starts_with("The linked game (1.6.4) does not state"));
+        // a sound event ships as its text alone, and is a warning of its own there
+        d.put("snd/engine.sndevent", "return { sndevent = 1, layers = { { sound = \"od\\\\hum\" } } }\n");
+        let p = publication(&d.0, &gz_media::scan(&d.0), Some(&game), &gz_media::resolve::no_game());
+        assert_eq!(p.warnings, [no_descriptions_warning(None), no_events_warning(None)]);
+        assert!(p.files.iter().any(|f| f.rel.as_str() == "gamedata/sounds/od/engine.sndevent"));
     }
 
     /// A job context of a real job that stays open while the test holds the gate.

@@ -34,6 +34,8 @@ return {
   { "What the module puts on the shelf of a trader of the game (.tradeasset).", "Что модуль кладёт на полку торговца игры (.tradeasset)." },
   { "What the dead carry, and how often (.lootasset).", "Что носят убитые и как часто (.lootasset)." },
   { "What is made at a tool or a workbench, and from what (.recipeasset).", "Что делается на инструменте или верстаке и из чего (.recipeasset)." },
+  { "Sound Event", "Звуковое событие" },
+  { "The sound of a thing that changes while it sounds: loops and moments (.sndevent).", "Звук вещи, который меняется, пока звучит: петли и моменты (.sndevent)." },
   { "PDA Interface", "Интерфейс КПК" },
   { "The module's own PDA screens: pages, buttons, menus, the live map (.pdaasset).", "Собственные экраны КПК модуля: страницы, кнопки, меню, живая карта (.pdaasset)." },
   { "quest", "квест" },
@@ -45,6 +47,7 @@ return {
   { "model", "модель" },
   { "texture", "текстура" },
   { "sound", "звук" },
+  { "sound event", "звуковое событие" },
   { "project", "проект" },
   { "The game knows it as {name}.", "В игре называется {name}." },
 

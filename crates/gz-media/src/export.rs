@@ -2,7 +2,7 @@
 //! its source with what the source names beside it (a glTF's buffers and pictures, an OBJ's
 //! material libraries, a texture's bump picture and `#` companion) and a `.thm` that lies beside
 //! it, each where it lay beside the source; over a file of the game, the game's file. A model of
-//! `parts` has no file: its geometry is the asset's text.
+//! `parts` has no file: its geometry is the asset's text. Neither has a sound event: it names sounds.
 
 use std::path::{Path, PathBuf};
 
@@ -63,13 +63,16 @@ pub fn files_of(e: &Entry, there: impl Fn(&RelPath) -> bool) -> Result<Vec<Out>,
             MediaKind::Texture => {
                 vec![Out { name: format!("{leaf}.dds"), from: From::GameTexture(game.clone()) }]
             }
-            MediaKind::Sound => {
+            MediaKind::Sound | MediaKind::SoundEvent => {
                 return Err(format!("{}: a sound of the game has no file of the project", e.path));
             }
         });
     }
     if e.parts {
         return Err(format!("{}: a model of parts has no file - its geometry is the asset's text", e.path));
+    }
+    if e.kind == MediaKind::SoundEvent {
+        return Err(format!("{}: a sound event has no file - export the sounds it names", e.path));
     }
     Err(format!("{}: the asset names no file", e.path))
 }

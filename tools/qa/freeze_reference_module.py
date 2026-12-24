@@ -32,7 +32,8 @@ if os.path.basename(EXE).lower() == "grizzly.exe":
     EXE = os.path.join(os.path.dirname(EXE), "Grizzly-Cmd.exe")
 MODULE = "xms_reference"
 # every kind file.create makes, each in a folder of its own
-KINDS = ["quest", "behaviour", "character", "pda", "item", "trader", "loot", "recipes", "model", "texture", "sound"]
+KINDS = ["quest", "behaviour", "character", "pda", "item", "trader", "loot", "recipes", "model", "texture", "sound",
+         "sound_event"]
 
 
 def run(home: str, project: str | None, *words: str, timeout: int = 900) -> dict:

@@ -1,10 +1,13 @@
 //! The references of the media kinds, made from the same tables the reader uses:
-//! `docs/assets/MODEL.md`, `TEXTURE.md` and `SOUND.md` are this text, and
-//! `asset.reference kind=model|texture|sound` answers it.
+//! `docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md` and `SOUND_EVENT.md` are this text, and
+//! `asset.reference kind=model|texture|sound|sndevent` answers it.
 
 use gz_project::asset_kind::MediaKind;
 
-use crate::fields::{ANIMATION, BONE, BUMP, DETAIL, Field, MODEL, PART, SOUND, SURFACE, TEXTURE, Ty};
+use crate::fields::{
+    ANIMATION, BONE, BUMP, DETAIL, EVENT, EVENT_LAYER, EVENT_MOMENT, EVENT_SHAPE, EVENT_VARY, Field, MODEL,
+    PART, SOUND, SURFACE, TEXTURE, Ty,
+};
 
 fn esc(s: &str) -> String {
     s.replace('|', "\\|")
@@ -53,7 +56,9 @@ const CODES: &str = "\
 | `M117` | error | Two assets over one file (on both): a file has one asset, which says where it ships. |\n\
 | `M118` | warning | The `.thm` beside a texture's picture says to the game what the asset does not: the game reads the asset, and the `.thm` ships no more - remove it, or say it in the asset. |\n\
 | `M119` | warning | A shader of a level's geometry (lit by lightmaps or by its vertices) on a dynamic model: the game draws such a surface flat and pale - name a shader for models (`models\\model`). |\n\
-| `M120` | warning | A `bus` the game's mix does not have: unless a module adds it, the key does nothing. |\n";
+| `M120` | warning | A `bus` the game's mix does not have: unless a module adds it, the key does nothing. |\n\
+| `M121` | warning | A sound of a sound event nobody has: not a sound asset, not the game's. |\n\
+| `M122` | error | What the game leaves out of a sound event: a layer without a sound, a moment that names no sound or does not say when it is, a layer past the eighth, a fade or a curve that changes nothing. |\n";
 
 /// The reference of a kind, as Markdown.
 #[must_use]
@@ -167,6 +172,47 @@ copyrighted sound.\n\n",
             );
             table(&mut out, SOUND);
         }
+        MediaKind::SoundEvent => {
+            out.push_str("# Sound events (`.sndevent`)\n\n");
+            out.push_str(generated);
+            out.push_str(
+                "A sound event is the sound of a thing that changes while it sounds: loops laid over one another by \
+the thing's numbers - an engine's turns, its load, its speed - and sounds of its moments, a start or a change of \
+gear. It has no source: it names sounds, each with an asset of its own (`docs/assets/SOUND.md`) or the game's. \
+It is published as it is, `sounds\\<name>.sndevent`, for a game that states `sound-events` among its abilities.\n\n\
+An event has its name among the sounds: a thing that names a loop plays the event of that name when there is one, \
+else the sound. A game without the ability never looks for events, so a name that is new there is an `.ogg` too, \
+or the thing is silent.\n\n\
+Every key but the header may be left out. A key the editor does not know is kept where it is through every save \
+and listed once as a note. The asset may lie anywhere in the project. `asset.check` names every problem at its \
+key (`M1xx`). The rules every kind keeps are `docs/ASSETS.md`.\n\n",
+            );
+            out.push_str(
+                "```lua\nreturn {\n  sndevent = 1,\n  name = \"uaz\\\\engine\",\n  bus = \"vehicles\",\n  layers = {\n    { sound = \"uaz\\\\idle\",\n      fade = { by = \"rpm\", to = { 1100, 1700 } },\n      pitch = { by = \"rpm\", { 800, 1 }, { 1700, 1.6 } } },\n    { sound = \"uaz\\\\pull\",\n      fade = { { by = \"rpm\", from = { 1100, 1700 } }, { by = \"load\", from = { 0.1, 0.6 } } },\n      pitch = { by = \"rpm\", { 1100, 0.7 }, { 4500, 1.8 } } },\n    { sound = \"uaz\\\\tyres\", start = \"random\",\n      gain = { by = \"speed\", { 0, 0 }, { 5, 0.3 }, { 20, 1 } } },\n  },\n  moments = {\n    { when = \"gear\", sounds = { \"uaz\\\\gear_1\", \"uaz\\\\gear_2\" }, vary = { pitch = 0.04, level = 2 } },\n  },\n}\n```\n\n\
+## The keys\n\n",
+            );
+            table(&mut out, EVENT);
+            out.push_str("\n## A row of `layers`\n\n");
+            table(&mut out, EVENT_LAYER);
+            out.push_str("\n## A row of `moments`\n\n");
+            table(&mut out, EVENT_MOMENT);
+            out.push_str("\n### `vary`\n\n");
+            table(&mut out, EVENT_VARY);
+            out.push_str(
+                "\n## What a layer and a moment both say\n\n\
+Everything a row says is multiplied together. A curve is `{ by = \"rpm\", { 800, 0.9 }, { 4500, 1.8 } }`: \
+straight between its points, beyond them the outermost value.\n\n",
+            );
+            table(&mut out, EVENT_SHAPE);
+            out.push_str(
+                "\n## Who plays it\n\n\
+| The thing | Where its loop is named | Numbers | Moments |\n|---|---|---|---|\n\
+| A car | `snd_name` of `[car_sound]` in the model's user data | `rpm`, turns a minute; `load`, 0 to 1; `speed`, m/s; `slip`, m/s, how much faster or slower the driving wheels roll than the car goes; `gear`, 0 is the reverse | `start`, `stop`, `gear` |\n\
+| A helicopter | `engine_sound` of the spawned object | `speed` and `climb`, m/s; `load`, 0 to 1 | - |\n\
+| A rocket, a grenade in flight | `snd_fly_sound` of its section | `speed`, m/s; `load`, 1 while its engine burns, else 0 | - |\n\
+| Anything else | a script: `xms.sound_event(name, object)` | those the event names | those the event names |\n",
+            );
+        }
     }
     out.push('\n');
     out.push_str(CODES);
@@ -182,6 +228,7 @@ mod tests {
             MediaKind::Model => "MODEL.md",
             MediaKind::Texture => "TEXTURE.md",
             MediaKind::Sound => "SOUND.md",
+            MediaKind::SoundEvent => "SOUND_EVENT.md",
         };
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/assets").join(name)
     }
@@ -209,6 +256,7 @@ mod tests {
             (MediaKind::Model, vec![MODEL, SURFACE, PART, BONE, ANIMATION]),
             (MediaKind::Texture, vec![TEXTURE, BUMP, DETAIL]),
             (MediaKind::Sound, vec![SOUND]),
+            (MediaKind::SoundEvent, vec![EVENT, EVENT_LAYER, EVENT_MOMENT, EVENT_VARY, EVENT_SHAPE]),
         ] {
             let text = reference(kind);
             for list in lists {

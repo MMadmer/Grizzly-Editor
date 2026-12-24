@@ -44,6 +44,15 @@ return {\n  mesh = 1,\n  surfaces = {\n    { name = \"plank\", texture = \"wood\
         )
         .into_bytes())
     });
+    templates.provide(TemplateKind::SoundEvent, |cx| {
+        Ok(format!(
+            "-- The sound of a thing that changes while it sounds: loops laid over one another by its numbers\n\
+-- (a car's rpm, load, speed, slip, gear), and sounds of its moments (start, stop, gear).\n\
+return {{\n  sndevent = 1,\n  layers = {{\n    {{ sound = \"{stem}_loop\", pitch = {{ by = \"speed\", {{ 0, 1 }}, {{ 20, 1.5 }} }} }},\n  }},\n  moments = {{\n    {{ when = \"start\", sound = \"{stem}_start\" }},\n  }},\n}}\n",
+            stem = cx.stem
+        )
+        .into_bytes())
+    });
     ProviderMakers::of(editor).add(Arc::new(|ed, root: &Path| {
         Some(provider(root.to_path_buf(), crate::GameModels::reader(ed, root)))
     }));

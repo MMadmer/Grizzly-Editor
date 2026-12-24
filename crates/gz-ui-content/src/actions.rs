@@ -139,6 +139,8 @@ pub(crate) fn what_opens(cat: &Catalog, path: &str) -> Result<Open, String> {
             }));
         }
         ".sndasset" => return Ok(Open::Doc(OpenRequest::file("sound", path))),
+        // a sound event is written as text: no form says it shorter
+        ".sndevent" => return Ok(Open::Doc(OpenRequest::file("text", path))),
         ".pdaasset" => return Ok(Open::Doc(OpenRequest::file("pda", path))),
         ".npcasset" => return Ok(Open::Doc(OpenRequest::file("characters", path))),
         ".itemasset" => return Ok(Open::Doc(OpenRequest::file("items", path))),
@@ -585,6 +587,13 @@ pub(crate) fn commit_rename(editor: &Arc<Editor>, browser: &Arc<ContentBrowser>,
         }
         ed.exec.wake().ping();
     });
+}
+
+/// Whether an entry is an asset over a file, which Export... writes back out: a sound event is over none.
+#[must_use]
+pub(crate) fn exports(path: &str) -> bool {
+    gz_project::asset_kind::MediaKind::of_file(path)
+        .is_some_and(|k| !gz_media::files::source_extensions(k).is_empty())
 }
 
 /// Whether a companion takes the asset's new name: a thumbnail and a scene's folder always do;
@@ -1558,7 +1567,7 @@ pub(crate) const IMPORT: &str = "import";
 
 /// The Add menu's items: the label, the tip, the `file.create` kind (`None`: a folder; [`IMPORT`]:
 /// the file dialog).
-pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 10] = [
+pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 11] = [
     ("New Folder", "A folder in the folder shown.", None),
     (
         "Import...",
@@ -1572,6 +1581,11 @@ pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 10] = [
     ("Trader", "What the module puts on the shelf of a trader of the game (.tradeasset).", Some("trader")),
     ("Loot Table", "What the dead carry, and how often (.lootasset).", Some("loot")),
     ("Recipes", "What is made at a tool or a workbench, and from what (.recipeasset).", Some("recipes")),
+    (
+        "Sound Event",
+        "The sound of a thing that changes while it sounds: loops and moments (.sndevent).",
+        Some("sound_event"),
+    ),
     (
         "PDA Interface",
         "The module's own PDA screens: pages, buttons, menus, the live map (.pdaasset).",
@@ -1833,7 +1847,12 @@ mod tests {
     fn media_assets_open_place_rename_move_and_come_in() {
         let mut project = Catalog::empty(Source::Project, 0);
         project.disk_root = Some(PathBuf::from("D:\\p"));
-        for p in ["models\\wall.meshasset", "textures\\brick.texasset", "sounds\\hum.sndasset"] {
+        for p in [
+            "models\\wall.meshasset",
+            "textures\\brick.texasset",
+            "sounds\\hum.sndasset",
+            "sounds\\uaz.sndevent",
+        ] {
             project.add(crate::catalog::FileItem {
                 path: p.into(),
                 size: 1,
@@ -1853,6 +1872,12 @@ mod tests {
             what_opens(&project, "sounds\\hum.sndasset"),
             Ok(Open::Doc(OpenRequest::file("sound", "sounds\\hum.sndasset")))
         );
+        assert_eq!(
+            what_opens(&project, "sounds\\uaz.sndevent"),
+            Ok(Open::Doc(OpenRequest::file("text", "sounds\\uaz.sndevent")))
+        );
+        assert!(placeable(&project, "sounds\\uaz.sndevent").is_none());
+        assert!(exports("sounds\\hum.sndasset") && !exports("sounds\\uaz.sndevent"));
         // a model asset is placed by its project path, its extension kept
         assert_eq!(
             placeable(&project, "models\\wall.meshasset"),

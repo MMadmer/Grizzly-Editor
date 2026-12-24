@@ -1,6 +1,7 @@
 //! Media assets: a model (`*.meshasset`), a texture (`*.texasset`) and a sound (`*.sndasset`) -
-//! text files beside a source of a common format (`docs/ASSETS.md` section 6; the references
-//! `docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`).
+//! text files beside a source of a common format - and a sound event (`*.sndevent`), a text file
+//! that says what sounds make together (`docs/ASSETS.md` section 6; the references
+//! `docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`, `SOUND_EVENT.md`).
 //!
 //! The asset is what everything refers to; the source is its companion. The editor reads the
 //! asset for its own picture, its level compiler and its checks; the module build publishes the
@@ -9,9 +10,9 @@
 //!
 //! # The domain
 //!
-//! - [`fields`] - the key tables of the three kinds and their word lists; [`doc`] makes the
+//! - [`fields`] - the key tables of the kinds and their word lists; [`doc`] makes the
 //!   references of them.
-//! - [`model`], [`texture`], [`sound`] - each kind's file as a typed value. [`TextureAsset`]
+//! - [`model`], [`texture`], [`sound`], [`event`] - each kind's file as a typed value. [`TextureAsset`]
 //!   turns into a [`gz_fmt_tex::TextureParams`] and back without a loss.
 //! - [`parts`] - the geometry a model writes instead of a source.
 //! - [`resolve`] - an asset made into what the editor uses: a model into its
@@ -21,7 +22,7 @@
 //! - [`publish`] - the bake the module build ships ([`publish::publish`] into a
 //!   [`publish::Sink`], [`index::Index::published_paths`], [`index::Index::is_source`]).
 //! - [`import`] - `asset.import`'s plan.
-//! - [`check`] - `asset.check` of the three kinds, coded `M1xx`.
+//! - [`check`] - `asset.check` of the kinds, coded `M1xx`.
 //!
 //! # The service and the commands
 //!
@@ -38,6 +39,7 @@ pub mod auto;
 pub mod check;
 mod cmd;
 pub mod doc;
+pub mod event;
 pub mod export;
 pub mod fields;
 pub mod files;
@@ -57,6 +59,7 @@ pub mod texture;
 mod tests;
 
 pub use cmd::{ImportParams, InfoParams, ListParams, ModelSource, install, register};
+pub use event::SoundEvent;
 pub use index::{Entry, Index, scan};
 pub use model::ModelAsset;
 pub use publish::{Payload, Published, Sink, publish};

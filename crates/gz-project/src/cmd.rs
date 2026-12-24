@@ -1179,6 +1179,8 @@ enum CreateKind {
     Model,
     Texture,
     Sound,
+    /// The sound of a thing that changes while it sounds (`.sndevent`).
+    SoundEvent,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -1205,6 +1207,7 @@ async fn file_create(ed: Arc<Editor>, p: FileCreateParams, _origin: Origin) -> R
         CreateKind::Model => TemplateKind::Model,
         CreateKind::Texture => TemplateKind::Texture,
         CreateKind::Sound => TemplateKind::Sound,
+        CreateKind::SoundEvent => TemplateKind::SoundEvent,
     };
     let folder = match p.path {
         Some(f) => RelPath::new(&f).map_err(|e| refuse(e.to_string()))?,

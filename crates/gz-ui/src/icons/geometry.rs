@@ -1414,6 +1414,22 @@ fn build(icon: Icon, b: &mut B<'_>) {
             }
             b.l(&xy);
         }
+        // a sound event is loops that give way to one another: two curves that cross over a line
+        Icon::SoundEvent => {
+            let n: u32 = 16;
+            let mut falls = Vec::with_capacity(2 * (n as usize + 1));
+            let mut rises = Vec::with_capacity(2 * (n as usize + 1));
+            for i in 0..=n {
+                let t = f64::from(i) / f64::from(n);
+                let gone = 0.5 - 0.5 * (t * std::f64::consts::PI).cos();
+                let x = u(0.04 + 0.92 * t);
+                falls.extend([x, u(0.10 + 0.62 * gone)]);
+                rises.extend([x, u(0.72 - 0.62 * gone)]);
+            }
+            b.l(&falls);
+            b.l(&rises);
+            b.quiet(true).l(&[u(0.04), u(0.94), u(0.96), u(0.94)]);
+        }
         // graph editor ------------------------------------------------------------
         Icon::Flow => {
             b.r(2.0, 2.0, 7.0, 7.0, 1.0);

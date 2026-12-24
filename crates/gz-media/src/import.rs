@@ -131,7 +131,7 @@ pub fn default_folder(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Model => "models",
         MediaKind::Texture => "textures",
-        MediaKind::Sound => "sounds",
+        MediaKind::Sound | MediaKind::SoundEvent => "sounds",
     }
 }
 
@@ -450,6 +450,7 @@ pub fn plan(from: &[PathBuf], to: Option<&RelPath>, module: &str, root: &Path) -
                 MediaKind::Texture => files::is_game_texture_file(&src),
                 MediaKind::Sound => lower_ext(&src) == "ogg",
                 MediaKind::Model => lower_ext(&src) == "ogf",
+                MediaKind::SoundEvent => false,
             };
         // a file of the game's formats in the module's game data but outside its kind's folder
         // is read by the game where it lies (a level's lightmap): no asset names it otherwise
@@ -573,6 +574,8 @@ pub fn plan(from: &[PathBuf], to: Option<&RelPath>, module: &str, root: &Path) -
                     surfaces = model_extras(&mut plan, root, &src, &folder, module);
                 }
             }
+            // no file is one: `files::source_extensions`
+            MediaKind::SoundEvent => {}
         }
         if game_description {
             // a description of the game's texture: its picture is the game's

@@ -140,14 +140,15 @@ A written `pos` is where the model's pivot goes, not where it stands. Ask first 
 ## 4. Models, textures and sounds
 
 A media asset is a text file beside a source of a common format; everything refers to the asset, the module ships
-what the game needs (`docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md` list every key; `asset.reference
-kind=model|texture|sound`).
+what the game needs (`docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`, `SOUND_EVENT.md` list every key; `asset.reference
+kind=model|texture|sound|sound_event`).
 
 | Kind | File | Source | The module ships |
 |---|---|---|---|
 | Model | `*.meshasset` (`mesh = 1`) | `.glb`, `.gltf`, `.obj`, `.object`, a compiled `.ogf` of the project or of the game (`source = "game:<name>.ogf"`), or `parts` written in it | static: nothing of its own - it is compiled into the level (the piece); dynamic: `meshes\<name>.ogf` and the asset |
 | Texture | `*.texasset` (`tex = 1`) | `.png`, `.jpg`, `.tga`, `.bmp`, `.dds` | `textures\<name>.dds` and the asset |
 | Sound | `*.sndasset` (`snd = 1`) | `.wav`, `.ogg` | `sounds\<name>.ogg` and the asset |
+| Sound event | `*.sndevent` (`sndevent = 1`) | none: it names sounds | the asset, as `sounds\<name>.sndevent` |
 
 - **Bringing a model in**: `asset.import from=["D:/art/crate.gltf","D:/art/ramp.obj"] to=models/yard` copies each
   source (a `.gltf` with its buffers and pictures, an `.obj` with its `.mtl`) and writes the asset beside it, and a
@@ -178,7 +179,10 @@ kind=model|texture|sound`).
   keys (`use`, `format`, `bump`, `detail`, `material`). A surface names it by that `name`.
 - **A sound**: `source`, `name`, `min_distance`, `max_distance`, `volume`, `ai_distance`, `type`. A sound source of
   the scene names it by that `name`.
-- `file.create kind=model|texture|sound path=<folder>` makes an asset from its template; a texture or sound asset
+- **A sound event**: what a thing sounds like while it works - `layers` (loops whose loudness and pitch follow a value
+  the thing says: `rpm`, `load`, `speed`) and `moments` (a sound at a moment: `start`, `gear`). A key of the game
+  that names a sound to play on such a thing takes the event's name.
+- `file.create kind=model|texture|sound|sound_event path=<folder>` makes an asset from its template; a texture or sound asset
   without its source is an error, and the module build refuses it until the source is there.
 
 ## 5. Terrain: changed ground
@@ -464,9 +468,9 @@ Write - the scene is <name>.scene and a folder of Lua files; the editor follows 
   groups.lua    a group with ref = "<x.group>" and no members is a prefab: placed when read
   terrain.lua   { name, pos, size, cell, base = "ground", edits = {...}, surface = "ground", cut = true }
                 (scene.place kind=terrain places one; the edits go in the file)
-  models        *.meshasset (a source, source = "game:<model>.ogf", or parts), *.texasset, *.sndasset;
+  models        *.meshasset (a source, source = "game:<model>.ogf", or parts), *.texasset, *.sndasset, *.sndevent;
                 asset.import from=... to=... brings .glb/.gltf/.obj/.ogf/pictures/sounds in;
-                file.create kind=model|texture|sound
+                file.create kind=model|texture|sound|sound_event
   A file that does not parse changes nothing: the problem has its line, scene.save answers it skipped
   (and unwritten, when the scene holds changes of its objects: they go over the file once it reads).
 

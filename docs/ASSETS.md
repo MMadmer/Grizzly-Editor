@@ -157,13 +157,14 @@ once. MCP is for what files cannot do - looking at the editor, driving its UI, t
 | Model | `*.meshasset` | `mesh` | the game (a dynamic model), the editor | `docs/assets/MODEL.md` (a source file, a model of the game by `source = "game:..."`, or `parts`) |
 | Texture | `*.texasset` | `tex` | the game, the editor | `docs/assets/TEXTURE.md` |
 | Sound | `*.sndasset` | `snd` | the game, the editor | `docs/assets/SOUND.md` |
+| Sound event | `*.sndevent` | `sndevent` | the game, the editor | `docs/assets/SOUND_EVENT.md` |
 
 `gz-asset` is the one list of them (`AssetKind`: extension, header key, current version, migrations, validator,
 reference, template, icon). The content browser, `asset.*`, the watcher and the build read that list; a new kind
 is one entry there.
 
 **Media: the description is text, the data stays binary.** A model, a texture and a sound are text assets (the
-three media kinds above) beside a **source** of a common format - glTF, OBJ or an X-Ray SDK `.object`; PNG, JPG,
+first three media kinds above) beside a **source** of a common format - glTF, OBJ or an X-Ray SDK `.object`; PNG, JPG,
 TGA, BMP or DDS; WAV or OGG - or, for a model, with its geometry written in it (`parts`). The asset is what
 everything refers to (a scene object's `ref` is the asset's project path); the source is its companion. The
 description is the module's: the build publishes a copy of the asset's text where the game looks for its `name`
@@ -172,7 +173,9 @@ it over the data - a texture's description in place of a `.thm`, a sound's param
 surfaces, bones and motions over its `.ogf`. The data is binary by nature and is **baked** into the game's own
 containers beside it (`.dds` and the bump pair, `.ogg`, `.ogf` and `.omf`; a static model is compiled into the
 level instead), cached in the project's `temp\media\`; the asset where it lies and its source never ship as they
-are - but a source that is the game's container already (below).
+are - but a source that is the game's container already (below). **A sound event is a description alone**: loops
+that change with what the thing sounds and moments, each naming a sound - so it has no source, nothing of it is
+baked, and the build publishes its text as `sounds\<name>.sndevent`. No form edits it: it opens as text.
 
 **A file already in the game's container is published as it is.** A `.dds` (with its `#` companion), an `.ogg`
 whose own parameters are the asset's - or that has none the game reads and an asset that states none -, a compiled

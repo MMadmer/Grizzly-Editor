@@ -1,4 +1,4 @@
-//! The three media kinds of `gz-asset`: their entries (extension, header, version, the keys
+//! The media kinds of `gz-asset`: their entries (extension, header, version, the keys
 //! each level knows, the check, the reference) and the one read of a file through them - the
 //! version checked, an older one migrated.
 
@@ -87,6 +87,21 @@ const SOUND_TOP: &[&str] = &[
     "streamer",
 ];
 
+const EVENT_TOP: &[&str] = &[
+    "sndevent",
+    "name",
+    "bus",
+    "min_distance",
+    "max_distance",
+    "ai_distance",
+    "settles",
+    "layers",
+    "moments",
+];
+const EVENT_LAYER: &[&str] = &["sound", "start", "fade", "gain", "pitch"];
+const EVENT_MOMENT: &[&str] = &["when", "sound", "sounds", "vary", "fade", "gain", "pitch"];
+const EVENT_VARY: &[&str] = &["pitch", "level"];
+
 /// The keys each level of a kind knows: any other is the author's, kept and noted.
 #[must_use]
 pub fn known(kind: MediaKind) -> &'static [(&'static str, &'static [&'static str])] {
@@ -100,6 +115,12 @@ pub fn known(kind: MediaKind) -> &'static [(&'static str, &'static [&'static str
         ],
         MediaKind::Texture => &[("", TEXTURE_TOP), ("bump", TEXTURE_BUMP), ("detail", TEXTURE_DETAIL)],
         MediaKind::Sound => &[("", SOUND_TOP)],
+        MediaKind::SoundEvent => &[
+            ("", EVENT_TOP),
+            ("layers.*", EVENT_LAYER),
+            ("moments.*", EVENT_MOMENT),
+            ("moments.*.vary", EVENT_VARY),
+        ],
     }
 }
 
@@ -110,6 +131,7 @@ pub fn reference_doc(kind: MediaKind) -> &'static str {
         MediaKind::Model => "docs/assets/MODEL.md",
         MediaKind::Texture => "docs/assets/TEXTURE.md",
         MediaKind::Sound => "docs/assets/SOUND.md",
+        MediaKind::SoundEvent => "docs/assets/SOUND_EVENT.md",
     }
 }
 
@@ -132,6 +154,10 @@ fn sound_rules() -> DiffRules {
     DiffRules::new().order("", SOUND_TOP)
 }
 
+fn event_rules() -> DiffRules {
+    DiffRules::new().order("", EVENT_TOP)
+}
+
 /// The entry of a kind, with `steps` as its migrations and `version` as its current version
 /// (a test lifts both).
 #[must_use]
@@ -149,16 +175,19 @@ pub fn ops_with(kind: MediaKind, version: u32, steps: &'static [Migration]) -> K
         MediaKind::Model => model_rules,
         MediaKind::Texture => texture_rules,
         MediaKind::Sound => sound_rules,
+        MediaKind::SoundEvent => event_rules,
     };
     k.check = match kind {
         MediaKind::Model => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::Model)),
         MediaKind::Texture => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::Texture)),
         MediaKind::Sound => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::Sound)),
+        MediaKind::SoundEvent => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::SoundEvent)),
     };
     k.reference = match kind {
         MediaKind::Model => |_| Box::pin(async { crate::doc::reference(MediaKind::Model) }),
         MediaKind::Texture => |_| Box::pin(async { crate::doc::reference(MediaKind::Texture) }),
         MediaKind::Sound => |_| Box::pin(async { crate::doc::reference(MediaKind::Sound) }),
+        MediaKind::SoundEvent => |_| Box::pin(async { crate::doc::reference(MediaKind::SoundEvent) }),
     };
     k
 }

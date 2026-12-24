@@ -12,6 +12,7 @@ use gz_game::{Bundled, GameLink, Provenance};
 use gz_ltx::{Ltx, config_key};
 use gz_mod::ManifestService;
 use gz_nq::{NqService, PickerType};
+use gz_project::asset_kind::MediaKind;
 use gz_project::{EntryKind, FileTree, Filter, Project};
 use gz_query::Query;
 use gz_vfs::GameFiles;
@@ -794,7 +795,7 @@ impl GameLookups {
         self.files.as_ref().and_then(|f| f.read(path).ok())
     }
 
-    fn asset(&self, kind: gz_project::asset_kind::MediaKind, name: &str) -> bool {
+    fn asset(&self, kind: MediaKind, name: &str) -> bool {
         self.media.as_ref().is_some_and(|m| m.by_name(kind, name).is_some())
     }
 
@@ -868,9 +869,7 @@ impl Lookups for GameLookups {
     fn model(&self, name: &str) -> bool {
         let key = name_key(name, ".ogf");
         let path = format!("meshes\\{key}.ogf");
-        self.game_has(&path)
-            || self.project_has(&path)
-            || self.asset(gz_project::asset_kind::MediaKind::Model, &key)
+        self.game_has(&path) || self.project_has(&path) || self.asset(MediaKind::Model, &key)
     }
 
     fn texture(&self, name: &str) -> bool {
@@ -878,7 +877,7 @@ impl Lookups for GameLookups {
         let path = format!("textures\\{key}.dds");
         self.files.as_ref().is_some_and(|f| f.texture(&format!("textures\\{key}")).is_some())
             || self.project_has(&path)
-            || self.asset(gz_project::asset_kind::MediaKind::Texture, &key)
+            || self.asset(MediaKind::Texture, &key)
             || self.module_atlas.as_deref() == Some(key.as_str())
     }
 
@@ -909,7 +908,8 @@ impl Lookups for GameLookups {
         let path = format!("sounds\\{key}.ogg");
         self.game_has(&path)
             || self.project_has(&path)
-            || self.asset(gz_project::asset_kind::MediaKind::Sound, &key)
+            || self.asset(MediaKind::Sound, &key)
+            || self.asset(MediaKind::SoundEvent, &key)
     }
 
     fn particle(&self, name: &str) -> bool {

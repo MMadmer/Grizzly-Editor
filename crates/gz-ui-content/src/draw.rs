@@ -398,6 +398,7 @@ fn add_menu(ui: &mut Ui, blocked: Option<&'static str>, pick: &mut Option<usize>
             Some("trader") => Icon::Trader,
             Some("loot") => Icon::Loot,
             Some("recipes") => Icon::Recipe,
+            Some("sound_event") => Icon::SoundEvent,
             _ => Icon::PdaInterface,
         };
         if menu_item(
@@ -1673,17 +1674,13 @@ fn entry_menu(st: &mut Inner, f: &Frame<'_>, layer: egui::LayerId) {
         Some(Origin::None) => "It has no file of its own: place it in a level instead.",
         _ => "",
     };
-    // the media assets of the selection: what Export... writes out
-    let export: Vec<String> = if st
-        .sel
-        .entries()
-        .iter()
-        .all(|e| !e.folder && gz_project::asset_kind::MediaKind::of_file(e.path.as_str()).is_some())
-    {
-        st.sel.entries().iter().map(|e| e.path.to_string()).collect()
-    } else {
-        Vec::new()
-    };
+    // the media assets of the selection that have a file: what Export... writes out
+    let export: Vec<String> =
+        if st.sel.entries().iter().all(|e| !e.folder && actions::exports(e.path.as_str())) {
+            st.sel.entries().iter().map(|e| e.path.to_string()).collect()
+        } else {
+            Vec::new()
+        };
     let (rules, _) = ContentBrowser::rules(f.editor);
     let toggle = (writable && f.has_project).then(|| actions::build_toggle(&rules, st.sel.entries()));
     let head =

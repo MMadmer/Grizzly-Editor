@@ -1,7 +1,8 @@
 //! The editor's own asset kinds. The extension is the kind; only a character is looked INTO,
 //! to tell a template from a character. The UI maps a kind to its icon. The media kinds - a
-//! model, a texture, a sound over a source file beside them - are kinds of their own too
-//! ([`MediaKind`], and [`AssetKind::Model`] / `Texture` / `Sound` for what lists every kind).
+//! model, a texture, a sound over a source file beside them, a sound event made of sounds - are
+//! kinds of their own too ([`MediaKind`], and [`AssetKind::Model`] / `Texture` / `Sound` /
+//! `SoundEvent` for what lists every kind).
 
 use serde::Serialize;
 
@@ -23,11 +24,12 @@ pub enum AssetKind {
     Trade,
     Loot,
     Recipes,
-    /// A model asset (`.meshasset`), a texture asset (`.texasset`), a sound asset (`.sndasset`):
-    /// the [`MediaKind`]s.
+    /// A model asset (`.meshasset`), a texture asset (`.texasset`), a sound asset (`.sndasset`), a
+    /// sound event (`.sndevent`): the [`MediaKind`]s.
     Model,
     Texture,
     Sound,
+    SoundEvent,
     /// The project file (`<Name>.grizzly`): the project itself, never a tile of the Content
     /// Browser.
     Project,
@@ -50,6 +52,7 @@ impl AssetKind {
             AssetKind::Model => MediaKind::Model.name(),
             AssetKind::Texture => MediaKind::Texture.name(),
             AssetKind::Sound => MediaKind::Sound.name(),
+            AssetKind::SoundEvent => MediaKind::SoundEvent.name(),
             AssetKind::Project => "project",
         }
     }
@@ -66,7 +69,7 @@ impl AssetKind {
             AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes => {
                 self.table().map_or("", TableKind::extension)
             }
-            AssetKind::Model | AssetKind::Texture | AssetKind::Sound => {
+            AssetKind::Model | AssetKind::Texture | AssetKind::Sound | AssetKind::SoundEvent => {
                 self.media().map_or("", MediaKind::extension)
             }
             AssetKind::Project => crate::project::EXTENSION,
@@ -85,7 +88,7 @@ impl AssetKind {
             AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes => {
                 self.table().map_or("", TableKind::header)
             }
-            AssetKind::Model | AssetKind::Texture | AssetKind::Sound => {
+            AssetKind::Model | AssetKind::Texture | AssetKind::Sound | AssetKind::SoundEvent => {
                 self.media().map_or("", MediaKind::header)
             }
             AssetKind::Project => crate::project::HEADER,
@@ -101,20 +104,21 @@ impl AssetKind {
             AssetKind::Pda | AssetKind::Item => 1,
             AssetKind::Character | AssetKind::CharacterTemplate => 1,
             AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes => 1,
-            AssetKind::Model | AssetKind::Texture | AssetKind::Sound => {
+            AssetKind::Model | AssetKind::Texture | AssetKind::Sound | AssetKind::SoundEvent => {
                 self.media().map_or(1, MediaKind::version)
             }
             AssetKind::Project => crate::project::VERSION,
         }
     }
 
-    /// The media kind it is, for a model, a texture or a sound.
+    /// The media kind it is, for a model, a texture, a sound or a sound event.
     #[must_use]
     pub fn media(self) -> Option<MediaKind> {
         match self {
             AssetKind::Model => Some(MediaKind::Model),
             AssetKind::Texture => Some(MediaKind::Texture),
             AssetKind::Sound => Some(MediaKind::Sound),
+            AssetKind::SoundEvent => Some(MediaKind::SoundEvent),
             _ => None,
         }
     }
@@ -137,7 +141,7 @@ impl AssetKind {
     }
 
     /// Every kind with a file of its own, one per extension.
-    pub const FILES: [AssetKind; 11] = [
+    pub const FILES: [AssetKind; 12] = [
         AssetKind::Quest,
         AssetKind::Behaviour,
         AssetKind::Character,
@@ -149,6 +153,7 @@ impl AssetKind {
         AssetKind::Model,
         AssetKind::Texture,
         AssetKind::Sound,
+        AssetKind::SoundEvent,
     ];
 }
 
@@ -158,6 +163,7 @@ impl From<MediaKind> for AssetKind {
             MediaKind::Model => AssetKind::Model,
             MediaKind::Texture => AssetKind::Texture,
             MediaKind::Sound => AssetKind::Sound,
+            MediaKind::SoundEvent => AssetKind::SoundEvent,
         }
     }
 }
@@ -235,19 +241,22 @@ impl TableKind {
 }
 
 /// The media kinds: a text asset that describes a source file of a common format beside it (a
-/// model, a texture, a sound). The module build publishes the description and the data baked
-/// from the source under the game's place for the asset's name; the asset where it lies and its
-/// source never ship. The extension is the kind; nothing in the file needs to be looked into.
+/// model, a texture, a sound), or what other sounds make together (a sound event, which has no
+/// source). The module build publishes the description and the data baked from the source under
+/// the game's place for the asset's name; the asset where it lies and its source never ship. The
+/// extension is the kind; nothing in the file needs to be looked into.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MediaKind {
     Model,
     Texture,
     Sound,
+    SoundEvent,
 }
 
 impl MediaKind {
-    pub const ALL: [MediaKind; 3] = [MediaKind::Model, MediaKind::Texture, MediaKind::Sound];
+    pub const ALL: [MediaKind; 4] =
+        [MediaKind::Model, MediaKind::Texture, MediaKind::Sound, MediaKind::SoundEvent];
 
     /// What the author calls it.
     #[must_use]
@@ -256,6 +265,7 @@ impl MediaKind {
             MediaKind::Model => "model",
             MediaKind::Texture => "texture",
             MediaKind::Sound => "sound",
+            MediaKind::SoundEvent => "sound event",
         }
     }
 
@@ -266,6 +276,7 @@ impl MediaKind {
             MediaKind::Model => ".meshasset",
             MediaKind::Texture => ".texasset",
             MediaKind::Sound => ".sndasset",
+            MediaKind::SoundEvent => ".sndevent",
         }
     }
 
@@ -276,6 +287,7 @@ impl MediaKind {
             MediaKind::Model => "mesh",
             MediaKind::Texture => "tex",
             MediaKind::Sound => "snd",
+            MediaKind::SoundEvent => "sndevent",
         }
     }
 
@@ -294,7 +306,7 @@ impl MediaKind {
 }
 
 /// The extensions of the editor's own kinds: the one list every caller asks.
-pub const OWN_EXTENSIONS: [&str; 11] = [
+pub const OWN_EXTENSIONS: [&str; 12] = [
     ".nqasset",
     ".behasset",
     ".npcasset",
@@ -306,6 +318,7 @@ pub const OWN_EXTENSIONS: [&str; 11] = [
     ".meshasset",
     ".texasset",
     ".sndasset",
+    ".sndevent",
 ];
 
 /// The own extension `name` ends in, as written (a slice of `name`, the dot included). A dot in
@@ -413,6 +426,7 @@ mod tests {
         assert_eq!(own_extension("walls/Brick.TexAsset"), Some(".TexAsset"));
         assert_eq!(own_extension("wall.meshasset"), Some(".meshasset"));
         assert_eq!(own_extension("hum.sndasset"), Some(".sndasset"));
+        assert_eq!(own_extension("uaz/Engine.SndEvent"), Some(".SndEvent"));
         assert_eq!(own_extension("items/Sil.ItemAsset"), Some(".ItemAsset"));
         assert_eq!(own_extension("trade/Military.TradeAsset"), Some(".TradeAsset"));
         assert_eq!(own_extension("loot/dead.lootasset"), Some(".lootasset"));
@@ -424,6 +438,7 @@ mod tests {
         assert_eq!(MediaKind::of_file("a/b/wall.MESHASSET"), Some(MediaKind::Model));
         assert_eq!(MediaKind::of_file("brick.texasset"), Some(MediaKind::Texture));
         assert_eq!(MediaKind::of_file("hum.sndasset"), Some(MediaKind::Sound));
+        assert_eq!(MediaKind::of_file("engine.SNDEVENT"), Some(MediaKind::SoundEvent));
         assert_eq!(MediaKind::of_file("wall.glb"), None);
         assert_eq!(MediaKind::Texture.header(), "tex");
         // a media asset is a kind of the editor's own, told by its extension alone

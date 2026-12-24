@@ -68,7 +68,8 @@ pub trait Lookups: Sync {
     fn texture(&self, name: &str) -> bool;
     /// A texture's size in pixels, when it can be read.
     fn texture_size(&self, name: &str) -> Option<(u32, u32)>;
-    /// `sounds\<name>.ogg`, of the game, the project or a sound asset.
+    /// `sounds\<name>.ogg`, of the game, the project or a sound asset, or a sound event of the
+    /// project, which the game plays in place of a loop of that name.
     fn sound(&self, name: &str) -> bool;
     /// A particle effect or group of the game or the project.
     fn particle(&self, name: &str) -> bool;

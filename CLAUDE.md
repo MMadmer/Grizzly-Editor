@@ -423,6 +423,10 @@ A change of plan is a change of its document first.
   (`M112`), a surface's game material the game lacks (`M107`). A surface that names no material is the game's
   `default`. A word the game reads is the game's word: a sound's `type` is one or a list of the game's own sound
   types, and a form of a key the game takes (`bump = true`, `detail = false`) the editor takes too.
+- **A sound event is a description alone** (`*.sndevent`, `sndevent = 1`; `gz-media`'s `event.rs`, `docs/assets/SOUND_EVENT.md`):
+  layers (loops whose loudness and pitch follow a value the thing says) and moments, each naming a sound. It has no
+  source and nothing of it is baked: the build ships its text as `sounds\<name>.sndevent`, and the Text tab opens
+  it. What the game would leave out of it is an error (`M122`), a sound nobody has a warning (`M121`).
 - **Nothing an asset or a model names leaves the project.** A glTF's buffers and pictures and an OBJ's library
   and maps are files beside the document: a name with a drive or a server in it is never opened
   (`gz_fmt_mesh::beside`). An asset's `source` that climbs out of the project is an error (`M113`).
@@ -1062,8 +1066,8 @@ A change of plan is a change of its document first.
     `gamedata\spawns\editor.spawn`, the spawn Play starts the game on (a game with the module reads its spawn layer);
   - **the scenes and what lies in their folders** (`gz-levelbuild`'s `sources.rs`: the `.scene` file, its data files, its
     painted layers, its height maps): what a level is built from, read by no game and refused by the catalog;
-  - **media assets and their sources** where they lie (`*.meshasset`, `*.texasset`, `*.sndasset` and the files they
-    name): the build publishes what they bake to instead, with the asset's text, under the game's place for the
+  - **media assets and their sources** where they lie (`*.meshasset`, `*.texasset`, `*.sndasset`, `*.sndevent` and the files
+    they name): the build publishes what they bake to instead, with the asset's text, under the game's place for the
     asset's `name` (above, "Media assets");
   - **raw files no asset wraps** and no owner names (above, "Media assets"): left out, said in `left_out`;
   - **mod.ltx `[exclude]`** - the author's call (`gz-mod`'s `exclude.rs`, `exclude_match`): a

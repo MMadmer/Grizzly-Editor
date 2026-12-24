@@ -119,7 +119,7 @@ pub fn is_level_build_file(rel: &str) -> bool {
     }
 }
 
-/// A media asset (`*.meshasset`, `*.texasset`, `*.sndasset`), by its file name: the build
+/// A media asset (`*.meshasset`, `*.texasset`, `*.sndasset`, `*.sndevent`), by its file name: the build
 /// publishes it under the game's place for its name - its description and the data baked from its
 /// source - and never ships the file where it lies.
 #[must_use]
@@ -250,6 +250,7 @@ mod tests {
         assert!(is_source_only_entry("content"));
         assert!(!is_source_only_entry("gamedata"));
         assert!(is_media_asset_name("Wall.MeshAsset") && is_media_asset_name("hum.sndasset"));
+        assert!(is_media_asset_name("engine.sndevent"));
         assert!(!is_media_asset_name("wall.glb") && !is_media_asset_name("meshasset"));
     }
 

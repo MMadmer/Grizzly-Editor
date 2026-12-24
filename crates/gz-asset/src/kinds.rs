@@ -96,12 +96,12 @@ impl KindOps {
             && name.get(name.len() - self.ext.len()..).is_some_and(|e| e.eq_ignore_ascii_case(self.ext))
     }
 
-    /// Whether `word` names this kind: its name, its extension (with or without the dot) or
-    /// its header key.
+    /// Whether `word` names this kind: its name (`_` for a space, as `file.create` writes it), its
+    /// extension (with or without the dot) or its header key.
     #[must_use]
     pub fn named(&self, word: &str) -> bool {
         let w = word.trim().trim_start_matches('.');
-        w.eq_ignore_ascii_case(self.name)
+        w.replace('_', " ").eq_ignore_ascii_case(self.name)
             || w.eq_ignore_ascii_case(self.ext.trim_start_matches('.'))
             || w.eq_ignore_ascii_case(self.header)
             || (self.name.ends_with(" graph") && w.eq_ignore_ascii_case(self.name.trim_end_matches(" graph")))

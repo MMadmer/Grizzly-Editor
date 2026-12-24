@@ -1,8 +1,8 @@
-//! The keys of the three media kinds: one table per level of each file.
+//! The keys of the media kinds: one table per level of each file.
 //!
-//! The reader ([`crate::model`], [`crate::texture`], [`crate::sound`]), the check and the
-//! references (`docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`, made by [`crate::doc`]) all read
-//! these tables, so a key cannot mean one thing to the reader and another to its reference. A
+//! The reader ([`crate::model`], [`crate::texture`], [`crate::sound`], [`crate::event`]), the check
+//! and the references (`docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`, `SOUND_EVENT.md`, made by
+//! [`crate::doc`]) all read these tables, so a key cannot mean one thing to the reader and another to its reference. A
 //! word list holds the value a word stands for in the game's own numbers.
 
 /// What a key holds.
@@ -678,4 +678,101 @@ pub const SOUND: &[Field] = &[
     .titled("Plays Instead")
     .tip("What plays in its place while the streamer mode is on: a sound without the mark. Nothing: the sound is left out.")
     .on_surface(),
+];
+
+// ---- *.sndevent --------------------------------------------------------------------------------
+
+/// A sound event file.
+pub const EVENT: &[Field] = &[
+    f(
+        "sndevent",
+        Ty::Header,
+        "",
+        "The header: the format version (1). A file of a newer version is refused by name.",
+    ),
+    f(
+        "name",
+        Ty::GameName,
+        "the path below `gamedata\\sounds` for an asset that lies there, else `<module id>\\<file name>`",
+        "The name the game knows the event by, among the sounds: a thing that names a loop of this name plays the event in its place.",
+    ),
+    f(
+        "bus",
+        Ty::Words(BUSES),
+        "each sound finds its own",
+        "The bus of the game's mix all its sounds go to. A module that adds a bus to the mix (`configs\\dead_air_x64_sound_mix.ltx`) names it the same way.",
+    ),
+    f(
+        "min_distance",
+        Ty::Number { min: 0.0, max: 1_000_000.0 },
+        "each sound's own",
+        "Up to this distance all its sounds play at their full volume, metres.",
+    ),
+    f(
+        "max_distance",
+        Ty::Number { min: 0.1, max: 1_000_000.0 },
+        "each sound's own",
+        "Beyond this distance none of its sounds is heard, metres.",
+    ),
+    f(
+        "ai_distance",
+        Ty::Number { min: 0.0, max: 1_000_000.0 },
+        "the farthest of its loops",
+        "How far NPCs hear its loops, however loud each is, metres. Its moments are heard as their sounds say.",
+    ),
+    f(
+        "settles",
+        Ty::Table("seconds, or a table of them by number: { rpm = 0.1, load = 0.25 }"),
+        "0.05",
+        "A number goes most of the way (63 %) to a new value in this time; 0 follows at once.",
+    ),
+    f("layers", Ty::Table("a list, 8 at most"), "", "Loops that all play from the start to the stop."),
+    f("moments", Ty::Table("a list"), "", "Sounds played once."),
+];
+
+/// A row of `layers`; [`EVENT_SHAPE`] is what it says beside.
+pub const EVENT_LAYER: &[Field] = &[
+    f("sound", Ty::GameName, "", "The sound that goes round and round. A layer without one is left out."),
+    f(
+        "start",
+        Ty::Words(&[("random", 1)]),
+        "at its beginning",
+        "Begins somewhere inside the loop: two of the same thing side by side do not sound as one.",
+    ),
+];
+
+/// A row of `moments`; [`EVENT_SHAPE`] is what it says beside.
+pub const EVENT_MOMENT: &[Field] = &[
+    f(
+        "when",
+        Ty::Text,
+        "",
+        "The moment's name. Several rows of one moment sound together; a row without one is left out.",
+    ),
+    f("sound", Ty::GameName, "", "The sound it plays."),
+    f("sounds", Ty::Table("a list of game names"), "", "One of them plays, never the one of the last time."),
+    f("vary", Ty::Table("a table"), "", "How one playing differs from another: the keys below."),
+];
+
+/// `vary` of a moment.
+pub const EVENT_VARY: &[Field] = &[
+    f(
+        "pitch",
+        Ty::Number { min: 0.0, max: 0.5 },
+        "0",
+        "Each playing is up to this share of its speed faster or slower.",
+    ),
+    f("level", Ty::Number { min: 0.0, max: 24.0 }, "0", "Each playing is up to so many decibels quieter."),
+];
+
+/// How a layer or a moment follows the numbers. Everything it says is multiplied together.
+pub const EVENT_SHAPE: &[Field] = &[
+    f(
+        "fade",
+        Ty::Table("{ by = \"rpm\", from = { a, b }, to = { c, d } }, or a list of them"),
+        "",
+        "Comes in while the number goes from `a` to `b`, goes out while it goes from `c` to `d`; `from` or `to` may be left out. Two layers that share a stretch - one's `to`, the other's `from` - are together as loud all the way across.",
+    ),
+    f("gain", Ty::Table("a number, a curve, or a list of curves"), "1", "How loud, 1 as recorded."),
+    f("pitch", Ty::Table("a number, a curve, or a list of curves"), "1", "How fast, 1 as recorded."),
 ];

@@ -7,6 +7,7 @@ use std::path::Path;
 use gz_base::{RelPath, Rev};
 use gz_project::asset_kind::MediaKind;
 
+use crate::event::SoundEvent;
 use crate::files;
 use crate::kind;
 use crate::model::ModelAsset;
@@ -44,7 +45,8 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// Whether the build publishes it: a texture, a sound, a dynamic model - read, not excluded.
+    /// Whether the build publishes it: a texture, a sound, a sound event, a dynamic model - read, not
+    /// excluded.
     #[must_use]
     pub fn ships(&self) -> bool {
         !self.excluded && self.error.is_none() && (self.kind != MediaKind::Model || self.dynamic)
@@ -254,6 +256,7 @@ pub fn entry(root: &Path, rel: &RelPath, module: &str, excluded: bool) -> Entry 
             let s = SoundAsset::from_value(&value).0;
             (s.name, s.source)
         }
+        MediaKind::SoundEvent => (SoundEvent::from_value(&value).0.name, None),
     };
     e.name = files::published_name(name.as_deref(), rel.as_str(), module);
     e.key = name_key(&e.name);

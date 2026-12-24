@@ -83,8 +83,12 @@ pub mod words {
     pub const SCREEN_RULES: &str = "screen-rules";
     /// It shows a level of the game behind the main menu (a screen's `world`).
     pub const MENU_WORLDS: &str = "menu-worlds";
+    /// It takes the ways over a gap of a level's `overlay.things` (`[link:]`).
+    pub const LEVEL_LINKS: &str = "level-links";
+    /// It plays the sound events of a module (`*.sndevent` under `gamedata\sounds`).
+    pub const SOUND_EVENTS: &str = "sound-events";
     /// Every word the editor knows, in the order above.
-    pub const ALL: [&str; 10] = [
+    pub const ALL: [&str; 12] = [
         IN_PLACE,
         LONG_PATHS,
         LEVEL_PIECES,
@@ -95,6 +99,8 @@ pub mod words {
         LEVEL_MODELS,
         SCREEN_RULES,
         MENU_WORLDS,
+        LEVEL_LINKS,
+        SOUND_EVENTS,
     ];
 }
 
@@ -258,7 +264,7 @@ mod tests {
         assert!(!game_states(&dir, &P, words::AI_EDITS));
         assert_eq!(game_version(&dir, &P).as_deref(), Some("1.7.3"));
         assert!(!game_states(&dir.join("none"), &P, words::ASSET_DESCRIPTIONS));
-        assert_eq!(words::ALL.len(), 10);
+        assert_eq!(words::ALL.len(), 12);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

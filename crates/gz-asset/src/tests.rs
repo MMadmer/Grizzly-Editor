@@ -57,6 +57,15 @@ fn test_kind() -> Arc<KindOps> {
     Arc::new(k)
 }
 
+#[test]
+fn a_kind_goes_by_its_name_its_extension_and_its_header_key() {
+    let event = KindOps::of(gz_project::AssetKind::SoundEvent);
+    for word in ["sound event", "Sound Event", "sound_event", ".sndevent", "sndevent"] {
+        assert!(event.named(word), "{word}");
+    }
+    assert!(!event.named("sound") && !KindOps::of(gz_project::AssetKind::Sound).named("sound_event"));
+}
+
 fn read(text: &str) -> Result<crate::AssetFile, crate::ReadFailure> {
     read_text(&test_kind(), RelPath::new("a/x.testasset").unwrap(), PathBuf::new(), text, &[("nq", "quest")])
 }

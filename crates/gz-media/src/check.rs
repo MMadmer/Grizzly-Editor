@@ -21,6 +21,8 @@
 //! | `M118` | the `.thm` beside a texture's picture says to the game what the asset does not (warning) |
 //! | `M119` | a shader of a level's geometry on a dynamic model (warning) |
 //! | `M120` | a bus the game's mix does not have (warning) |
+//! | `M121` | a sound of a sound event nobody has (warning) |
+//! | `M122` | what the game leaves out of a sound event: a row that says too little, a layer past the eighth |
 
 use std::path::Path;
 use std::sync::Arc;
@@ -31,6 +33,7 @@ use gz_editor::Editor;
 use gz_luadata::Seg;
 use gz_project::asset_kind::MediaKind;
 
+use crate::event::SoundEvent;
 use crate::index::Index;
 use crate::model::ModelAsset;
 use crate::read::{Issue, name_key};
@@ -52,6 +55,7 @@ pub const WRAPPED_TWICE: &str = "M117";
 pub const STALE_THM: &str = "M118";
 pub const LEVEL_SHADER: &str = "M119";
 pub const NO_BUS: &str = "M120";
+pub const NO_SOUND: &str = "M121";
 
 fn problem(i: &Issue) -> Problem {
     Problem::new(i.code, i.severity, i.message.clone())
@@ -104,6 +108,7 @@ pub fn issues(
         MediaKind::Model => ModelAsset::from_value(value).1,
         MediaKind::Texture => TextureAsset::from_value(value).1,
         MediaKind::Sound => SoundAsset::from_value(value).1,
+        MediaKind::SoundEvent => SoundEvent::from_value(value).1,
     };
     // one name, two assets: on both
     if let Some(me) = index.at(rel).filter(|e| !e.excluded) {
@@ -380,6 +385,21 @@ pub fn issues(
                 out.extend(streamer_issues(root, index, game, &asset));
             }
         },
+        MediaKind::SoundEvent => {
+            let event = SoundEvent::from_value(value).0;
+            out.extend(bus_issue(game, event.bus.as_deref()));
+            for (path, name) in event.sounds {
+                if crate::sound::mark(root, index, game, &name) == crate::sound::Mark::Missing {
+                    out.push(warn(
+                        NO_SOUND,
+                        path,
+                        format!(
+                            "the sound '{name}' is nobody's: no sound asset of the project, not the game's"
+                        ),
+                    ));
+                }
+            }
+        }
     }
     out
 }

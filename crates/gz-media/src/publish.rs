@@ -5,6 +5,7 @@
 //! ```text
 //! texture   gamedata\textures\<name>.dds  (+ <name>_bump.dds, <name>_bump#.dds)  + <name>.texasset
 //! sound     gamedata\sounds\<name>.ogg                                         + <name>.sndasset
+//! event     gamedata\sounds\<name>.sndevent: the text alone
 //! dynamic   gamedata\meshes\<name>.ogf    (+ <name>.omf with motions)          + <name>.meshasset
 //! ```
 //!
@@ -16,7 +17,8 @@
 //! What is the game's data already is published as it is, never made again: a texture over a
 //! `.dds` (with its `#` companion), a sound whose `.ogg` says the parameters the asset says, a
 //! dynamic model over a compiled one the asset changes nothing of. A texture over a texture of
-//! the game (`source = "game:..."`) publishes its description alone.
+//! the game (`source = "game:..."`) publishes its description alone, and so does a sound event: the
+//! sounds it is made of are published by their own assets.
 
 use std::path::{Path, PathBuf};
 
@@ -67,15 +69,18 @@ fn folder(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Model => "gamedata\\meshes",
         MediaKind::Texture => "gamedata\\textures",
-        MediaKind::Sound => "gamedata\\sounds",
+        MediaKind::Sound | MediaKind::SoundEvent => "gamedata\\sounds",
     }
 }
 
-fn data_ext(kind: MediaKind) -> &'static str {
-    match kind {
-        MediaKind::Model => "ogf",
-        MediaKind::Texture => "dds",
-        MediaKind::Sound => "ogg",
+/// The extension of the data an asset is published with; `None` for a description alone: a
+/// texture of the game, whose picture is the game's, and a sound event.
+fn data_ext(e: &Entry) -> Option<&'static str> {
+    match e.kind {
+        MediaKind::Model => Some("ogf"),
+        MediaKind::Texture => e.game.is_none().then_some("dds"),
+        MediaKind::Sound => Some("ogg"),
+        MediaKind::SoundEvent => None,
     }
 }
 
@@ -84,11 +89,9 @@ fn data_ext(kind: MediaKind) -> &'static str {
 #[must_use]
 pub fn paths_of(e: &Entry) -> Vec<String> {
     let base = format!("{}\\{}", folder(e.kind), e.name);
-    // a description of a texture of the game: the picture is the game's
-    if e.kind == MediaKind::Texture && e.game.is_some() {
-        return vec![format!("{base}{}", e.kind.extension())];
-    }
-    let mut out = vec![format!("{base}.{}", data_ext(e.kind))];
+    let text = format!("{base}{}", e.kind.extension());
+    let Some(ext) = data_ext(e) else { return vec![text] };
+    let mut out = vec![format!("{base}.{ext}")];
     if e.kind == MediaKind::Texture && e.companion.is_some() {
         out.push(format!("{base}#.dds"));
     }
@@ -96,7 +99,7 @@ pub fn paths_of(e: &Entry) -> Vec<String> {
         out.push(format!("{base}_bump.dds"));
         out.push(format!("{base}_bump#.dds"));
     }
-    out.push(format!("{base}{}", e.kind.extension()));
+    out.push(text);
     out
 }
 
@@ -282,7 +285,8 @@ fn bake(root: &Path, e: &Entry, game: &resolve::GameModel, hits: &mut usize) -> 
     let mut out = Vec::new();
     let mut shipped = None;
     match e.kind {
-        // the description alone: the game's picture is the game's
+        // the description alone
+        MediaKind::SoundEvent => {}
         MediaKind::Texture if e.game.is_some() => {}
         MediaKind::Texture => {
             let (asset, source, _) = resolve::texture_source(root, rel).map_err(|f| f.to_string())?;

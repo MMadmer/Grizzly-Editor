@@ -55,7 +55,9 @@ impl CodeLang {
         match ext.trim_start_matches('.').to_ascii_lowercase().as_str() {
             "script" | "lua" | "s" => Self::Lua,
             "nqasset" | "behasset" | "pdaasset" | "npcasset" | "itemasset" | "tradeasset" | "lootasset"
-            | "recipeasset" | "meshasset" | "texasset" | "sndasset" | "scene" | "grizzly" => Self::LuaData,
+            | "recipeasset" | "meshasset" | "texasset" | "sndasset" | "sndevent" | "scene" | "grizzly" => {
+                Self::LuaData
+            }
             "ltx" | "ltxp" | "ini" | "cfg" => Self::Ltx,
             "xml" | "xmlp" | "html" | "htm" | "svg" => Self::Xml,
             "md" | "markdown" => Self::Markdown,

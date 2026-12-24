@@ -17,7 +17,7 @@ use crate::rules;
 pub const FILE: &str = "AGENTS.md";
 
 /// The kinds the page counts: extension, what the author calls several.
-const KINDS: [(&str, &str); 14] = [
+const KINDS: [(&str, &str); 15] = [
     (".nqasset", "Quests"),
     (".behasset", "Behaviour graphs"),
     (".npcasset", "Characters"),
@@ -32,6 +32,7 @@ const KINDS: [(&str, &str); 14] = [
     (".meshasset", "Models"),
     (".texasset", "Textures"),
     (".sndasset", "Sounds"),
+    (".sndevent", "Sound events"),
 ];
 
 /// What the page says about the project's files: per kind, how many and in which folders.
@@ -194,7 +195,10 @@ pub fn text(root: &Path, file_name: &str, id: &str) -> String {
         "section - the module's characters and items are `<module>_<id>`. Models, textures and sounds are `.meshasset`,",
     );
     line(
-        "`.texasset` and `.sndasset` beside their sources (`source = \"game:<model>.ogf\"` dresses a model of the game). Never",
+        "`.texasset` and `.sndasset` beside their sources (`source = \"game:<model>.ogf\"` dresses a model of the game);",
+    );
+    line(
+        "a sound event (`.sndevent`: loops and moments, `reference 'sound event'`) names sounds and has no source. Never",
     );
     line(
         "write a coordinate from memory: `shot.map` (a map from above), `scene.query` (the ground, heights, rays,",

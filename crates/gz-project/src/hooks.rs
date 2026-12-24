@@ -166,11 +166,12 @@ pub enum TemplateKind {
     Model,
     Texture,
     Sound,
+    SoundEvent,
 }
 
 impl TemplateKind {
     /// `quest`, `behaviour`, `character`, `pda`, `item`, `trader`, `loot`, `recipes`, `model`,
-    /// `texture` or `sound`, any case.
+    /// `texture`, `sound` or `sound_event`, any case.
     #[must_use]
     pub fn parse(kind: &str) -> Option<Self> {
         [
@@ -185,6 +186,7 @@ impl TemplateKind {
             Self::Model,
             Self::Texture,
             Self::Sound,
+            Self::SoundEvent,
         ]
         .into_iter()
         .find(|k| k.key().eq_ignore_ascii_case(kind))
@@ -204,6 +206,7 @@ impl TemplateKind {
             Self::Model => "model",
             Self::Texture => "texture",
             Self::Sound => "sound",
+            Self::SoundEvent => "sound_event",
         }
     }
 
@@ -222,6 +225,7 @@ impl TemplateKind {
             Self::Model => ("NewModel", ".meshasset"),
             Self::Texture => ("NewTexture", ".texasset"),
             Self::Sound => ("NewSound", ".sndasset"),
+            Self::SoundEvent => ("NewSoundEvent", ".sndevent"),
         };
         if n <= 1 { format!("{base}{ext}") } else { format!("{base}{n}{ext}") }
     }
@@ -241,6 +245,7 @@ impl TemplateKind {
             Self::Model => "model",
             Self::Texture => "texture",
             Self::Sound => "sound",
+            Self::SoundEvent => "sound event",
         }
     }
 
@@ -259,6 +264,7 @@ impl TemplateKind {
             Self::Model => "Too many unnamed models here.",
             Self::Texture => "Too many unnamed textures here.",
             Self::Sound => "Too many unnamed sounds here.",
+            Self::SoundEvent => "Too many unnamed sound events here.",
         }
     }
 }

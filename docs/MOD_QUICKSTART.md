@@ -354,7 +354,8 @@ caves), sculpted in the Sculpt mode and dug in the game. **Models, textures and 
 `.meshasset`, `.texasset` and `.sndasset` files beside their sources (`asset.import` brings a glTF, an OBJ, a
 picture or a sound in; a model's `parts` are a blockout); a scene object names a model asset by its path, and the
 module build publishes the media - `textures\<name>.dds`, `sounds\<name>.ogg`, a dynamic model's `.ogf` - beside a
-copy of the asset the game reads. `docs/LEVEL_DESIGN.md` is the whole loop, with a worked example.
+copy of the asset the game reads. A **sound event** (`.sndevent`) is text alone: loops and moments of a thing that
+changes while it sounds. `docs/LEVEL_DESIGN.md` is the whole loop, with a worked example.
 
 These write into the project. The next build ships them.
 

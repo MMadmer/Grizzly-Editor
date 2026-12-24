@@ -69,10 +69,10 @@ pub const PANEL_ID: &str = "content_browser";
 /// - `kind`: for what is placed in a level, the `scene.place` kind - `object` (a model asset
 ///   too), `group`, `sound` (a sound asset too), `particles`, `spawn`; otherwise `texture` (a
 ///   texture asset too), `model`, `scene`, `folder`, one of the editor's own kinds (`quest`,
-///   `behaviour`, `character`, `character_template`, `pda`) or `file`.
+///   `behaviour`, `character`, `character_template`, `pda`, `sound_event`) or `file`.
 /// - `path`: an object or a group by its file - below the library's `rawdata\objects` /
 ///   `rawdata\groups`, or project-relative - with its extension (a model asset by its project
-///   path); a texture or a sound asset by the name it publishes; a sound or a particle effect by its
+///   path); a texture, a sound asset or a sound event by the name it publishes; a sound or a particle effect by its
 ///   reference (`ambient\wind`); a spawn by its section; a texture by its name below `textures`
 ///   without the extension; anything else by its path in its source (project-relative,
 ///   backslashes).
@@ -100,7 +100,7 @@ pub fn payload_of(cat: &catalog::Catalog, path: &str, folder: bool) -> Asset {
             let ext = icons::extension(&lower).unwrap_or("").to_owned();
             if let Some(kind) = item.and_then(|f| f.asset) {
                 use gz_project::AssetKind as K;
-                // a texture and a sound go by the name the game knows them by
+                // a texture, a sound and a sound event go by the name the game knows them by
                 let published = || item.and_then(|f| f.published.as_deref()).unwrap_or(&stem).to_owned();
                 match kind {
                     K::Quest => ("quest", path.to_owned()),
@@ -116,6 +116,7 @@ pub fn payload_of(cat: &catalog::Catalog, path: &str, folder: bool) -> Asset {
                     K::Model => ("object", path.to_owned()),
                     K::Texture => ("texture", published()),
                     K::Sound => ("sound", published()),
+                    K::SoundEvent => ("sound_event", published()),
                     K::Project => ("project", path.to_owned()),
                 }
             } else if ext == ".object" && lower.starts_with("rawdata\\objects\\") {
