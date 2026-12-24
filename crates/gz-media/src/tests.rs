@@ -1138,7 +1138,7 @@ fn a_sound_event_ships_as_its_text_and_names_sounds_somebody_has() {
         said.iter().map(|i| (i.code, i.severity, gz_luadata::path::show(&i.path))).collect::<Vec<_>>()
     };
     let bus = ("M120", Severity::Warning, "bus".to_owned());
-    assert_eq!(of(&GameLists::default()), [bus.clone()]);
+    assert_eq!(of(&GameLists::default()), std::slice::from_ref(&bus));
     let linked = GameLists { linked: true, ..GameLists::default() };
     assert_eq!(of(&linked), [bus, ("M121", Severity::Warning, "layers[1].sound".to_owned())]);
 }
