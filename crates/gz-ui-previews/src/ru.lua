@@ -466,6 +466,9 @@ return {
   { "Beyond this distance it is not heard, metres.", "Дальше этого расстояния его не слышно, метры." },
   { "Its base volume.", "Его базовая громкость." },
   { "How far NPCs hear it, metres.", "На каком расстоянии его слышат NPC, метры." },
+  { "Bus", "Шина" },
+  { "its name and type tell", "по имени и типу звука" },
+  { "The bus of the game's mix it goes to: which volume of the player's it follows and what it steps back for.", "Шина микса игры, на которую идёт звук: какой громкости игрока он следует и чему уступает." },
   { "The Vorbis quality a `.wav` source is encoded with.", "Качество Vorbis, с которым кодируется исходный `.wav`." },
   { "Copyrighted", "Авторское право" },
   { "Not played while the game's streamer mode is on.", "Не играет, пока в игре включён режим стримера." },
@@ -483,6 +486,9 @@ return {
   { "`streamer` names what plays instead of a copyrighted sound, and this sound is not marked `copyrighted = true`: '{name}' never plays for it", "`streamer` указывает, что играет вместо защищённого звука, но этот звук не отмечен `copyrighted = true`: «{name}» никогда не играет вместо него" },
   { "the replacement '{name}' is copyrighted itself: the streamer mode keeps it from playing too - pick a sound without the mark", "замена «{name}» сама защищена авторским правом: режим стримера не даст играть и ей — выберите звук без этой отметки" },
   { "the replacement '{name}' is nobody's sound: no sound asset of the project publishes it and the linked game has none of that name", "замена «{name}» — ничей звук: его не публикует ни один звуковой ассет проекта, и в связанной игре звука с таким именем нет" },
+
+  -- what the check of a sound asset says of its bus
+  { "the game's mix has no bus '{bus}': unless a module adds it, the key does nothing (the game's own: {list})", "в миксе игры нет шины «{bus}»: если её не добавляет модуль, ключ ни на что не влияет (собственные шины игры: {list})" },
 
   -- terms that read the same in Russian
   { "sRGB", "sRGB" },

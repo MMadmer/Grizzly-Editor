@@ -924,7 +924,12 @@ fn row(
                     let all = words(list);
                     let items: Vec<PickItem> = all.iter().map(|w| PickItem::new(*w, Tx::raw(*w))).collect();
                     let now = l.get(f.key).map(shown).unwrap_or_default();
-                    let shown_tx = if now.is_empty() { Tx::raw(hint.clone()) } else { Tx::raw(now.clone()) };
+                    // a default that is no word of the list is a sentence of the editor's
+                    let shown_tx = match (now.is_empty(), all.contains(&hint.as_str())) {
+                        (true, false) => Tx::ui(hint.clone()),
+                        (true, true) => Tx::raw(hint.clone()),
+                        (false, _) => Tx::raw(now.clone()),
+                    };
                     let picked = Combo::new(("gz-ui-previews.sound_words", f.key), shown_tx)
                         .placeholder(now.is_empty())
                         .show(
@@ -1124,6 +1129,7 @@ mod tests {
         assert_eq!(hint_of(key("name"), &l), "od\\rain");
         assert_eq!(hint_of(key("source"), &l), "rain.ogg");
         assert_eq!(hint_of(key("type"), &l), "no_sound");
+        assert_eq!(hint_of(key("bus"), &l), "its name and type tell");
         l.value = gz_luadata::parse("return { snd = 1, max_distance = 50 }").unwrap();
         assert_eq!(hint_of(key("ai_distance"), &l), "50");
         assert_eq!(typed_value(key("volume"), "20").unwrap(), Some(Value::from(10.0)));

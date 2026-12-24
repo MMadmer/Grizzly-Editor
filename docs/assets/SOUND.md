@@ -28,6 +28,7 @@ return {
 | `max_distance` | number, 0.1 to 1000000 | 300 | Beyond this distance it is not heard, metres. |
 | `volume` | number, 0 to 10 | 1 | Its base volume. |
 | `ai_distance` | number, 0.1 to 1000000 | `max_distance` | How far NPCs hear it, metres. |
+| `bus` | `"voices"` `"radio"` `"interface"` `"weapons"` `"body"` `"inner"` `"creatures"` `"surfaces"` `"ambience"` `"score"` `"vehicles"` `"world"` | its name and type tell | The bus of the game's mix it goes to: which volume of the player's it follows and what it steps back for. A module that adds a bus to the mix (`configs\dead_air_x64_sound_mix.ltx`) names it the same way; a game older than the key passes it by. |
 | `quality` | number, -0.1 to 1 | 0 | The Vorbis quality a `.wav` source is encoded with. |
 | `copyrighted` | boolean | false | A recording that may not be streamed: the game does not play it while its streamer mode is on. |
 | `streamer` | string (a game name) | none: nothing plays | What plays in its place while the streamer mode is on, by its game name: a sound that is not copyrighted itself - a sound asset's `name` without `copyrighted`, or a sound of the game its own list (`configs\dead_air_x64_sound_rights.ltx`) does not name. Only for a copyrighted sound. |
@@ -55,3 +56,4 @@ return {
 | `M117` | error | Two assets over one file (on both): a file has one asset, which says where it ships. |
 | `M118` | warning | The `.thm` beside a texture's picture says to the game what the asset does not: the game reads the asset, and the `.thm` ships no more - remove it, or say it in the asset. |
 | `M119` | warning | A shader of a level's geometry (lit by lightmaps or by its vertices) on a dynamic model: the game draws such a surface flat and pale - name a shader for models (`models\model`). |
+| `M120` | warning | A `bus` the game's mix does not have: unless a module adds it, the key does nothing. |

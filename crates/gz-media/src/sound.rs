@@ -16,6 +16,9 @@ pub struct SoundAsset {
     pub max_distance: Option<f64>,
     pub volume: Option<f64>,
     pub ai_distance: Option<f64>,
+    /// The bus of the game's mix it goes to, as written: one of [`fields::BUSES`], or one a module
+    /// adds.
+    pub bus: Option<String>,
     /// [`fields::SOUND_TYPES`].
     pub ty: Option<u32>,
     pub quality: Option<f64>,
@@ -36,6 +39,7 @@ impl SoundAsset {
             max_distance: read::number(&mut cx, v, SOUND, "max_distance"),
             volume: read::number(&mut cx, v, SOUND, "volume"),
             ai_distance: read::number(&mut cx, v, SOUND, "ai_distance"),
+            bus: read::text(&mut cx, v, "bus").filter(|s| !s.trim().is_empty()),
             ty: read::word_set(&mut cx, v, SOUND, "type"),
             quality: read::number(&mut cx, v, SOUND, "quality"),
             copyrighted: read::boolean(&mut cx, v, "copyrighted"),
@@ -78,6 +82,7 @@ impl SoundAsset {
             max_distance: some(t.max_dist, d.max_dist),
             volume: some(t.base_volume, d.base_volume),
             ai_distance: some(t.max_ai_dist, t.max_dist),
+            bus: None,
             ty: (t.game_type != d.game_type).then_some(t.game_type),
             quality: some(t.quality, d.quality),
             copyrighted: None,
@@ -97,6 +102,7 @@ impl SoundAsset {
                 "max_distance" => self.max_distance.map(Value::from),
                 "volume" => self.volume.map(Value::from),
                 "ai_distance" => self.ai_distance.map(Value::from),
+                "bus" => self.bus.clone().map(Value::from),
                 // one word where one stands for it, else the words of its bits
                 "type" => self.ty.map(|n| match fields::words_of(fields::SOUND_TYPES, n).as_slice() {
                     [one] => Value::from(*one),
@@ -116,6 +122,42 @@ impl SoundAsset {
         }
         top
     }
+}
+
+// ---- the mix -----------------------------------------------------------------------------------
+
+/// The one table of the game's mix (the game's `docs/dead-air/SOUND.md`, "The mix").
+pub const MIX_FILE: &str = "configs\\dead_air_x64_sound_mix.ltx";
+
+/// The two buses that are always there: the player's volume of sounds and of music.
+const ROOT_BUSES: [&str; 2] = ["effects", "music"];
+
+/// The buses a mix table lists (`buses` of its `[mix]`), lower case, in its order.
+#[must_use]
+pub fn parse_buses(text: &str) -> Vec<String> {
+    let mut inside = false;
+    for raw in text.lines() {
+        let line = raw.split(';').next().unwrap_or("").trim();
+        if let Some(rest) = line.strip_prefix('[') {
+            inside = rest.split(']').next().is_some_and(|name| name.trim().eq_ignore_ascii_case("mix"));
+        } else if inside
+            && let Some((key, list)) = line.split_once('=')
+            && key.trim().eq_ignore_ascii_case("buses")
+        {
+            return list.split(',').map(|b| b.trim().to_lowercase()).filter(|b| !b.is_empty()).collect();
+        }
+    }
+    Vec::new()
+}
+
+/// Whether the mix has a bus of this name: one of the game's own words, or one the linked game's
+/// table lists.
+#[must_use]
+pub fn has_bus(game: &crate::service::GameLists, bus: &str) -> bool {
+    let bus = bus.trim();
+    fields::value_of(fields::BUSES, bus).is_some()
+        || ROOT_BUSES.iter().any(|b| b.eq_ignore_ascii_case(bus))
+        || game.buses.iter().any(|b| b.eq_ignore_ascii_case(bus))
 }
 
 // ---- the streamer mode -------------------------------------------------------------------------

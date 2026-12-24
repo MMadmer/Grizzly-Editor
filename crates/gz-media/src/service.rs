@@ -44,6 +44,9 @@ pub struct GameLists {
     /// The game's own list of copyrighted sounds ([`crate::sound::RIGHTS_FILE`]): names and masks,
     /// keyed by [`name_key`], with what plays instead. Empty when the game has no such file.
     pub rights: Vec<crate::sound::Right>,
+    /// The buses of the game's mix ([`crate::sound::MIX_FILE`]), lower case. Empty when the game has
+    /// no such file.
+    pub buses: Vec<String>,
     pub files: Option<Arc<GameFiles>>,
 }
 
@@ -307,8 +310,14 @@ impl Media {
                     .map(str::to_lowercase)
                     .collect();
                 (
-                    ["shaders.xr", "shaders_xrlc.xr", "gamemtl.xr", crate::sound::RIGHTS_FILE]
-                        .map(|n| f.read(n).ok()),
+                    [
+                        "shaders.xr",
+                        "shaders_xrlc.xr",
+                        "gamemtl.xr",
+                        crate::sound::RIGHTS_FILE,
+                        crate::sound::MIX_FILE,
+                    ]
+                    .map(|n| f.read(n).ok()),
                     scripts,
                 )
             })
@@ -317,7 +326,7 @@ impl Media {
             .fresh(&(), rev, move || {
                 let lower =
                     |v: Vec<String>| v.into_iter().map(|s| s.to_lowercase()).collect::<FxHashSet<_>>();
-                let [sh, xrlc, mtl, rights] = read;
+                let [sh, xrlc, mtl, rights, mix] = read;
                 let materials = mtl.and_then(|b| gz_fmt_xr::GameMaterials::read(&b).ok());
                 let library = sh.and_then(|b| gz_fmt_xr::Shaders::read(&b).ok());
                 let names = |level: bool| {
@@ -363,6 +372,9 @@ impl Media {
                     // the game's own text, cp1251 where it is not ASCII
                     rights: rights
                         .map(|b| crate::sound::parse_rights(&gz_base::text::cp1251_to_utf8(&b)))
+                        .unwrap_or_default(),
+                    buses: mix
+                        .map(|b| crate::sound::parse_buses(&gz_base::text::cp1251_to_utf8(&b)))
                         .unwrap_or_default(),
                     files: Some(files),
                 }

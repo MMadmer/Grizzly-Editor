@@ -20,6 +20,7 @@
 //! | `M117` | two assets over one file (on both) |
 //! | `M118` | the `.thm` beside a texture's picture says to the game what the asset does not (warning) |
 //! | `M119` | a shader of a level's geometry on a dynamic model (warning) |
+//! | `M120` | a bus the game's mix does not have (warning) |
 
 use std::path::Path;
 use std::sync::Arc;
@@ -50,6 +51,7 @@ pub const STREAMER_MISSING: &str = "M116";
 pub const WRAPPED_TWICE: &str = "M117";
 pub const STALE_THM: &str = "M118";
 pub const LEVEL_SHADER: &str = "M119";
+pub const NO_BUS: &str = "M120";
 
 fn problem(i: &Issue) -> Problem {
     Problem::new(i.code, i.severity, i.message.clone())
@@ -374,6 +376,7 @@ pub fn issues(
                         source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     out.push(Issue::new(resolve::UNREADABLE, Severity::Error, at, format!("{name}: {e}")));
                 }
+                out.extend(bus_issue(game, asset.bus.as_deref()));
                 out.extend(streamer_issues(root, index, game, &asset));
             }
         },
@@ -473,6 +476,24 @@ fn texture_facts(
     }
     let t = resolve::texture(root, rel, name)?;
     Ok(TextureFacts { asset: t.asset, as_is: false })
+}
+
+/// The problem of a `bus` the mix does not have (`M120`), at the key. A warning: a module may bring
+/// a bus of its own, and the game goes on without one it does not find.
+fn bus_issue(game: &GameLists, bus: Option<&str>) -> Option<Issue> {
+    let bus = bus?;
+    (!crate::sound::has_bus(game, bus)).then(|| {
+        let known: Vec<&str> = crate::fields::BUSES.iter().map(|(w, _)| *w).collect();
+        Issue::new(
+            NO_BUS,
+            Severity::Warning,
+            vec![Seg::key("bus")],
+            format!(
+                "the game's mix has no bus '{bus}': unless a module adds it, the key does nothing (the game's own: {})",
+                known.join(", ")
+            ),
+        )
+    })
 }
 
 /// The problems of a sound's replacement in the streamer mode, at its `streamer` key: one on a

@@ -523,6 +523,7 @@ fn game(textures: bool) -> GameLists {
         materials: ["default".to_owned()].into_iter().collect(),
         dynamic_materials: Default::default(),
         rights: Vec::new(),
+        buses: Vec::new(),
         files: None,
     }
 }
@@ -951,6 +952,40 @@ fn a_copyrighted_sound_names_a_free_replacement_and_the_game_list_reads_its_mask
     assert_eq!((f.mark, f.instead.as_str()), (crate::sound::Mark::Free, ""));
     assert_eq!(crate::sound::facts(&d.0, &index, &lone, "nobody\\x").mark, crate::sound::Mark::Missing);
     assert_eq!(crate::sound::facts(&d.0, &index, &game(false), "nobody\\x").mark, crate::sound::Mark::Free);
+}
+
+#[test]
+fn a_sound_names_its_bus_and_one_the_mix_lacks_is_said() {
+    let mix = "; the mix\r\n[mix]\r\n; a bus after the one it belongs to\r\nbuses   = voices, Drones ; two\r\nrest = world\r\n[bus_voices]\r\nbuses = nothing\r\n";
+    let buses = crate::sound::parse_buses(mix);
+    assert_eq!(buses, ["voices", "drones"]);
+    assert!(crate::sound::parse_buses("[other]\nbuses = a\n").is_empty());
+    let lists = GameLists { buses, ..GameLists::default() };
+    let none = GameLists::default();
+    // the game's own words and its two roots without a game, a bus of the linked game's table with it
+    for bus in ["vehicles", "Voices", "effects", "music"] {
+        assert!(crate::sound::has_bus(&none, bus), "{bus}");
+    }
+    assert!(crate::sound::has_bus(&lists, "drones") && !crate::sound::has_bus(&none, "drones"));
+
+    let v = gz_luadata::parse("return { snd = 1, bus = \"vehicles\" }").unwrap();
+    let (a, issues) = SoundAsset::from_value(&v);
+    assert!(issues.is_empty() && a.bus.as_deref() == Some("vehicles"), "{issues:?}");
+    assert!(write_asset("", &a.to_table()).contains("bus = \"vehicles\""));
+    let bad = gz_luadata::parse("return { snd = 1, bus = 3 }").unwrap();
+    assert_eq!(codes(&SoundAsset::from_value(&bad).1), ["M109"]);
+
+    let d = Dir::new("bus");
+    d.put("mod.ltx", "[module]\nid = od\n");
+    d.put("s/hum.wav", wav());
+    d.put("s/hum.sndasset", "return { snd = 1, bus = \"drones\" }\n");
+    let index = index::scan(&d.0);
+    let of = |game: &GameLists| issues_of(&d, "s/hum.sndasset", MediaKind::Sound, &index, game);
+    assert!(of(&lists).is_empty());
+    let said = of(&none);
+    assert_eq!(codes(&said), ["M120"]);
+    assert_eq!(said[0].severity, Severity::Warning);
+    assert_eq!(gz_luadata::path::show(&said[0].path), "bus");
 }
 
 #[test]

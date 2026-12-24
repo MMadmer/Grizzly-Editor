@@ -209,6 +209,23 @@ pub const DETAIL_ON: &[(&str, u32)] = &[("none", 0), ("diffuse", 1), ("bump", 2)
 /// What a bump source holds.
 pub const BUMP_FROM: &[(&str, u32)] = &[("height", 0), ("normal", 1)];
 
+/// The buses of the game's mix (its `configs\dead_air_x64_sound_mix.ltx`), in its order: whose
+/// volume of the player's a sound follows and what it steps back for. A module may add one.
+pub const BUSES: &[(&str, u32)] = &[
+    ("voices", 0),
+    ("radio", 1),
+    ("interface", 2),
+    ("weapons", 3),
+    ("body", 4),
+    ("inner", 5),
+    ("creatures", 6),
+    ("surfaces", 7),
+    ("ambience", 8),
+    ("score", 9),
+    ("vehicles", 10),
+    ("world", 11),
+];
+
 /// The game's sound types, by the game's own names (its `SOUND_TYPE_` list without the prefix,
 /// in lower case): what NPCs make of a sound. The whole kinds first - a value is named by the
 /// first word that stands for it -, then the single bits they are made of.
@@ -628,6 +645,14 @@ pub const SOUND: &[Field] = &[
     )
     .titled("NPCs Hear It Within")
     .unit("m"),
+    f(
+        "bus",
+        Ty::Words(BUSES),
+        "its name and type tell",
+        "The bus of the game's mix it goes to: which volume of the player's it follows and what it steps back for. A module that adds a bus to the mix (`configs\\dead_air_x64_sound_mix.ltx`) names it the same way; a game older than the key passes it by.",
+    )
+    .titled("Bus")
+    .tip("The bus of the game's mix it goes to: which volume of the player's it follows and what it steps back for."),
     f(
         "quality",
         Ty::Number { min: -0.1, max: 1.0 },
