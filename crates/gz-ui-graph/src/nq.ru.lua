@@ -634,7 +634,7 @@ return {
   { "'{name}' must be a string.", "«{name}» должен быть строкой." },
   { "'{name}' names no global variable.", "«{name}» не называет глобальную переменную." },
   { "Global variable '{s}' is not declared in mod.ltx [vars] - add it under Global in the Variables.", "Глобальная переменная «{s}» не объявлена в [vars] mod.ltx — добавьте её в разделе «Глобальные» панели переменных." },
-  { "Playlist '{s}' is not declared in mod.ltx - add it in Mod > Screens & Music, or name another module's as <module>.<playlist>.", "Плейлист «{s}» не объявлен в mod.ltx — добавьте его в «Мод > Экраны и музыка» или назовите плейлист другого модуля как <модуль>.<плейлист>." },
+  { "Playlist '{s}' is not declared in mod.ltx for the radio - add it in Mod > Screens & Music with a `play` that names `radio` (left out, it does), or name another module's as <module>.<playlist>.", "Плейлист «{s}» не объявлен в mod.ltx для радио — добавьте его в «Мод > Экраны и музыка» с ключом `play`, в котором есть `radio` (без ключа плейлист играет по радио), или назовите плейлист другого модуля как <модуль>.<плейлист>." },
   { "'{name}': '{s}' is no playlist: <module>.<playlist>, a playlist of this module by its id, game or off.", "«{name}»: «{s}» — не плейлист: нужен <модуль>.<плейлист>, плейлист этого модуля по его id, game или off." },
   { "'{name}': '{s}' is no playlist: <module>.<playlist> names both.", "«{name}»: «{s}» — не плейлист: в <модуль>.<плейлист> нужны обе части." },
   { "Objective '{s}' names no task.", "Цель «{s}» не называет задачу." },

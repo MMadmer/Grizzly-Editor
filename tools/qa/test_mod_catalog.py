@@ -1094,7 +1094,7 @@ class Run:
               str(release))
         check(card.get("name") == MODULE_NAME and card.get("author") == AUTHOR and card.get("description") == DESCRIPTION and
               card.get("website") == WEBSITE, "D [card] carries name, author, description and website", str(card))
-        check(card.get("mode") == "plain" if self.plain_mode else str(card.get("mode", "")).startswith(("new ", "mode ")),
+        check(card.get("mode") == "plain" if self.plain_mode else str(card.get("mode", "")).startswith(("new ", "mode ", "modes ")),
               "D [card] names the mode", str(card.get("mode")))
         check([t.strip() for t in card.get("tags", "").split(",")] == ["story", "quests"], "D [card] carries the tags",
               str(card.get("tags")))

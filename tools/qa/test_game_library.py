@@ -485,6 +485,17 @@ def run_own_things() -> None:
 
 # ---- F: Base Scenes -------------------------------------------------------------------------------------------------
 
+def scenes_over(level: str) -> list[str]:
+    """The project's scenes that lie over a level of the game: this suite's, and what the project came with."""
+    found = []
+    for folder, _, files in os.walk(CTX.project):
+        for name in files:
+            path = os.path.join(folder, name)
+            if name.endswith(".scene") and 'base = "%s"' % level in qa.read(path):
+                found.append(os.path.relpath(path, CTX.project).replace("\\", "/"))
+    return found
+
+
 def run_base_scenes() -> None:
     saved = cmd("scene.save")
     check(saved.get("ok"), "F the scene is saved before another one opens", short(saved))
@@ -494,7 +505,7 @@ def run_base_scenes() -> None:
     path = (entries.get(LEVEL) or {}).get("path", "game\\%s.scene" % LEVEL)
     opened = cmd("content.view", action="reveal", source="library", kind="base_scenes", path=path, open=True, timeout=900)
     now = cmd("scene.info")
-    check(opened.get("ok") and (now.get("file") or "").replace("\\", "/").endswith(SCENE),
+    check(opened.get("ok") and (now.get("file") or "").replace("\\", "/") in scenes_over(LEVEL),
           "F opening the level the project has a scene over opens that scene", short([opened.get("error"), now.get("file")]))
     # another level: the smallest one there is
     rows = cmd("asset.find", kind="level", limit=200).get("rows", [])

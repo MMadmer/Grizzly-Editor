@@ -122,6 +122,12 @@ impl Span {
     }
 }
 
+/// The files `release` holds as the older release held them: nothing to fetch, and nothing to pack.
+pub(super) fn unchanged(records: &[IndexRecord], release: &Shelf) -> BTreeMap<String, Held> {
+    let same = |r: &IndexRecord| release.files.get(&r.path).filter(|new| new.sha256 == r.sha256).cloned();
+    records.iter().filter_map(|r| Some((r.path.clone(), same(r)?))).collect()
+}
+
 /// The parts of the packages of an older release that hold what `release` has changed since:
 /// all a patch can start from. Neighbours are taken together.
 pub(super) fn spans(packages: &[String], records: Vec<IndexRecord>, release: &Shelf) -> Vec<Span> {
@@ -178,6 +184,7 @@ mod tests {
             let r = IndexRecord { sha256: sha.repeat(64), ..record(path, 1, 0) };
             release.files.insert(path.to_owned(), Held::new(&r, PathBuf::new(), 0));
         }
+        assert_eq!(unchanged(&records, &release).into_keys().collect::<Vec<_>>(), ["same"]);
         let found = spans(&packages, records, &release);
         let shown: Vec<_> = found
             .iter()

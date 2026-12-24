@@ -67,7 +67,7 @@ def until(what, seconds: float = 10.0):
 
 QUEST = """-- The QA quest of the asset suite: a comment the editor keeps.
 return {
-  nq = 1,
+  nq = 2,
   id = "qa_assets",
   title = "Assets",
   nodes = {

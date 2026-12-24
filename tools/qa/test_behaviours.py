@@ -210,7 +210,7 @@ def run(ctx: qa.Run) -> None:
         made = cmd("file.create", kind="behaviour", path="npc")
         check(made.get("ok"), "B file.create makes a behaviour graph", json.dumps(made)[:300])
         made_text = read(made.get("path", "npc/NewBehaviour.behasset"))
-        check(made_text.startswith("return {\n  beh = 1,\n") and "type" not in made_text.split("nodes")[0],
+        check(made_text.startswith("return {\n  beh = 2,\n") and "type" not in made_text.split("nodes")[0],
               "B the header first, no type key, no generated comment", made_text[:160])
         remove(made.get("path", "npc/NewBehaviour.behasset"))
 
@@ -289,7 +289,8 @@ def run(ctx: qa.Run) -> None:
         if c.get("path"):
             # F2 over MCP: the box holds the NAME - the extension is the kind and is not on offer
             box = cmd("content.view", action="rename", path=c["path"]).get("rename") or {}
-            check(box.get("text") == "NewBehaviour" and box.get("select") == len("NewBehaviour"),
+            stem = os.path.splitext(os.path.basename(c["path"].replace("\\", "/")))[0]
+            check(box.get("text") == stem and box.get("select") == len(stem),
                   "E the inline rename box holds the name alone, all of it selected", json.dumps(box))
             cmd("content.view", action="clear")
             check(not cmd("content.view").get("rename"), "E clear closes the box without renaming")

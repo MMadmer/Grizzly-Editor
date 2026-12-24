@@ -33,7 +33,7 @@ use crate::crypto::sha256_hex;
 use crate::format::{self, ASSET_LIMIT, Asset, INDEX_LIMIT, asset_name_ok, index_name, pack_name};
 use crate::package::{Feeder, add_warning, cancelled, hash_file};
 use index::{HEAD, OlderPack, read_head, read_index};
-use shelf::{Shelf, Span, spans};
+use shelf::{Shelf, Span, spans, unchanged};
 use write::Job;
 
 /// A pack holds patches from this many older releases, the newest. Who is further behind goes
@@ -195,13 +195,14 @@ impl Remote<'_> {
             return Err(format!("GitHub answered {status}"));
         }
         let (release, digest) = (release.clone(), index.sha256.clone());
-        let parts = exec
+        let (parts, files) = exec
             .cpu(move || {
                 if !digest.is_empty() && sha256_hex(&text) != digest {
                     return None;
                 }
                 let (packages, records) = format::read_index(std::str::from_utf8(&text).ok()?)?;
-                Some(spans(&packages, records, &release))
+                let files = unchanged(&records, &release);
+                Some((spans(&packages, records, &release), files))
             })
             .await
             .ok_or_else(|| "its file index does not read".to_owned())?;
@@ -218,7 +219,7 @@ impl Remote<'_> {
             .collect();
         let fetched: Vec<(Span, PathBuf)> =
             stream::iter(work).buffer_unordered(FETCHES_AT_ONCE).try_collect().await?;
-        let mut shelf = Shelf { version: version.to_owned(), ..Shelf::default() };
+        let mut shelf = Shelf { version: version.to_owned(), files };
         for (span, file) in &fetched {
             span.shelve(file, &mut shelf);
         }

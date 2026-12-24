@@ -982,7 +982,7 @@ def run_sound(project: str, shots: str | None) -> None:
     picker = s.get("picker") or {}
     names = [r.get("name") for r in picker.get("rows", [])]
     check(s.get("ok") and "copyrighted = true" in read_text(song) and sound_rows(s)["streamer"].get("enabled") is True,
-          "A Copyrighted on: the mark in the file, Plays Instead live", qa.short(s.get("rows")))
+          "A Copyrighted on: the mark in the file, Plays Instead live", qa.short(s))
     check(calm in names and loud not in names and me not in names and picker.get("first") == "Nothing: it is left out",
           "A the picker offers the free sound asset, never a copyrighted one nor the sound itself", qa.short(names[:12]))
     check(not any(str(n).lower().startswith(("music\\radio\\", "radio\\01\\")) for n in names),

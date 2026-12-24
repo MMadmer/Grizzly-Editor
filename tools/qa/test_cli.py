@@ -628,7 +628,7 @@ def manifest_rest(work: str, home: str, project: str) -> None:
     pairs = [
         ("target      = default\r\n", None, ""),
         ("target      = existing\r\nmode        = night\r\n", None, ""),
-        ("target      = new\r\n[provides_mode]\r\nid          = night\r\n", None, ""),
+        ("target      = new\r\n[provides_mode]\r\nid          = qamanifest_night\r\n", None, ""),
         ("target      = any\r\nmode        = *\r\n", None, ""),
         ("target      = any\r\nmode        = night\r\n", "mod.target_any", "target = any with mode = night"),
         ("target      = any\r\n", "mod.target_any", "target = any with no mode"),

@@ -425,6 +425,17 @@ def project_state(pid: str, home_folder: str = "") -> str:
     return os.path.join(home_folder or home(), "projects", pid + ".ltx")
 
 
+def from_library(rel: str, dst: str) -> None:
+    """Brings a file of the editor's library, with the folder of its name beside it, into a project's copy."""
+    guard_project(dst)
+    to = os.path.join(dst, rel)
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    shutil.copyfile(os.path.join(REPO, rel), to)
+    beside = os.path.splitext(rel)[0]
+    if os.path.isdir(os.path.join(REPO, beside)):
+        shutil.copytree(os.path.join(REPO, beside), os.path.join(dst, beside), dirs_exist_ok=True)
+
+
 def copy_project(src: str, dst: str, ignore=(".git", "releases", "temp", "logs", "backup"), trimmed: bool = False,
                  home_folder: str = "") -> str:
     """THE way a suite copies a project: into `dst`, which must lie under the system temp folder; only what a suite
@@ -800,8 +811,9 @@ def suite(title: str, run: Callable[[Run], None], *, doc: str = "", add_args: Ca
     """The main of a suite: reads `--project` (a project to COPY; `project=False` for a suite that needs none),
     `--only`, `--shots` and `--keep` (and what `add_args(parser)` adds), copies the project, calls `run(Run)` and
     ends with `<title>: DONE <passed>/<checks>`. The copy's folder is `copy_name` (a project file is named after
-    it). `requires` are paths the project must hold (the suite says so and
-    stops with 2 otherwise). The exit code is 0 when every check passed."""
+    it). `requires` are paths the project must hold: one it lacks is taken into the copy from the editor's library
+    with the folder of its name (an X-Ray SDK scene), and the suite says so and stops with 2 where that has none
+    either. The exit code is 0 when every check passed."""
     global _STARTED
     _STARTED = True
     atexit.register(_report_wall)
@@ -822,9 +834,10 @@ def suite(title: str, run: Callable[[Run], None], *, doc: str = "", add_args: Ca
         if not os.path.isdir(src):
             print("no such project: " + src)
             return 2
-        for rel in requires:
-            if not os.path.exists(os.path.join(src, rel)):
-                print("the project has no %s, which this suite needs: %s" % (rel, src))
+        lacking = [rel for rel in requires if not os.path.exists(os.path.join(src, rel))]
+        for rel in lacking:
+            if not os.path.exists(os.path.join(REPO, rel)):
+                print("neither the project nor the editor's library has %s, which this suite needs: %s" % (rel, src))
                 return 2
     # a folder of the suite's own: its copy and whatever else it makes goes with it
     work = os.path.realpath(tempfile.mkdtemp(prefix="grizzly_qa_"))
@@ -832,6 +845,8 @@ def suite(title: str, run: Callable[[Run], None], *, doc: str = "", add_args: Ca
         if project:
             copy = os.path.join(work, copy_name)
             copy_project(src, copy, ignore=ignore, trimmed=trimmed)
+            for rel in lacking:
+                from_library(rel, copy)
             print("running against a copy: " + copy, flush=True)
         run(Run(copy, src, work, args))
     except SystemExit:

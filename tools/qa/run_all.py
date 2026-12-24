@@ -38,7 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(REPO, "Intermediate", "qa")
 STATE = os.path.join(OUT, "state.json")
-OD = r"D:\XFinedProjects\DARF-Overnight-Delivery"
+SHOWCASE = r"D:\XFinedProjects\GrizzlyShowcase"
 TEST = r"D:\XFinedProjects\Test"
 # the editor the suites drive: the debug build, or the binary GRIZZLY_QA_EXE names (qa.exe())
 RUST_EXE = os.environ.get("GRIZZLY_QA_EXE") or os.path.join(REPO, "Intermediate", "cargo", "debug", "Grizzly.exe")
@@ -49,28 +49,28 @@ SUITES: dict[str, dict] = {
     # a project moved and opened in a home that never saw it; a second start hands over (two homes, its own ports)
     "test_portable": {"args": ["--project", TEST], "timeout": 120},
     # its phase A times a start to the shown window (0.3 s): alone, like the other suites that time something
-    "test_ui_shell": {"args": ["--project", OD], "timeout": 120, "alone": True},
+    "test_ui_shell": {"args": ["--project", SHOWCASE], "timeout": 120, "alone": True},
     # every tab kind, dialog and menu at two sizes: audited and pictured once
-    "test_tour": {"args": ["--project", OD], "timeout": 120},
+    "test_tour": {"args": ["--project", SHOWCASE], "timeout": 120},
     # the same tour in a light theme: the kit and every surface hold the light half of the themes
     "test_tour_light": {"script": os.path.join(HERE, "test_tour.py"),
-                        "args": ["--project", OD, "--theme", "grizzly-light"], "timeout": 120},
-    "test_asset_icons": {"args": ["--project", OD], "timeout": 120},
-    "test_unicode_names": {"args": ["--project", OD], "timeout": 120},
-    "test_build_contents": {"args": ["--project", OD], "timeout": 120},
+                        "args": ["--project", SHOWCASE, "--theme", "grizzly-light"], "timeout": 120},
+    "test_asset_icons": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_unicode_names": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_build_contents": {"args": ["--project", SHOWCASE], "timeout": 120},
     # it times the UI's frames during a build: alone, like the other suites that time something
-    "test_build_job": {"args": ["--project", OD], "timeout": 120, "alone": True},
-    "test_characters": {"args": ["--project", OD], "timeout": 120},
+    "test_build_job": {"args": ["--project", SHOWCASE], "timeout": 120, "alone": True},
+    "test_characters": {"args": ["--project", SHOWCASE], "timeout": 120},
     # the Items tab over MCP: the kind, the form from the catalog, a save as the difference, the icon's bake
     "test_items": {"args": ["--project", TEST], "timeout": 120},
-    "test_behaviours": {"args": ["--project", OD], "timeout": 120},
-    "test_graph_ui": {"args": ["--project", OD], "timeout": 120},
-    "test_assets": {"args": ["--project", OD], "timeout": 120},
-    "test_pda": {"args": ["--project", OD], "timeout": 120},
-    "test_screens": {"args": ["--project", OD], "timeout": 120},
+    "test_behaviours": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_graph_ui": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_assets": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_pda": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_screens": {"args": ["--project", SHOWCASE], "timeout": 120},
     "test_text": {"args": [], "timeout": 120},
-    "test_world": {"args": ["--project", TEST], "timeout": 120},
-    "test_properties": {"args": ["--project", TEST], "timeout": 120},
+    "test_world": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_properties": {"args": ["--project", SHOWCASE], "timeout": 120},
     "test_scene_tools": {"args": ["--project", TEST], "timeout": 120},
     "test_level_commands": {"args": ["--project", TEST], "timeout": 120},
     # an agent's level design on Escape: the scene's answers, its files, the audit, models, pictures, a terrain and
@@ -83,9 +83,9 @@ SUITES: dict[str, dict] = {
     "test_game_library": {"args": ["--project", TEST], "timeout": 900},
     # the compiler's regression net: two small scenes at draft quality from a cold start, against tools/qa/golden
     "test_level_compile": {"args": ["--project", TEST], "timeout": 120},
-    "test_previews": {"args": ["--project", OD], "timeout": 120},
-    "test_mod_publish": {"args": ["--project", OD], "timeout": 120},
-    "test_mod_catalog": {"args": ["--project", OD], "timeout": 120},
+    "test_previews": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_mod_publish": {"args": ["--project", SHOWCASE], "timeout": 120},
+    "test_mod_catalog": {"args": ["--project", SHOWCASE], "timeout": 120},
     # the editor updates itself: a fake installation of harmless files against the mock (headless), then the window's face of it
     "test_update": {"args": ["--project", TEST], "timeout": 120},
     # feedback to the editor's author: a planted crash sent to the mock hub, read for every trace of the machine

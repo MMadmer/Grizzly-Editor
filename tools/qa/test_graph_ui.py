@@ -366,7 +366,9 @@ def run(ctx: qa.Run) -> None:
         for rel, text in ((BIG, big), (WIRES, WIRES_TEXT), (FAMILY, FAMILY_TEXT), (SMALL, SMALL_TEXT)):
             write(project, rel, text)
             c = cmd("asset.check", path=rel)
-            errs = [p for p in c.get("problems", []) if p.get("severity") == "error"]
+            # the big one names kinds, characters and globals of the module it was made from
+            foreign = ("E005", "E030") if rel == BIG else ()
+            errs = [p for p in c.get("problems", []) if p.get("severity") == "error" and p.get("code") not in foreign]
             check(c.get("ok") and not errs, "%s is written and has no error" % rel, json.dumps(errs)[:300])
             o = cmd("ui.tab", action="open", kind="beh" if rel.endswith(".behasset") else "quest", path=rel)
             check(o.get("ok"), "%s opens in its tab" % rel, json.dumps(o)[:200])
