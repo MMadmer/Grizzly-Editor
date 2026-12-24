@@ -56,11 +56,13 @@ import notes  # noqa: E402
 import particles  # noqa: E402
 import strings  # noqa: E402
 from archives import Game, Version, View, crc_of_file, walk  # noqa: E402
-from ltx import REMOVED, decode, encode, lines_of, load_file, load_tree, norm  # noqa: E402
+from ltx import REMOVED, decode, encode, lines_of, load_file, load_tree, norm, set_keys  # noqa: E402
 
 SYSTEM = "configs\\system.ltx"
-# the game's own overlays, merged into the system config before the module stage (MODDING.md, "Patches of any config")
+# the game's own overlays, laid over the system config before the module stage (MODDING.md, "Patches of any config"): whole
+# sections first, then the files whose keys alone are set on the sections the game has
 OVERLAYS = ["configs\\dead_air_x64_ai.ltx", "configs\\dead_air_x64_pda3d_items.ltx", "configs\\dead_air_x64_animations.ltx"]
+KEY_OVERLAYS = ["configs\\dead_air_x64_aim_zoom.ltx", "configs\\dead_air_x64_lamps.ltx"]
 STATE_FILES = {"configs\\axr_options.ltx": "the player's options, the game writes them",
                "configs\\atmosfear_options.ltx": "the player's weather options, the game writes them",
                "localization.ltx": "the player's language choice; and the engine reads no file at that path"}
@@ -280,6 +282,12 @@ class Converter:
         G = load_tree(self.gview, SYSTEM, overlays=OVERLAYS)
         B = load_tree(self.bview, SYSTEM, overlays=OVERLAYS)
         M = load_tree(self.mview, SYSTEM, overlays=OVERLAYS)
+        # a key the game sets over the tree is no change of the mod's, and one the mod changed itself stays its word
+        said = {(s, k) for s in M.sections for k in set(M.resolve(s)) | set(B.resolve(s))
+                if norm(M.resolve(s).get(k)) != norm(B.resolve(s).get(k))}
+        set_keys(G, self.gview, KEY_OVERLAYS)
+        set_keys(B, self.bview, KEY_OVERLAYS)
+        set_keys(M, self.mview, KEY_OVERLAYS, keep=said)
         self.G, self.B, self.M = G, B, M
         self.tree_files = set(G.files) | set(B.files) | set(M.files)
         self.rep["tree"] = {"game_files": len(set(G.files)), "game_sections": len(G.sections),

@@ -14,13 +14,35 @@ use rustc_hash::{FxHashMap, FxHashSet};
 /// The root of the tree, as the engine names it.
 pub const SYSTEM_LTX: &str = "configs\\system.ltx";
 
+/// How one of the game's own overlays is laid over the system config.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overlay {
+    /// Its sections, whole: one the tree has takes its keys, one it lacks is made.
+    Sections(&'static str),
+    /// Its keys alone, each set on the section of that name as the game's own line; a section the
+    /// tree lacks is skipped.
+    Keys(&'static str),
+}
+
+impl Overlay {
+    /// The file, under `configs`.
+    #[must_use]
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::Sections(p) | Self::Keys(p) => p,
+        }
+    }
+}
+
 /// The game's own overlays: files the engine lays over the system config after it is read, in
-/// this order, before any module (its `InitSettings`). They are no `#include` of the tree, so
+/// this order, before any module (its `ComposeGameConfig`). They are no `#include` of the tree, so
 /// the reader has to know them: change both or neither.
-pub const OVERLAYS: &[&str] = &[
-    "configs\\dead_air_x64_ai.ltx",
-    "configs\\dead_air_x64_pda3d_items.ltx",
-    "configs\\dead_air_x64_animations.ltx",
+pub const OVERLAYS: &[Overlay] = &[
+    Overlay::Sections("configs\\dead_air_x64_ai.ltx"),
+    Overlay::Sections("configs\\dead_air_x64_pda3d_items.ltx"),
+    Overlay::Sections("configs\\dead_air_x64_animations.ltx"),
+    Overlay::Keys("configs\\dead_air_x64_aim_zoom.ltx"),
+    Overlay::Keys("configs\\dead_air_x64_lamps.ltx"),
 ];
 
 /// Where the bytes of game files come from: the linked game's index, or a folder on disk (the
@@ -84,12 +106,12 @@ pub fn load_tree(
     seen.insert(root_key.clone());
     let mut frontier = vec![root_key.clone()];
     // the overlays are read with the tree: they and what they include
-    let overlays: Vec<String> = if root_key == normalize(SYSTEM_LTX) {
-        OVERLAYS.iter().map(|o| normalize(o)).collect()
+    let overlays: Vec<(Overlay, String)> = if root_key == normalize(SYSTEM_LTX) {
+        OVERLAYS.iter().map(|o| (*o, normalize(o.path()))).collect()
     } else {
         Vec::new()
     };
-    for o in &overlays {
+    for (_, o) in &overlays {
         if seen.insert(o.clone()) {
             frontier.push(o.clone());
         }
@@ -119,16 +141,25 @@ pub fn load_tree(
     let files = parsed.len();
     let loader = Parsed(parsed);
     let loaded = Ltx::assemble(root, &loader, Dialect::Editor).map_err(|e| e.to_string())?;
-    let present: Vec<&String> = overlays.iter().filter(|o| loader.0.contains_key(*o)).collect();
+    let present: Vec<&(Overlay, String)> =
+        overlays.iter().filter(|(_, o)| loader.0.contains_key(o)).collect();
     if present.is_empty() {
         return Ok(ConfigTree { ltx: Arc::new(loaded.ltx), warnings: loaded.warnings, files });
     }
-    // laid over the tree the way the engine does: a section of theirs that the tree has is merged
+    // laid over the tree the way the engine does: a section of theirs that the tree has is merged,
+    // or takes the keys alone
     let mut b = Builder::from_ltx(&loaded.ltx, Dialect::Editor);
     b.set_merge(true);
     let mut warnings = loaded.warnings;
-    for o in present {
-        b.overlay(o, &loader).map_err(|e| e.to_string())?;
+    for (kind, o) in present {
+        match kind {
+            Overlay::Sections(_) => b.overlay(o, &loader).map_err(|e| e.to_string())?,
+            Overlay::Keys(_) => {
+                let keys = Ltx::assemble(o, &loader, Dialect::Editor).map_err(|e| e.to_string())?;
+                warnings.extend(keys.warnings);
+                b.set_keys(&keys.ltx, 0);
+            }
+        }
     }
     let laid = b.finish();
     warnings.extend(laid.warnings);
@@ -193,6 +224,53 @@ mod tests {
         // another root takes no overlay
         let other = load_tree(&src, "configs\\pda_more.ltx", None, "no root").unwrap();
         assert!(!other.ltx.section_exist("pda_show_animator"));
+    }
+
+    #[test]
+    fn a_key_the_game_sets_reaches_the_heirs_of_its_section() {
+        let src = source(&[
+            (
+                "configs/system.ltx",
+                b"[wpn_abakan]\nscope_zoom_factor = 1.8\n\
+                  [wpn_abakan_hud]:wpn_abakan\nhud = 1\n\
+                  [wpn_abakan_1p29]:wpn_abakan\nscope_zoom_factor = 6.5\n",
+            ),
+            ("configs/dead_air_x64_aim_zoom.ltx", b"[wpn_abakan]\nscope_zoom_factor = 1.1\n"),
+            // the later file wins
+            (
+                "configs/dead_air_x64_lamps.ltx",
+                b"[wpn_abakan]\nlight_by_torch = true\n[wpn_abakan_hud]\nhud = 2\n",
+            ),
+        ]);
+        let tree = load_tree(&src, SYSTEM_LTX, None, "no root").unwrap();
+        let read = |s: &str, k: &str| tree.ltx.r_string(s, k).unwrap().to_owned();
+        assert_eq!(read("wpn_abakan", "scope_zoom_factor"), "1.1");
+        assert_eq!(read("wpn_abakan_hud", "scope_zoom_factor"), "1.1");
+        assert_eq!(read("wpn_abakan_hud", "light_by_torch"), "true");
+        assert_eq!(read("wpn_abakan_hud", "hud"), "2");
+        // a line of the heir's own holds
+        assert_eq!(read("wpn_abakan_1p29", "scope_zoom_factor"), "6.5");
+        // the key is the section's own word, and a copy in its heir
+        let own = |s: &str, k: &str| tree.ltx.section(s).and_then(|s| s.get(k)).unwrap().own;
+        assert!(own("wpn_abakan", "light_by_torch") && !own("wpn_abakan_hud", "light_by_torch"));
+        let it = tree.ltx.section("wpn_abakan").and_then(|s| s.get("scope_zoom_factor")).unwrap();
+        assert_eq!(&*tree.ltx.files()[it.file as usize], normalize("configs/dead_air_x64_aim_zoom.ltx"));
+        assert_eq!(tree.files, 3);
+    }
+
+    #[test]
+    fn a_section_the_game_lacks_is_not_made_for_its_keys() {
+        let src = source(&[
+            ("configs/system.ltx", b"[device_flashlight]\ncost = 1\n"),
+            (
+                "configs/dead_air_x64_lamps.ltx",
+                b"[device_flashlight]\nlight_by_torch = true\n[device_glowstick]\nlight_by_torch = true\n",
+            ),
+        ]);
+        let tree = load_tree(&src, SYSTEM_LTX, None, "no root").unwrap();
+        assert_eq!(tree.ltx.r_string("device_flashlight", "light_by_torch").unwrap(), "true");
+        assert!(!tree.ltx.section_exist("device_glowstick"));
+        assert_eq!(tree.ltx.section_count(), 1);
     }
 
     #[test]

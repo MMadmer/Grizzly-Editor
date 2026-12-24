@@ -9,8 +9,9 @@
 //!   folder + the name, concatenated, nothing normalised).
 //! - [`Ltx::assemble`] (`root`, a [`Loader`], [`Dialect`]) -> [`Loaded`]: the same tree as the
 //!   sequential load. [`Builder`] does the same in steps for the game's composition:
-//!   [`Builder::load`], [`Builder::overlay`] (a module's whole-file overlay), [`Builder::patch`]
-//!   (a `.ltxp` directive file), [`Builder::finish`].
+//!   [`Builder::load`], [`Builder::overlay`] (a module's whole-file overlay),
+//!   [`Builder::set_keys`] (keys alone, of the game's own), [`Builder::patch`] (a `.ltxp`
+//!   directive file), [`Builder::finish`].
 //! - [`Ltx`]: immutable, `Send + Sync`, O(1) section lookup, `Arc`-shared strings.
 //!   `section_exist`, `line_exist`, `line_count`, `section_count`, `r_line` (the pair at an
 //!   index, in the engine's item order), `r_string` (quotes stripped, `r_string_wb`),
@@ -738,6 +739,20 @@ impl Builder {
     pub fn overlay(&mut self, path: &str, loader: &dyn Loader) -> Result<(), LtxError> {
         let Some(file) = loader.file(path) else { return Ok(()) };
         self.load_file(path, file, folder_of(path).to_owned(), loader)
+    }
+
+    /// The keys of a config of its own, each set on the section of that name as the section's own
+    /// line (`xms_set_line`): it reaches what inherits it. A section the tree lacks is not made.
+    pub fn set_keys(&mut self, keys: &Ltx, layer: u16) {
+        for s in keys.sections() {
+            if self.find(&s.name).is_none() {
+                continue;
+            }
+            for it in s.items.iter().filter(|it| !it.key.is_empty()) {
+                let fid = keys.files().get(it.file as usize).map_or(0, |f| self.file_id(f));
+                self.patch_set(&s.name, &it.key, it.value.as_deref().unwrap_or(""), layer, fid, it.line);
+            }
+        }
     }
 
     fn insert_section(&mut self, mut s: Section) -> Result<(), LtxError> {

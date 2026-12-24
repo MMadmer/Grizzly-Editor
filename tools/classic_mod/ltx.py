@@ -287,6 +287,22 @@ def load_tree(view, root_rel: str, fallback: Config | None = None, overlays=()) 
     return c
 
 
+def set_keys(c: Config, view, rels, keep=frozenset()):
+    """The keys of the game's own configs, each set on the section of that name as the section's own line, in the
+    order of the files. A section the tree lacks is not made; a `(section, key)` of `keep` stays as it is."""
+    for rel in rels:
+        if not view.exists(rel):
+            continue
+        keys = Config()
+        Reader(view, keys).load(rel)
+        c.files.extend(keys.files)
+        for name in keys.order:
+            sect = c.sections.get(name)
+            if sect is not None:
+                sect.own.update((k, v) for k, v in keys.resolve(name).items() if (name, k) not in keep)
+    c.invalidate()
+
+
 def load_file(view, rel: str, fallback: Config | None = None) -> Config:
     """One config as a script or the engine opens it by name: the file with its own includes."""
     c = Config(fallback)
