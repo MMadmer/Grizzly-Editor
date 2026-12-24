@@ -8,7 +8,9 @@ credential, so the real account cannot leak into a test either.
 
 A module the Mod Browser lists (the mock's catalog index names its id) has every
 release scanned on VirusTotal - the mock's - before anything is created on GitHub:
-phase V. Phase U opens the Releases tab and the Publish Release dialog over MCP, looks at
+phase V. Phase P publishes a chain of versions and holds the update pack to what it is made
+of: the older releases read off the mock by ranges, or this computer's when they are what was
+published. Phase U opens the Releases tab and the Publish Release dialog over MCP, looks at
 them and closes them - nothing in them is clicked. The run works on a trimmed copy of the
 project in the system temp folder (no rawdata, design, docs or textures: no phase is about a
 package's size), the source is never touched; the QA VirusTotal key is forgotten. The editor
@@ -218,8 +220,18 @@ def vt_requests(state: dict) -> list[dict]:
 
 
 def github_requests(state: dict) -> list[dict]:
-    """What the job asked GitHub's API, the catalog's public files and VirusTotal left out."""
-    return [r for r in state["requests"] if r["path"].startswith(("/repos/", "/upload/", "/user"))]
+    """What the job asked GitHub's API as the author. The packaging before it reads the older releases the way
+    anyone does, for the update pack: that is no request of the account's, and neither are the catalog's public
+    files and VirusTotal."""
+    return [r for r in state["requests"] if r["path"].startswith(("/repos/", "/upload/", "/user")) and r["authorized"]]
+
+
+def went_out(data: dict, release: dict) -> bool:
+    """The release holds exactly the assets the answer names - the update pack among them when there is one."""
+    names = sorted(a["name"] for a in data.get("assets") or [])
+    held = release.get("assets", [])
+    return (len(names) == 3 + any(n.endswith(".pack") for n in names) and sorted(a["name"] for a in held) == names
+            and all(a["state"] == "uploaded" for a in held))
 
 
 def write_seed(folder: str, module_id: str | None, withdrawn: bool = False) -> str:
@@ -248,7 +260,7 @@ def vt_forget_key() -> None:
         pass
 
 
-PHASES = "ABCDEFGHIJRUVKLNM"
+PHASES = "ABCDEFGHIJRUVPKLNM"
 # what each phase needs to have run before it (its setup, run without its checks when it was not asked for)
 NEEDS = {"B": "A", "U": "R"}
 
@@ -357,9 +369,10 @@ class Run:
         self.ensure_editor(True)
         data = publish("0.9.2")
         state = self.mock.state()
-        check(data.get("state") == "done" and state["uploads"] == 4, "C a connection lost mid-upload is retried", f"{data} uploads={state.get('uploads')}")
-        check(len(published(state)) == 1 and all(a["state"] == "uploaded" for a in published(state)[0]["assets"]) and
-              len(published(state)[0]["assets"]) == 3, "C the stub the broken upload left is gone", str(state["releases"]))
+        check(data.get("state") == "done" and state["uploads"] == len(data.get("assets", [])) + 1,
+              "C a connection lost mid-upload is retried", f"{data} uploads={state.get('uploads')}")
+        check(len(published(state)) == 1 and went_out(data, published(state)[0]),
+              "C the stub the broken upload left is gone", str(state["releases"]))
 
     def d(self) -> None:
         self.new_mock("--rename-assets")
@@ -418,7 +431,8 @@ class Run:
             fh.write(os.urandom(6 << 20))
         set_release("0.9.6")
         packaged = cmd("mod.package")
-        weight = sum(p.get("size", 0) for p in packaged.get("packages", [])) + (packaged.get("index") or {}).get("size", 0)
+        files = [*packaged.get("packages", []), packaged.get("index") or {}, packaged.get("update_pack") or {}]
+        weight = sum(f.get("size", 0) for f in files)
         kbps = max(2, weight * 8 * 2 // 1000 // 3)
         self.new_mock("--throttle-kbps", str(kbps))
         started = cmd("release.publish", wait=False)
@@ -450,9 +464,8 @@ class Run:
         state = self.mock.state()
         check(data.get("state") == "done" and len(state["releases"]) == 1 and len(published(state)) == 1,
               "I the next attempt reuses that draft", f"{data} releases={len(state['releases'])}")
-        assets = published(state)[0]["assets"] if published(state) else []
-        check(len(assets) == 3 and all(a["state"] == "uploaded" for a in assets),
-              "I the stub is cleared away and exactly the three assets remain", str(assets))
+        check(bool(published(state)) and went_out(data, published(state)[0]),
+              "I the stub is cleared away and exactly the release's own assets remain", str(state["releases"]))
         os.remove(weight_file)
 
     def j(self) -> None:
@@ -480,6 +493,7 @@ class Run:
         for version in ("0.9.10", "0.9.11"):
             data = publish(version)
             c(data.get("state") == "done", f"R publish {version} for the list", str(data))
+            c(went_out(data, published(self.mock.state())[0]), f"R {version} holds what the answer names", str(data.get("assets")))
         mock_api(self.mock, "POST", f"/repos/{GITHUB_REPO}/releases",
                  {"tag_name": "v0.9.12", "name": "Left behind", "draft": True, "prerelease": False})
         data = releases()
@@ -491,7 +505,7 @@ class Run:
           "R the latest release is marked", str(listed.get("v0.9.11")))
         c(listed.get("v0.9.12", {}).get("draft") is True and listed.get("v0.9.12", {}).get("published") == "",
           "R the draft is marked and has no publication time", str(listed.get("v0.9.12")))
-        c(len(listed.get("v0.9.11", {}).get("assets", [])) == 3 and listed.get("v0.9.11", {}).get("bytes", 0) > 0 and
+        c(len(listed.get("v0.9.11", {}).get("assets", [])) >= 3 and listed.get("v0.9.11", {}).get("bytes", 0) > 0 and
           len(listed.get("v0.9.11", {}).get("published", "")) == 16, "R files, size and time of a release", str(listed.get("v0.9.11")))
         notes = "Line one.\nLine \"two\" with a \\ backslash."
         data = releases(action="edit", tag="v0.9.10", title="Renamed 0.9.10", notes=notes)
@@ -502,7 +516,8 @@ class Run:
         c(edited.get("name") == "Renamed 0.9.10" and edited.get("body") == notes, "R title and notes arrive unharmed", str(edited))
         c(state["latest_id"] == newest.get("id"), "R editing an older release leaves the latest mark where it was",
           f"latest {state['latest_id']}, newest {newest.get('id')}")
-        c(len(edited.get("assets", [])) == 3 and not edited.get("draft"), "R its files and its state are untouched")
+        c(sorted(a["name"] for a in edited.get("assets", [])) == sorted(listed.get("v0.9.10", {}).get("assets", [])) and
+          not edited.get("draft"), "R its files and its state are untouched", str(edited))
         answered = {r["tag"]: r for r in data.get("releases", [])}
         c(answered.get("v0.9.10", {}).get("notes") == notes and answered.get("v0.9.10", {}).get("title") == "Renamed 0.9.10",
           "R the refreshed list carries the new text", str(answered.get("v0.9.10")))
@@ -679,6 +694,79 @@ class Run:
               (data.get("virustotal") or {}).get("state") == "none" and not data.get("warnings"),
               "V not listed: no VirusTotal request at all, published as ever", str(data))
         vt_forget_key()
+
+    # -- the update pack: what it is made from, what of it reaches the descriptor and GitHub
+    def p(self) -> None:
+        mock = self.new_mock()
+        self.ensure_editor(True)
+        qa.remove_tree(self.releases_root)
+        # a file no compressor makes smaller, whose every version is the last one with a few bytes changed: a
+        # package carries it whole, a patch of it is next to nothing
+        body = bytearray(os.urandom(256 << 10))
+        changing = os.path.join(self.project, "gamedata", "textures", "qa_publish_pack.dat")
+        os.makedirs(os.path.dirname(changing), exist_ok=True)
+
+        def release(version: str) -> tuple[dict, dict, dict]:
+            """Publishes `version` with a place of the file changed: the answer, the assets out there by name,
+            the reads of the releases' files."""
+            at = int(version.rpartition(".")[2]) << 10
+            body[at:at + 32] = os.urandom(32)
+            with open(changing, "wb") as f:
+                f.write(body)
+            mock.post("/__asset/reset")
+            answer = publish(version)
+            newest = next((r for r in published(mock.state()) if r["tag_name"] == "v" + version), {})
+            return answer, {a["name"]: a for a in newest.get("assets", [])}, mock.get("/__asset/stats")["assets"]
+
+        def pack_line(version: str) -> str:
+            path = os.path.join(self.releases_root, version, self.descriptor_name)
+            with open(path, encoding="utf-8") as f:
+                return next((line.partition("=")[2].strip() for line in f if line.startswith("update_pack ")), "")
+
+        def reads(stats: dict, name: str) -> list[dict]:
+            return (stats.get(name) or {}).get("reads", [])
+
+        mid = self.module_id
+        data, assets, _ = release("0.9.40")
+        check(data.get("state") == "done" and len(assets) == 3 and not pack_line("0.9.40"),
+              "P the first release has no update pack", f"{data} {sorted(assets)}")
+        check("no older release" in str(data.get("update_pack_note")) and "update pack" not in str(data.get("package_warnings")),
+              "P which is a note, never a warning", str(data))
+
+        # nothing of the older release on this computer: it is read off GitHub, the parts that are needed
+        qa.remove_tree(self.releases_root)
+        data, assets, stats = release("0.9.41")
+        pack = assets.get(f"{mid}-0.9.41.pack") or {}
+        check(data.get("state") == "done" and data.get("served") is True and went_out(data, {"assets": list(assets.values())}) and
+              bool(pack), "P the next release carries an update pack", f"{data} {sorted(assets)}")
+        check(pack_line("0.9.41") == f"{pack.get('name')}, {pack.get('size')}, {pack.get('sha256')}",
+              "P the descriptor names it with its size and hash", pack_line("0.9.41"))
+        check("0.9.40" in str(data.get("update_pack_note")) and pack.get("size", 1 << 30) < 64 << 10,
+              "P it is a patch from the release before, and the answer says so", f"{data.get('update_pack_note')} {pack}")
+        fetched = reads(stats, f"{mid}-0.9.40.zip")
+        check(fetched and all(r["range"] for r in fetched), "P the older package was read by ranges", str(fetched)[:300])
+        listed = next((r for r in releases().get("releases", []) if r["tag"] == "v0.9.41"), {})
+        check(sorted(listed.get("assets", [])) == sorted(assets), "P the release list names it with the other files", str(listed))
+
+        # a chain: the release of this computer is what was published, so only the one before it is fetched
+        data, assets, stats = release("0.9.42")
+        check(data.get("state") == "done" and f"{mid}-0.9.42.pack" in assets and
+              all(v in str(data.get("update_pack_note")) for v in ("0.9.41", "0.9.40")),
+              "P a third release has patches from both before it", str(data))
+        check(not reads(stats, f"{mid}-0.9.41.zip") and reads(stats, f"{mid}-0.9.40.zip"),
+              "P what lies on this computer already is not fetched", str(sorted(stats)))
+        check(all(not r["authorized"] for r in web_requests(mock.state())), "P the token never travels to a download address")
+
+        # a server that serves no part of a file: the pack is what the release does without
+        qa.remove_tree(self.releases_root)
+        mock.post("/__asset/reset")
+        mock.post("/__asset/noranges?on=1")
+        data = publish("0.9.43")
+        check(data.get("state") == "done" and data.get("served") is True and len(data.get("assets", [])) == 3 and
+              "no patch from 0.9.42" in str(data.get("package_warnings")) and not pack_line("0.9.43"),
+              "P a pack that cannot be made is a warning, and the release goes out", str(data))
+        mock.post("/__asset/reset")
+        os.remove(changing)
 
     def k(self) -> None:
         self.ensure_editor(True)

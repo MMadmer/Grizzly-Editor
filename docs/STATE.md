@@ -143,6 +143,11 @@ What the suites hold, beyond what their names say:
 - **Releases and the Mod Browser** (`test_mod_publish`, `test_mod_catalog`, the mock only): the whole path, the
   doors (`release.delete` only through the destroy door, `release.publish` and `mod.package` only through the
   release door), a check that a closed project's jobs do not start again.
+- **The update pack** (`gz-release`'s `update_pack` tests; `test_mod_publish` P over the mock): a changed file whole,
+  as a patch and as chunks, each giving the SHA-256 of the index; two versions behind from patch to patch; a damaged
+  file of an older release left out by name; nothing older and nothing saved: no pack, a note. Over the mock: the
+  older package read by ranges and without the account, this computer's copy taken where it is what was published,
+  the descriptor's line, and a server that serves no part of a file - a warning, the release out all the same.
 - **The themes** (`gz-ui`'s theme tests, `test_tour_light`): every theme of the table holds the contrast of
   `theme::min` (the text levels on the surfaces and the canvas, the tones and Info on their tints and apart
   from each other, the label on every fill, the accent fill, the selection, borders, the node families, the
@@ -694,6 +699,10 @@ What the suites hold, beyond what their names say:
   surface=pause` with the word `menu` takes the key away again, so a module of before reads as it did.
 - A screen set on a level with no `show` given shows on the main menu, the only surface the game stands one on; a
   `show` that names others too is kept and warned about (`W421`), as the game narrows it and says so in its log.
+- The update pack is made by the packaging, not by the publishing: its line stands in the descriptor before the
+  signature. The published releases come first as its sources, because they are what players have; a version that
+  never left this computer fills up a free place alone. A pack is not made when what its patches and whole files
+  save is less than its own head and index: chunks alone help nobody the patches do not.
 
 ### Items, saves and classic mods
 

@@ -586,6 +586,7 @@ def flow_access(checks: Checks, options) -> None:
         release = publish_release(mock, "v1.0.0", {DESCRIPTOR: b"private"})
         checks.equal("G --private: the API still serves latest", mock.api("GET", f"{API}/releases/latest").json()["id"], release["id"])
         checks.equal("G --private: latest/download is 404", mock.web(LATEST_DESCRIPTOR).status, 404)
+        checks.equal("G --private: a stranger finds no releases", mock.call("GET", f"{API}/releases").status, 404)
 
     with Mock("--archived") as mock:
         checks.check("G --archived: the repo JSON says archived", mock.api("GET", API).json()["archived"] is True)
@@ -768,6 +769,10 @@ def flow_seed(checks: Checks, options) -> None:
             checks.equal("K the list holds both seeded releases", [item["tag_name"] for item in mock.api("GET", f"{api}/releases").json()],
                          ["v0.9.0", "v0.8.0"])
             created = mock.api("POST", f"{api}/releases", {"tag_name": "v1.0.0", "draft": True}).json()
+            stranger = mock.call("GET", f"{api}/releases?per_page=100")
+            checks.check("K a stranger reads the published releases, and no draft",
+                         stranger.status == 200 and [item["tag_name"] for item in stranger.json()] == ["v0.9.0", "v0.8.0"] and
+                         len(mock.api("GET", f"{api}/releases").json()) == 3, repr(stranger.body[:200]))
             checks.check("K a new release gets an id above the seeded ones", created["id"] > release["id"])
             checks.check("K --repo shapes the URLs", f"/upload/repos/SeedOwner/seed-mod/releases/{created['id']}/assets" in created["upload_url"])
             checks.equal("K the default repository is unknown here: 404", mock.api("GET", API).status, 404)

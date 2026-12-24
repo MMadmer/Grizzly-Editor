@@ -201,7 +201,8 @@ writes a release into `<project>\releases\<version>\`:
 |---|---|
 | `<id>-<version>.zip` | The package: the complete module, every entry under `modules/<id>/`. A bigger module is split into `<id>-<version>.part1.zip`, `.part2.zip`, … - every package stays under the 650 MB VirusTotal takes (the Mod Browser lists only packages VirusTotal knows) unless a single file alone is larger. |
 | `<id>-<version>.files` | The file index: every file's SHA-256 and where its bytes sit inside the package. It is what lets the game download only the files that changed, however many versions the player skipped. |
-| `<id>.update.ltx` | The release descriptor: id, version, the lowest game version the release runs on, and the name, size and SHA-256 of the index and of every package. The game reads it to decide whether an update exists. |
+| `<id>-<version>.pack` | The update pack, when the module has an older release: what changed since the last three, packed tighter than a package can. It only makes the update smaller; without it the game takes whole files out of the packages. The older releases are read from GitHub, or from `releases\` when they are there. |
+| `<id>.update.ltx` | The release descriptor: id, version, the lowest game version the release runs on, and the name, size and SHA-256 of the index, of every package and of the update pack. The game reads it to decide whether an update exists. |
 
 `releases\` is editor-only: it is never shown as content and never ships inside
 the module. Packaging the same version again replaces its files (the old ones
@@ -321,8 +322,8 @@ module "Network access" for its players.
 
 The release format is a frozen contract between the editor and the game. Its
 normative text lives in the game repository, `docs/dead-air/MOD_UPDATES.md` —
-manifest metadata in section 1, the descriptor, the file index and the package
-layout in section 2.
+manifest metadata in section 1, the descriptor, the file index, the package
+layout and the update pack in section 2.
 
 Tell players the target mode you picked — a module gated to `survival` does
 nothing in a `metro` playthrough, and that looks like a broken mod if nobody

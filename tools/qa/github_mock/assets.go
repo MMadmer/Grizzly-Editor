@@ -1,7 +1,7 @@
 package main
 
-// The release assets as the editor's updater reads them: anonymously, by range, from the CDN
-// path a download redirects to. The harness breaks and counts those reads:
+// The release assets as the editor's updater and the update pack read them: anonymously, by
+// range, from the CDN path a download redirects to. The harness breaks and counts those reads:
 //
 //	POST /__asset/drop?after=N[&name=X][&times=K][&hold=MS]
 //	                    the next K (default 1) asset answers longer than N bytes (of the asset
@@ -37,13 +37,18 @@ type assetStat struct {
 	reads []*assetRead
 }
 
-// anonymousRead: GET /repos/{repo}/releases/latest without an Authorization header, which a
-// public repository answers on GitHub too. Any header at all is checked as before.
+// anonymousRead: GET /repos/{repo}/releases and .../releases/latest without an Authorization
+// header, which GitHub answers too - a private repository with 404. Any header is checked as before.
 func (x *exchange) anonymousRead() bool {
 	seg := x.segments
-	_, authorized := x.r.Header["Authorization"]
-	return x.r.Method == "GET" && !authorized && x.r.Header.Get("User-Agent") != "" &&
-		match(seg, "repos", "*", "*", "releases", "latest") && x.mock.isRepo(seg[1], seg[2]) && !x.mock.cfg.private
+	return x.r.Method == "GET" && !x.authorized() && x.r.Header.Get("User-Agent") != "" &&
+		(match(seg, "repos", "*", "*", "releases") || match(seg, "repos", "*", "*", "releases", "latest")) &&
+		x.mock.isRepo(seg[1], seg[2])
+}
+
+func (x *exchange) authorized() bool {
+	_, given := x.r.Header["Authorization"]
+	return given
 }
 
 // assetServed counts an answer and arms the drop rule on it. Callers hold mu; the bytes sent are

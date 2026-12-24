@@ -196,6 +196,7 @@ last one. The game knows modules and nothing of this editor.
 | The installed module (`modules\<id>`, `.new\<id>`, hard links, tooling left out) | this repository's rules, game `xms_core.cpp` | `test_build_job.py`, `test_build_contents.py` |
 | Flat export `gamedata_<id>` | - | `test_build_contents.py` |
 | `<id>.update.ltx`, `<id>-<version>.files`, the packages | game `MOD_UPDATES.md` - **frozen** | the index read back from the finished archive and each record's range checked (`gz-release`); `test_mod_publish.py` against the mock |
+| `<id>-<version>.pack`, the update pack (optional) | game `MOD_UPDATES.md` 2.6, `AUTO_UPDATE.md` "The update pack" | every record applied to its source gives the SHA-256 of the index before the pack takes its name (`gz-release`'s `update_pack`, its tests); `test_mod_publish.py` phase P against the mock; the game's `GrizzlyDelta --check-pack` reads one |
 | `[card]`, `[signature]`, `author.xkey`, issue bodies, content rules | game `MOD_CATALOG.md` | both ways against the catalog's `xms_catalog.py` and `catalog.py`; `test_mod_catalog.py`; the game verifies the signature |
 | `thumbnail.dds` | game `MOD_CATALOG.md` | format, size and mip chain checked; the game shows it |
 | Reads of the linked game (never written): `all.spawn`, configs, string tables, `textures_descr`, UI XML, fonts, the kind catalogue, archives | the game's files as they are | `game.lookup`, `world.lookup` in `test_world.py`, `test_characters.py` |

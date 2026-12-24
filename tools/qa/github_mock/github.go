@@ -444,8 +444,10 @@ func (m *mock) newestEligibleID() int {
 	return newest
 }
 
-func (m *mock) listReleases(query map[string]string) []any {
-	page := pageOf(newestFirst(m.releases), query)
+// listReleases shows drafts to a caller with push access alone, as GitHub does.
+func (m *mock) listReleases(query map[string]string, drafts bool) []any {
+	shown := slices.DeleteFunc(slices.Clone(m.releases), func(r *release) bool { return r.draft && !drafts })
+	page := pageOf(newestFirst(shown), query)
 	return listOf(page, func(r *release) any { return m.releaseJSON(r, false) })
 }
 

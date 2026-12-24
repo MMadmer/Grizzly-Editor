@@ -318,7 +318,6 @@ func (x *exchange) record(status int) {
 		return
 	}
 	m := x.mock
-	_, authorized := x.r.Header["Authorization"]
 	_, vtKey := x.r.Header["X-Apikey"]
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -327,7 +326,7 @@ func (x *exchange) record(status int) {
 		{"method", x.r.Method},
 		{"path", x.target},
 		{"status", status},
-		{"authorized", authorized},
+		{"authorized", x.authorized()},
 		{"vt_key", vtKey},
 		{"bytes_in", x.bytesIn},
 	}
@@ -459,6 +458,9 @@ func (x *exchange) routeLocked(raw []byte) (*answer, error) {
 	case get && match(seg, "user"):
 		return ok(m.userFor(m.cfg.login).json(), nil)
 	case len(seg) >= 3 && seg[0] == "repos" && m.isRepo(seg[1], seg[2]):
+		if m.cfg.private && !x.authorized() {
+			return nil, notFound()
+		}
 		if err := m.checkRepo(seg[1], seg[2], !get); err != nil {
 			return nil, err
 		}
@@ -519,7 +521,7 @@ func (x *exchange) routeRepo(rest []string, raw []byte) (*answer, error) {
 	case method == "GET" && len(rest) == 0:
 		return ok(m.repoJSON(), nil)
 	case method == "GET" && match(rest, "releases"):
-		return ok(m.listReleases(x.query), nil)
+		return ok(m.listReleases(x.query, x.authorized()), nil)
 	case method == "POST" && match(rest, "releases"):
 		body, err := jsonBody(raw)
 		if err != nil {

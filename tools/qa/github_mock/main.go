@@ -59,9 +59,10 @@
 //   - Every response closes its connection. The request body is always consumed
 //     first, so an error answer is never lost to a connection reset.
 //   - API routes (/user, /repos, /upload) demand a User-Agent header, as GitHub
-//     does, then the bearer token, then the repository name. GET releases/latest
-//     of a public --repo without an Authorization header answers anonymously, as
-//     GitHub does: the editor's updater never sends a token.
+//     does, then the bearer token, then the repository name. GET releases (its
+//     drafts left out) and releases/latest of a public --repo without an
+//     Authorization header answer anonymously, as GitHub does: the editor's
+//     updater and the update pack never send a token.
 //   - "authorized" in the request log means the request carried an Authorization
 //     header, whatever its value. Web, CDN, device-flow, /catalog/public and /vt/
 //     requests must show false: a true there is a client leaking its token.

@@ -1139,6 +1139,12 @@ A change of plan is a change of its document first.
   alone is larger, because the Mod Browser lists only packages VirusTotal knows).
   The game's module updater reads exactly these from the latest GitHub release
   of `[update] github`.
+- **The update pack is a fourth file, and optional everywhere** (`<id>-<version>.pack`, `gz-release`'s
+  `update_pack\`; MOD_UPDATES 2.6): what changed since the three newest older releases - the published ones of
+  `[update] github`, read without an account and by byte ranges, those of `releases\` where they are the same or
+  the only ones -, proved against the index before it takes its name and named by the descriptor's `update_pack`
+  before the signature. It is no package: the scan, the catalog and the manual install pass it by, one that would
+  save too little is not made, and a failure to make it is a warning, never a refused release.
 - The file index names every file's SHA-256, size, package, data offset,
   packed length and method. The game never parses a package as a zip: it asks
   GitHub for the byte ranges the index names and downloads only the files that
@@ -1435,7 +1441,8 @@ A change of plan is a change of its document first.
   phase V publishes a listed module: scanned first, refused without a key, on a block or
   while VirusTotal is still analysing, with nothing on GitHub; a withdrawn one goes out
   unscanned with its warning, and no VirusTotal request at all for a module the index
-  does not list. Run both on a COPY of a real project - the author's own mod (Overnight
+  does not list. Its phase P publishes a chain of versions and holds the update pack to what
+  it was made from. Run both on a COPY of a real project - the author's own mod (Overnight
   Delivery) is the reference - with its `project.ltx` `export_target` pointed away from
   the game (`qa.copy_project` does both).
 
