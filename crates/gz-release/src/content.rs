@@ -81,6 +81,8 @@ const ALLOWED: &[&str] = &[
     "pdaasset",
     "texasset",
     "sndasset",
+    "sndevent",
+    "ttf",
     "meshasset",
     "itemasset",
     "tradeasset",
@@ -273,10 +275,12 @@ mod tests {
         assert!(path_allowed("gamedata/configs/mod.ltx").is_ok());
         assert!(path_allowed("README").is_ok());
         assert!(path_allowed("Textures/A.DDS").is_ok());
-        // the media descriptions, the items and the level's cuts, AI edits and AI map, as the game's list has them
+        // the media descriptions, a font, the items and the level's cuts, AI edits and AI map, as the game's list has them
         for p in [
             "gamedata/textures/od/wall.texasset",
             "gamedata/sounds/od/hum.SndAsset",
+            "gamedata/sounds/od/engine.sndevent",
+            "gamedata/fonts/od_stencil.ttf",
             "gamedata/meshes/od/crate.meshasset",
             "items/wpn_sil_diy.ItemAsset",
             "levels/l01_escape/overlay.cut",

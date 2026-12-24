@@ -207,7 +207,7 @@ own data and ships or packs itself: an item's icon picture (packed into the modu
 a track's file (`mod.ltx`), the module's `thumbnail.dds`, what `[vfs]` mounts, what a level build writes
 (`levels\<level>\`, `gamedata\levels\<level>\`), and the files of the module's game data an asset cannot say
 (above). An asset that `[exclude]` leaves out is no wrapper: its source is a raw file again. The X-Ray SDK library (`rawdata\`) is a library of its own and
-keeps its files. A file of a format no asset wraps (a script, a config, Markdown, XML) is the project's as it is.
+keeps its files. A file of a format no asset wraps (a script, a config, Markdown, XML, a font under `gamedata\fonts\`) is the project's as it is.
 **A raw file in the module's game folders becomes an asset by itself**: under `gamedata\textures\`, `sounds\` and
 `meshes\` the editor imports every raw file no asset wraps, in place, when the project opens and when one appears
 there - never replacing a file; a commandlet does not watch, and every module build does it first, so a file put
