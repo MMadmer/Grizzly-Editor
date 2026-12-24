@@ -696,7 +696,7 @@ pub const SOUND: &[Field] = &[
         "min_distance",
         Ty::Number { min: 0.0, max: 1_000_000.0 },
         "1",
-        "Up to this distance the sound plays at its full volume, metres. A distance the asset says is taken as it is, unless it only repeats the source `.ogg`; that one and one left out are held between the bounds of the sound's `rule`.",
+        "Up to this distance the sound plays at its full volume, metres. A distance the asset says is taken as it is; one left out, or one that only repeats what the source `.ogg` says of itself, is held between the bounds of the sound's `rule`.",
     )
     .titled("Full Volume Within")
     .tip("Up to this distance the sound plays at its full volume, metres.")
@@ -716,7 +716,7 @@ pub const SOUND: &[Field] = &[
         "volume",
         Ty::Number { min: 0.0, max: 10.0 },
         "1",
-        "How loud it is, on top of what its `rule` makes of the recording. A game without rules plays the recording at this volume.",
+        "How loud it is, on top of what its `rule` makes of the recording. A volume that only repeats what the source `.ogg` says of itself adds nothing. A game without rules plays the recording at this volume.",
     )
     .titled("Volume")
     .tip("How loud it is, on top of what its rule makes of the recording.")

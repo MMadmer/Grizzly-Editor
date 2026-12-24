@@ -747,6 +747,9 @@ fn the_bake_publishes_what_ships_the_same_bytes_every_time() {
     assert_eq!(index.published_paths(), names);
     assert!(files[0].1.len() > 64 && files[4].1.starts_with(b"DDS "));
     assert_eq!(gz_fmt_sound::read_ogg_params(&files[2].1).unwrap().unwrap().max_dist, 30.0);
+    // a .wav says nothing of itself: every value is the asset's own word
+    let said = b"\x09\0\0\0RECORDED=";
+    assert!(files[2].1.windows(said.len()).any(|w| w == said));
     assert_eq!(files[3].1, std::fs::read(d.0.join("s\\hum.sndasset")).unwrap());
     assert_eq!(first.cached, 0);
     // from the cache: the same bytes

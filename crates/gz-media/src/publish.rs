@@ -32,7 +32,7 @@ use crate::resolve;
 
 /// Moves with every change of what a bake makes of the same files: old cached bakes are not
 /// taken for new ones.
-const BAKE_VERSION: &[u8] = b"gz-media bake 1";
+const BAKE_VERSION: &[u8] = b"gz-media bake 2";
 
 /// A file the build writes.
 #[derive(Clone, Debug, PartialEq, Eq)]

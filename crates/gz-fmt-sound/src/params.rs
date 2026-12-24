@@ -151,6 +151,16 @@ pub fn read_ogg_params(ogg: &[u8]) -> Result<Option<OggParams>> {
 /// of its own from what it repeats, and holds the latter to the rule of the sound's kind.
 const RECORDED: &[u8] = b"RECORDED=";
 
+/// Whether a comment is that one, as the game asks for it: the name in any case, then three
+/// numbers or nothing. Another program's comment of that name says something else.
+fn is_recorded(comment: &[u8]) -> bool {
+    let Some((name, value)) = comment.split_at_checked(RECORDED.len()) else { return false };
+    let Ok(value) = std::str::from_utf8(value) else { return false };
+    let mut numbers = value.split(' ').map(str::parse::<f32>);
+    name.eq_ignore_ascii_case(RECORDED)
+        && (value.is_empty() || value.split(' ').count() == 3 && numbers.all(|n| n.is_ok()))
+}
+
 fn recorded_of(old: &CommentPacket<'_>) -> Vec<u8> {
     let mut out = RECORDED.to_vec();
     if let Some(p) = old.comments.first().and_then(|c| OggParams::from_comment(c).ok()) {
@@ -161,11 +171,10 @@ fn recorded_of(old: &CommentPacket<'_>) -> Vec<u8> {
 
 /// The same `.ogg` with other parameters. Only the comment header changes: its packet is built
 /// again around the new block - the vendor string and any further comments stay, and what the
-/// recording itself said is kept beside them (`RECORDED`) - and the pages
-/// that carried the comment and setup headers are written anew. Audio pages are copied; when
-/// the number of header pages changes they are renumbered, with their checksums. Audio packets
-/// an encoder left on the last header page go on a page of their own after the headers, with
-/// that page's granule.
+/// recording itself said is kept beside them (`RECORDED`) - and the pages that carried the
+/// comment and setup headers are written anew. Audio pages are copied; when the number of header
+/// pages changes they are renumbered, with their checksums. Audio packets an encoder left on the
+/// last header page go on a page of their own after the headers, with that page's granule.
 pub fn write_ogg_params(ogg: &[u8], params: &OggParams) -> Result<Vec<u8>> {
     let (pages, headers) = headers_of(ogg)?;
     if !headers.ident_alone {
@@ -174,7 +183,8 @@ pub fn write_ogg_params(ogg: &[u8], params: &OggParams) -> Result<Vec<u8>> {
     let old = parse_comment_packet(&headers.comment)?;
     let block = params.to_comment();
     let recorded = recorded_of(&old);
-    let kept = old.comments.iter().any(|c| c.starts_with(RECORDED));
+    // the game takes the first of its name: ours goes in front of any other
+    let kept = old.comments.iter().skip(1).any(|c| is_recorded(c));
     let mut comments: Vec<&[u8]> = Vec::with_capacity(old.comments.len() + 2);
     comments.push(&block);
     if !kept {
@@ -329,6 +339,14 @@ pub(crate) mod tests {
         assert_eq!((again.len(), read_ogg_params(&again).unwrap()), (out.len(), Some(newer)));
         let (_, headers) = headers_of(&again).unwrap();
         assert_eq!(parse_comment_packet(&headers.comment).unwrap().comments[1], b"RECORDED=1 30 1");
+        // another program's word of that name is none: ours goes in front of it
+        let dated = fake_ogg(VENDOR, &[&old.to_comment(), b"Recorded=2019-05-01"], 600);
+        let dated = write_ogg_params(&dated, &new).unwrap();
+        let (_, headers) = headers_of(&dated).unwrap();
+        assert_eq!(
+            parse_comment_packet(&headers.comment).unwrap().comments[1..],
+            [&b"RECORDED=1 30 1"[..], b"Recorded=2019-05-01"]
+        );
         // the audio page is untouched
         let last = pages.last().unwrap();
         assert_eq!(last.granule, 44100);
@@ -338,7 +356,8 @@ pub(crate) mod tests {
     #[test]
     fn a_file_without_a_comment_gets_one_and_its_pages_are_renumbered() {
         // 255 segments, a page exactly: a comment packet of 240 bytes and a setup packet of 254
-        // segments. The block makes the comment packet 268 bytes - one segment more, a page more.
+        // segments. The block and the empty RECORDED make the comment packet 281 bytes - one
+        // segment more, a page more.
         let file = fake_ogg(&[b'v'; 224], &[], 253 * 255 + 10);
         assert_eq!(read_ogg_params(&file).unwrap(), None);
         let before = ogg::parse_pages(&file).unwrap().len();
