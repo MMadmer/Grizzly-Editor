@@ -296,7 +296,7 @@ def main() -> int:
             # some of which are spelled like a command 0.7 replaced: the commands are held in the tools and in
             # the editor's own documents
             held = BESIDE + PLAN
-            if rel.startswith("tools/") or rel in COMMAND_DOCS:
+            if rel.startswith(("tools/", "docs/rules/")) or rel in COMMAND_DOCS:
                 held = held + [("removed command", removed)]
             for label, pat in held:
                 for m in pat.finditer(shown):
