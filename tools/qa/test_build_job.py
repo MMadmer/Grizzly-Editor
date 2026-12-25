@@ -67,9 +67,13 @@ class Job(threading.Thread):
         self.answer = cmd(self.cmd, timeout=590.0, **self.extra)
 
 
+# what the editor does by itself beside the build
+OWN_JOBS = ("scene_load", "game_library")
+
+
 def job_row() -> dict:
     rows = cmd("ui.tasks").get("running") or []
-    return next((r for r in rows if r.get("key")), {})
+    return next((r for r in rows if r.get("key") and not r["key"].startswith(OWN_JOBS)), {})
 
 
 def wait_for_copy(job: Job) -> dict:
@@ -154,7 +158,7 @@ class Run:
                 f.write((i + 1000).to_bytes(4, "little"))
         job = Job("mod.build", target="folder", path=self.target)
         check(bool(wait_for_copy(job)), "B the changed files are being copied")
-        running = [j for j in cmd("job.list", running=True).get("jobs", []) if j.get("kind") == "build"] or             cmd("job.list", running=True).get("jobs", [])
+        running = [j for j in cmd("job.list", running=True).get("jobs", []) if j.get("kind") == "build"] or cmd("job.list", running=True).get("jobs", [])
         stopped = cmd("job.stop", job=running[0].get("id")) if running else {"ok": False, "error": "no job runs"}
         job.join()
         check(stopped.get("ok") and job.answer.get("code") == "cancelled", "B Stop ends the build", json.dumps(job.answer)[:300])
@@ -229,8 +233,8 @@ class Run:
             self.restart({})
 
     def e(self) -> None:
-        # the project is enough to package: random payload only costs the zip its time
-        for i in range(PAYLOAD_FILES):
+        # a few files are enough for a packing step to be seen: random payload only costs the zip its time
+        for i in range(4, PAYLOAD_FILES):
             p = os.path.join(self.payload, f"p_{i:02}.dat")
             if os.path.exists(p):
                 os.remove(p)

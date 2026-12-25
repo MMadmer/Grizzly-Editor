@@ -857,7 +857,7 @@ def library_maintenance(lib: str) -> None:
     ran = cmd("ui.palette", action="run", id="library.rewrite_descriptions")
     for _ in range(3):
         cmd("ui.list")
-    left = [j for j in cmd("job.list", running=True).get("jobs") or [] if j.get("kind") != "game_library"]
+    left = [j for j in cmd("job.list", running=True).get("jobs") or [] if j.get("kind") not in ("game_library", "scene_load")]
     check(ran.get("ok") and open(path, "rb").read() == tampered and not left,
           "K the action Rewrite Texture Descriptions asks first: answered No, nothing is written",
           json.dumps([ran, open(path, "rb").read() == tampered, left])[:400])

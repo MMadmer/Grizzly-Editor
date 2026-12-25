@@ -344,6 +344,11 @@ def run_ui_checks(shots) -> None:
 
 def run(ctx: qa.Run) -> None:
     project = ctx.project
+    # the world as a new project has it: the project copied may bring rules of its own
+    with open(os.path.join(project, "mod.ltx"), "rb") as f:
+        text = f.read()
+    with open(os.path.join(project, "mod.ltx"), "wb") as f:
+        f.write(re.sub(rb"(?ms)^[ \t]*\[world\].*?(?=^[ \t]*\[|\Z)", b"", text))
     ed = qa.Editor(project).start()
     out_dir = tempfile.mkdtemp(prefix="grizzly_world_")
     try:
