@@ -430,7 +430,7 @@ fn a_screen_on_a_level_is_checked_against_what_is_known() {
         game_levels: Some(vec!["l01_escape".to_owned()]),
         own_levels: vec!["od_camp".to_owned()],
         weathers: Some(vec!["w_storm".to_owned()]),
-        abilities: Some(Abilities { screen_rules: true, menu_worlds: true }),
+        abilities: Some(Abilities { screen_rules: true, menu_worlds: true, pause_frame: true }),
         ..Known::default()
     };
     known.cameras =
@@ -460,6 +460,54 @@ fn a_screen_on_a_level_is_checked_against_what_is_known() {
     assert!(found.iter().any(|i| i.code == "W426" && i.text.contains("screen-rules")));
     assert!(found.iter().any(|i| i.code == "W426" && i.text.contains("menu-worlds")));
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_pause_screen_stands_on_the_games_frame() {
+    let text = "[module]\r\nid = od\r\n\r\n\
+[screen.stopped]\r\nshow = pause\r\ngame_frame = true\r\ngame_frame_blur = 0.6\r\n\r\n\
+[screen.wide]\r\nshow = menu, pause\r\ngame_frame = yes\r\n\r\n\
+[screen.both]\r\nshow = menu\r\ngame_frame = on\r\nworld = od_camp\r\n";
+    let mut doc = ManifestDoc::parse(text);
+    let mut s = Screens::parse(&doc);
+    assert!(s.screens.iter().all(|d| d.game_frame));
+    assert_eq!(s.screen("stopped").map(|d| d.game_frame_blur), Some(0.6));
+    assert_eq!(s.screen("wide").map(|d| d.game_frame_blur), Some(1.0));
+    let mut known = Known {
+        own_levels: vec!["od_camp".to_owned()],
+        abilities: Some(Abilities { screen_rules: true, menu_worlds: true, pause_frame: true }),
+        ..Known::default()
+    };
+    let check = |s: &Screens, known: &Known| {
+        crate::validate::issues(std::path::Path::new("."), s, &|_| false, known, &free)
+            .into_iter()
+            .map(|i| (i.code, i.spot))
+            .collect::<Vec<_>>()
+    };
+    // a screen on the frame needs no layer
+    assert_eq!(
+        check(&s, &known),
+        [
+            ("W431", gz_mod::Spot::key("screen.wide", "show")),
+            ("W431", gz_mod::Spot::key("screen.both", "game_frame")),
+        ]
+    );
+    known.abilities = Some(Abilities { pause_frame: false, ..known.abilities.unwrap() });
+    assert_eq!(check(&s, &known).iter().filter(|(code, _)| *code == "W426").count(), 3);
+
+    // put on the frame, a screen leaves its level and its other surfaces
+    let both = s.screen_mut("both").unwrap();
+    both.stand_on_game_frame(true, true);
+    both.game_frame_blur = 0.25;
+    assert_eq!((both.world.as_str(), both.show), ("", PAUSE));
+    s.screen_mut("stopped").unwrap().stand_on_game_frame(false, true);
+    apply(&mut doc, &s);
+    let again = Screens::parse(&ManifestDoc::parse(&doc.to_string()));
+    assert_eq!(
+        again.screen("both").map(|d| (d.game_frame, d.game_frame_blur, d.show)),
+        Some((true, 0.25, PAUSE))
+    );
+    assert_eq!(again.screen("stopped").map(|d| (d.game_frame, d.show)), Some((false, PAUSE)));
 }
 
 #[test]
@@ -517,7 +565,7 @@ fn a_screen_s_date_and_weathers_are_checked() {
     let known = Known {
         own_levels: vec!["od_camp".to_owned()],
         weathers: Some(vec!["w_storm".to_owned(), "w_snow".to_owned()]),
-        abilities: Some(Abilities { screen_rules: true, menu_worlds: true }),
+        abilities: Some(Abilities { screen_rules: true, menu_worlds: true, pause_frame: true }),
         ..Known::default()
     };
     let found = crate::validate::issues(&base, &s, &|_| false, &known, &free);
@@ -560,8 +608,7 @@ fn a_playlist_plays_where_it_says_and_with_the_screens_that_name_it() {
     assert_eq!(line("E429"), Some(6));
     assert_eq!(line("W430"), Some(20));
     // a game that reads neither says so at both
-    let old =
-        Known { abilities: Some(Abilities { screen_rules: false, menu_worlds: false }), ..Known::default() };
+    let old = Known { abilities: Some(Abilities::default()), ..Known::default() };
     let found = crate::validate::issues(std::path::Path::new("."), &s, &|_| false, &old, &free);
     assert!(found.iter().filter(|i| i.code == "W426").count() >= 2, "{found:?}");
     // a playlist taken out leaves the screens that named it

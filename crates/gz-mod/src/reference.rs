@@ -549,6 +549,18 @@ pub const SECTIONS: &[SectionDoc] = &[
                 "The main menu stands on this level, drawn live behind the menu, the layers over it: a level of the module or of the game. Such a screen shows on the main menu alone. A game that states menu-worlds reads it.",
             ),
             key(
+                "game_frame",
+                "true | false",
+                "false",
+                "True: the pause menu stands on the game as the player left it, one still frame without the game's interface, the layers over it. Such a screen shows on the pause menu alone. A game that states pause-frame reads it.",
+            ).judged(Check::FlagAnyCase),
+            key(
+                "game_frame_blur",
+                "0 to 1",
+                "1",
+                "How strongly the game's frame is blurred: 0 leaves it as it is.",
+            ).judged(Check::Range(0, 1)),
+            key(
                 "camera",
                 "a camera's name",
                 "empty: the level's first",

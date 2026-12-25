@@ -27,7 +27,9 @@ use crate::model::{
     Playlist, RADIO, STATED_END, STATED_MUSIC, STATED_SCREENS, Screen, Screens, Track, atof, sanitize,
     scan_floats, split,
 };
-use crate::validate::{Abilities, Known, MENU_WORLDS, SCREEN_RULES, bad_dates, plain_level, time_reads};
+use crate::validate::{
+    Abilities, Known, MENU_WORLDS, PAUSE_FRAME, SCREEN_RULES, bad_dates, plain_level, time_reads,
+};
 
 pub fn register(reg: &mut Registry) {
     reg.area(
@@ -156,6 +158,13 @@ struct SetParams {
     /// of the linked game); empty: none. A screen with a level shows on the main menu only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     world: Option<String>,
+    /// A screen: whether the pause menu stands on the game as the player left it, one still frame
+    /// without the game's interface under the layers. Such a screen shows on the pause menu only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    game_frame: Option<bool>,
+    /// A screen on the game's frame: how strongly the frame is blurred, 0 (as it is) to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    game_frame_blur: Option<f32>,
     /// A screen with a level: the [camera:<name>] of that level's overlay.things it looks from;
     /// empty: the level's first camera.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -417,7 +426,11 @@ pub async fn known(editor: &Arc<Editor>, root: &Path) -> Known {
             k.abilities = game_root.map(|game| {
                 let says =
                     |word: &str| game_words.states(Path::new(&game), &gz_game::version::LINKED_GAME, word);
-                Abilities { screen_rules: says(SCREEN_RULES), menu_worlds: says(MENU_WORLDS) }
+                Abilities {
+                    screen_rules: says(SCREEN_RULES),
+                    menu_worlds: says(MENU_WORLDS),
+                    pause_frame: says(PAUSE_FRAME),
+                }
             });
             k
         })
@@ -717,6 +730,8 @@ pub fn answer(s: &Screens, problems: &[String], facts: &TrackFacts) -> Value {
             o.insert("important".into(), json!(d.important));
             o.insert("dates".into(), json!(d.dates));
             o.insert("world".into(), json!(d.world));
+            o.insert("game_frame".into(), json!(d.game_frame));
+            o.insert("game_frame_blur".into(), json_number(d.game_frame_blur));
             o.insert("camera".into(), json!(d.camera));
             o.insert("time".into(), json!(d.time));
             o.insert("clock".into(), json!(if d.clock_stops { "stop" } else { "run" }));
@@ -1045,11 +1060,18 @@ impl Cx<'_> {
                 );
             } else {
                 d.world = v;
+                d.game_frame = false;
                 // the game shows a screen on a level on the main menu alone
                 if arg(self.args, "show").is_none() {
                     d.show = MENU;
                 }
             }
+        }
+        if let Some(on) = arg_bool(self.args, "game_frame") {
+            d.stand_on_game_frame(on, arg(self.args, "show").is_none());
+        }
+        if let Some(f) = arg_float(self.args, "game_frame_blur") {
+            d.game_frame_blur = f.clamp(0.0, 1.0);
         }
         if let Some(v) = arg(self.args, "camera") {
             d.camera = v.trim().to_owned();

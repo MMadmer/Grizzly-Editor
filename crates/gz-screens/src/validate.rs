@@ -16,7 +16,8 @@
 //! level name or neither the module's nor the linked game's, `W423` a level or a weather nobody can
 //! check (no linked game), `E424` a weather neither the game nor the module has, `W425` a camera the
 //! level's scenes do not have, `W426` a key the linked game does not read (it lacks `screen-rules`
-//! or `menu-worlds`); `E429` a screen names a playlist the module does not have, `W430` a playlist
+//! or `menu-worlds`); `E429` a screen names a playlist the module does not have, `W431` a screen on the game's frame that
+//! names another surface or a level, `W430` a playlist
 //! that plays nowhere.
 
 use std::collections::BTreeMap;
@@ -26,12 +27,14 @@ use gz_media::sound::{Facts, Mark};
 use gz_mod::{Issue, Spot};
 
 use crate::import::{FileKind, extension, file_kind};
-use crate::model::{MENU, Screen, Screens, Track};
+use crate::model::{MENU, PAUSE, Screen, Screens, Track};
 
 /// The ability a game states when it reads the pause menu's keys, `important` and `dates`.
 pub const SCREEN_RULES: &str = gz_game::version::words::SCREEN_RULES;
 /// The ability a game states when a main menu screen may stand on a level (`world`).
 pub const MENU_WORLDS: &str = gz_game::version::words::MENU_WORLDS;
+/// The ability a game states when a pause menu screen may stand on its own frame (`game_frame`).
+pub const PAUSE_FRAME: &str = gz_game::version::words::PAUSE_FRAME;
 
 /// What the editor knows of the names a screen's level takes, and of the linked game.
 #[derive(Clone, Debug, Default)]
@@ -54,6 +57,7 @@ pub struct Known {
 pub struct Abilities {
     pub screen_rules: bool,
     pub menu_worlds: bool,
+    pub pause_frame: bool,
 }
 
 impl Known {
@@ -199,6 +203,20 @@ fn level_issues(d: &Screen, known: &Known, problems: &mut Vec<Issue>) {
         );
     }
     let world = d.world.trim();
+    if d.game_frame && !world.is_empty() {
+        said(
+            "W431",
+            "it stands on a level: the game's frame is the pause menu's, and the game leaves it out"
+                .to_owned(),
+            "game_frame",
+        );
+    } else if d.game_frame && d.show & !PAUSE != 0 {
+        said(
+            "W431",
+            "it stands on the game's frame, and the game shows such a screen on the pause menu only: the other surfaces it names are left out".to_owned(),
+            "show",
+        );
+    }
     if !world.is_empty() {
         if d.show & !MENU != 0 {
             said(
@@ -279,6 +297,15 @@ fn level_issues(d: &Screen, known: &Known, problems: &mut Vec<Issue>) {
                 "the linked game does not read important and dates (it does not state {SCREEN_RULES}): it draws the screen among the others on every day"
             ),
             key,
+        );
+    }
+    if !game.pause_frame && d.game_frame {
+        said(
+            "W426",
+            format!(
+                "the linked game stands no screen on its own frame (it does not state {PAUSE_FRAME}): it draws the layers alone"
+            ),
+            "game_frame",
         );
     }
     if !game.menu_worlds && !world.is_empty() {
@@ -369,8 +396,8 @@ pub fn issues(
         let section = format!("screen.{}", d.id);
         let at = |key: &str| Spot::key(&section, key);
         level_issues(d, known, &mut problems);
-        // a screen that stands on a level shows the level, layers or none
-        if d.layers.is_empty() && d.world.trim().is_empty() {
+        // a screen on a level or on the game's frame shows it, layers or none
+        if d.layers.is_empty() && d.world.trim().is_empty() && !d.game_frame {
             problems.push(Issue::new(
                 "W406",
                 format!("{tag}it has no layers, so it is never shown"),

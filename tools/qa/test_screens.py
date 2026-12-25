@@ -17,7 +17,7 @@
      the baked sound with its description holding both keys and a mod.ltx whose track says sound
   T  the tab: a copyrighted track and a playlist audited and pictured at both sizes, English and Russian, dark and light
   P  the pause menu and the screens' rules: the pause pair said or following the main menu's, a pause screen, an
-     important screen with its days, a screen on a level with its time, its camera and its weather; what the game
+     important screen with its days, a screen on a level with its time, its camera and its weather, one on the game's frame; what the game
      would drop is refused by name before anything is written; the warnings at their lines; the tab's Pause surface
      audited in Russian
 
@@ -557,6 +557,19 @@ def phase_p(project: str, mod: str, shots: str | None) -> None:
     rows = json.dumps(checked)
     check("W425" in rows and "W421" in rows, "P the check of mod.ltx says them at their lines", qa.short(checked)[:400])
     cmd("screens.set", action="screen_set", id="qa_vista", show="menu", camera="")
+
+    # a screen on the game's own frame: the pause menu's alone, no level under it, and it needs no layer
+    a = cmd("screens.set", action="screen_add", id="qa_still", game_frame=True, game_frame_blur=0.4)
+    s = screens(a).get("qa_still", {})
+    probs = a.get("problems") or []
+    check(a.get("ok") and s.get("game_frame") is True and abs(s.get("game_frame_blur", 0) - 0.4) < 1e-6 and s.get("show") == "pause"
+          and not any("qa_still" in p for p in probs if p.startswith("W4") and not p.startswith("W426")),
+          "P a screen on the game's frame shows on the pause menu and is whole without a layer", [s, probs])
+    a = cmd("screens.set", action="screen_set", id="qa_still", world="l01_escape")
+    s = screens(a).get("qa_still", {})
+    check(a.get("ok") and s.get("game_frame") is False and s.get("show") == "menu",
+          "P put on a level, the screen leaves the game's frame", s)
+    cmd("screens.set", action="screen_remove", id="qa_still")
     page = cmd("asset.reference", kind="manifest").get("text", "")
     check(all(k in page for k in ("pause_screens", "pause_music_end", "important", "dates", "world", "camera", "weather")),
           "P the manifest's page says every new key", page[:200])

@@ -230,8 +230,9 @@ What the suites hold, beyond what their names say:
   pickers with a module's music, with a playlist, and with no module at all.
 - **Screens on the pause menu, on days and on a level** (`test_screens` P, `gz-screens`' tests): the pause pair
   said on its own or following the main menu key by key, a pause screen, `important` and `dates`, a screen on a
-  level with its `time`, `camera` and `weather`; what the game would drop refused by name before anything is
-  written; `W421`, `W425` and `W426` at their lines; the tab's Pause surface audited in English and Russian.
+  level with its `time`, `camera` and `weather`, one on the game's own frame (`game_frame`); what the game would
+  drop refused by name before anything is written; `W421`, `W425`, `W426` and `W431` at their lines; the tab's Pause
+  surface audited in English and Russian.
   The linked game of the run stated neither `screen-rules` nor `menu-worlds`: what a game that states them
   shows is the game's `Run-ScreensQa.ps1`.
 - **Decor models and cameras** (`test_scene_tools` E, `test_level_commands` E, `gz-export-level`'s `things.rs`

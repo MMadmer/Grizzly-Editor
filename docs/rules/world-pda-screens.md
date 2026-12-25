@@ -117,6 +117,8 @@
 - A screen is a stack of any number of layers, one file each: picture, GIF, video, shader or HTML. The KIND IS THE FILE'S EXTENSION, nothing is declared.
   The engine mounts every layer under a name of its own (`xms_screens\<module>\<screen>_<n>`, as `[vfs]` entries made in `finish_screens`), so the folder
   layout is free and two modules' `night.mp4` never meet; a shader keeps its name, because the `.s` names its `.ps`.
+- **What a screen stands on under its layers**: a level (`world`, the main menu alone) or the game's own still frame
+  (`game_frame`, `game_frame_blur`, the pause menu alone; the game states `pause-frame`). One or the other, never both.
 - A layer's `rect` is per cent of the screen (`0 0 100 100`), a track is an `.ogg`, and `screens.set` refuses a
   word the game would drop, by name, before anything is written or converted. The screens' problems, like the
   world's, are at their line of `mod.ltx`: an area says which section and key a problem is about

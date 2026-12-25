@@ -1300,6 +1300,28 @@ impl Frame<'_> {
                 );
             }
         }
+        // what the layers stand on is drawn by the game alone: the preview names it
+        let world = d.world.trim();
+        let under = if d.game_frame {
+            Some(Tx::from("Game's Frame"))
+        } else {
+            (!world.is_empty()).then(|| Tx::raw(world))
+        };
+        if let Some(name) = under {
+            let at = pos2(rect.min.x + 12.0, rect.min.y + 10.0);
+            let plate = text::bounds(&ctx, &Font::Small.id(), at, egui::Align2::LEFT_TOP, name.clone());
+            painter.rect_filled(plate.expand2(Vec2::new(6.0, 4.0)), CornerRadius::same(3), p.base);
+            text::paint(
+                &painter,
+                &Font::Small.id(),
+                at,
+                egui::Align2::LEFT_TOP,
+                p.text_secondary,
+                name,
+                None,
+                Clip::End,
+            );
+        }
         ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, p.border), StrokeKind::Inside);
     }
 
@@ -1795,9 +1817,36 @@ impl Frame<'_> {
                         self.out.changes.push(set_screen(&id, move |d| d.weight = v));
                     }
                 });
+                self.game_frame_rows(g, d);
                 self.world_rows(g, d);
             });
         });
+    }
+
+    /// Game's Frame and Blur: the pause menu on the game as the player left it.
+    fn game_frame_rows(&mut self, g: &mut Grid<'_>, d: &Screen) {
+        let id = d.id.clone();
+        g.row("Game's Frame", "The pause menu stands on the game as the player left it: one still frame without the game's interface, the layers over it. Such a screen shows on the pause menu alone.", PropFlags::INLINE, 0, |ui| {
+            let mut on = d.game_frame;
+            if switch(ui, &mut on).changed() {
+                self.out.changes.push(set_screen(&id, move |d| d.stand_on_game_frame(on, true)));
+            }
+        });
+        g.row(
+            "Blur",
+            "How strongly the game's frame is blurred: 0 leaves it as it is, 1 is the strongest.",
+            PropFlags::NONE,
+            0,
+            |ui| {
+                ui.add_enabled_ui(d.game_frame, |ui| {
+                    let key = format!("{id}.game_frame_blur");
+                    if let Some(v) = edited_number(ui, self.edit, &key, d.game_frame_blur, 0.01, "", 0.0, 1.0)
+                    {
+                        self.out.changes.push(set_screen(&id, move |d| d.game_frame_blur = v));
+                    }
+                });
+            },
+        );
     }
 
     /// World, Camera, Time and Weather: the level the main menu stands on behind the screen.
@@ -1814,6 +1863,7 @@ impl Frame<'_> {
                     if v.is_empty() {
                         d.camera.clear();
                     } else {
+                        d.game_frame = false;
                         d.show = MENU;
                     }
                 }));

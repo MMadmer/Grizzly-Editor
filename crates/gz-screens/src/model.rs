@@ -111,6 +111,10 @@ pub struct Screen {
     pub dates: String,
     /// The level the main menu stands on under this screen; empty: none.
     pub world: String,
+    /// The pause menu stands on the game's own still frame under this screen (`game_frame`).
+    pub game_frame: bool,
+    /// How strongly that frame is blurred, 0 to 1.
+    pub game_frame_blur: f32,
     /// A `[camera:<name>]` of that level's `overlay.things`; empty: its first one.
     pub camera: String,
     /// Where the level's clock starts, as written (`HH:MM`); empty: the computer's clock.
@@ -153,6 +157,8 @@ impl Default for Screen {
             important: false,
             dates: String::new(),
             world: String::new(),
+            game_frame: false,
+            game_frame_blur: 1.0,
             camera: String::new(),
             time: String::new(),
             clock_stops: false,
@@ -441,6 +447,19 @@ impl Screen {
     pub fn weathers(&self) -> Vec<String> {
         split(&self.weather, ',')
     }
+
+    /// Puts the screen on the game's frame or takes it off: a frame leaves no level under it, and
+    /// the game shows it on the pause menu alone (`narrow`: the surfaces follow at once).
+    pub fn stand_on_game_frame(&mut self, on: bool, narrow: bool) {
+        self.game_frame = on;
+        if on {
+            self.world.clear();
+            self.camera.clear();
+            if narrow {
+                self.show = PAUSE;
+            }
+        }
+    }
 }
 
 /// What the game reads as yes: `true`, `1`, `yes`, `on`, any case.
@@ -459,6 +478,8 @@ fn parse_screen_key(s: &mut Screen, key: &str, val: &str) {
         "important" => s.important = is_yes(val),
         "dates" => s.dates = val.to_owned(),
         "world" => s.world = val.to_owned(),
+        "game_frame" => s.game_frame = is_yes(val),
+        "game_frame_blur" => s.game_frame_blur = number_or(val, 1.0, 0.0, 1.0),
         "camera" => s.camera = val.to_owned(),
         "time" => s.time = val.to_owned(),
         "clock" => s.clock_stops = val.eq_ignore_ascii_case("stop"),
@@ -743,6 +764,12 @@ impl Screens {
                     .map(|(_, n)| n)
                     .collect();
             out.push(row("hide", &names.join(", ")));
+        }
+        if d.game_frame {
+            out.push(row("game_frame", "true"));
+        }
+        if d.game_frame_blur != 1.0 {
+            out.push(row("game_frame_blur", &number(d.game_frame_blur)));
         }
         for (key, value) in [("world", &d.world), ("camera", &d.camera), ("time", &d.time)] {
             if !value.trim().is_empty() {
