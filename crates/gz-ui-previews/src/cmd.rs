@@ -200,14 +200,18 @@ async fn preview_model(editor: Arc<Editor>, p: ModelParams, _origin: Origin) -> 
         || details.is_some()
         || frame
         || reset;
-    let (active, drawn) = on_ui(&editor, move |shell, ctx| {
+    let (active, drawn, loading) = on_ui(&editor, move |shell, ctx| {
         let frame_nr = ctx.cumulative_frame_nr();
         let active = shell.active() == "model";
         let Some(d) = doc::<ModelDoc>(shell, "model") else { return Err(invalid("no model is open")) };
         d.apply_view(lighting, wireframe, bones, details, frame, reset);
-        Ok((active, d.drawn_lately(frame_nr)))
+        Ok((active, d.drawn_lately(frame_nr), d.pending()))
     })
     .await?;
+    // a tab already open may be reading its model still, or again: the file has just been written
+    if let Some(loading) = loading {
+        loading.wait(LOAD_WAIT).await;
+    }
     if active && (asked || !drawn) {
         // the tab draws once and takes the model; everything it draws is loaded; then a packet
         // made with all of it is drawn, and the frames after that show the picture
