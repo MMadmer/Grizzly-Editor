@@ -123,6 +123,9 @@
   word the game would drop, by name, before anything is written or converted. The screens' problems, like the
   world's, are at their line of `mod.ltx`: an area says which section and key a problem is about
   (`gz_mod::Spot`) and the manifest's check places it there.
+- **The cursor** (`[cursor]`: `file`, `texture`, `size`, `point`) is the interface's, on every surface of the game alike:
+  a picture or a shader, never a page. It is the module's, not a screen's; the game states `module-cursor`, and its files
+  are checked by the one `picture_issues` a layer's are.
 - **Radio**: a track plays on the radios of the world with `play = radio`; `[playlist.<id>]` (`title`, `tracks`,
   `order = shuffle | list`) is a station the player picks in the game's options, and one radio of a level may be
   bound to a playlist (below, the Level tab); `[radio] music = mix | only`. The tab's Radio Music and Playlists

@@ -33,6 +33,8 @@ pub struct View {
     pub sel_screen: String,
     pub sel_track: String,
     pub sel_playlist: String,
+    /// The cursor's card shows.
+    pub sel_cursor: bool,
     /// -1: no layer's settings open.
     pub sel_layer: i64,
     /// The last save's or import's failure; empty when all is well.
@@ -82,25 +84,35 @@ pub struct Selection {
     pub track: Option<String>,
     pub layer: Option<i64>,
     pub playlist: Option<String>,
+    pub cursor: bool,
+}
+
+impl View {
+    /// Nothing picked: what picks a screen, a track, a playlist or the cursor starts here.
+    pub fn clear_selection(&mut self) {
+        self.sel_screen.clear();
+        self.sel_track.clear();
+        self.sel_playlist.clear();
+        self.sel_cursor = false;
+        self.sel_layer = -1;
+    }
 }
 
 impl Selection {
     fn apply(self, v: &mut View) {
+        if self.screen.is_some() || self.track.is_some() || self.playlist.is_some() || self.cursor {
+            v.clear_selection();
+        }
         if let Some(s) = self.screen {
             v.sel_screen = s;
-            v.sel_track.clear();
-            v.sel_playlist.clear();
         }
         if let Some(t) = self.track {
             v.sel_track = t;
-            v.sel_screen.clear();
-            v.sel_playlist.clear();
         }
         if let Some(p) = self.playlist {
             v.sel_playlist = p;
-            v.sel_screen.clear();
-            v.sel_track.clear();
         }
+        v.sel_cursor |= self.cursor;
         if let Some(l) = self.layer {
             v.sel_layer = l;
         }

@@ -13,17 +13,18 @@ use gz_ltx::{LtxDoc, Placement, Syntax};
 
 pub use gz_ltx::LineItem as Item;
 
-/// A section `gz-screens` reads (lower case): the screens, the music and the radio.
+/// A section `gz-screens` reads (lower case): the screens, the music, the radio and the cursor.
 fn screens_section(s: &str) -> bool {
     s == "screens"
         || s == "radio"
+        || s == "cursor"
         || s.starts_with("screen.")
         || s.starts_with("track.")
         || s.starts_with("playlist.")
 }
 
 /// The pad of a key in the editor's own lines: 11 ("description"), 15 for the
-/// longer keys of `[world]` and its kind, 17 for the screens, the music and the radio.
+/// longer keys of `[world]` and its kind, 17 for the screens, the music, the radio and the cursor.
 #[must_use]
 pub fn key_width(section: &str) -> usize {
     let s = section.to_ascii_lowercase();

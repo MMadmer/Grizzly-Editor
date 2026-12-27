@@ -115,7 +115,9 @@ fn the_screens_are_the_readers_keys() {
     let to = SCREENS_SRC.get(from..).and_then(|s| s.find("\n}\n")).map_or(SCREENS_SRC.len(), |e| from + e);
     let radio = key_literals(SCREENS_SRC.get(from..to).unwrap_or(""));
     assert_eq!(documented("radio"), radio, "[radio]: the page and gz-screens' reader differ");
-    for s in ["screens", "screen.night", "track.rain", "playlist.road", "radio"] {
+    let cursor = arms(SCREENS_SRC, "fn parse_cursor_key", "\n}\n", &[8]);
+    assert_eq!(documented("cursor"), cursor, "[cursor]: the page and gz-screens' reader differ");
+    for s in ["screens", "screen.night", "track.rain", "playlist.road", "radio", "cursor"] {
         assert_eq!(section_named(s).map(|d| d.reader), Some(Reader::Screens), "{s}");
     }
 }
@@ -230,6 +232,7 @@ fn every_documented_key_of_the_areas_with_a_value_it_takes_passes_the_check() {
                 Check::Choice(w) | Check::Words(w) => w[0].to_owned(),
                 Check::Number | Check::Count | Check::Range(..) => "1".to_owned(),
                 Check::Rect => "0 0 100 100".to_owned(),
+                Check::Point => "0 0".to_owned(),
                 _ => "a".to_owned(),
             };
             text.push_str(&format!("{} = {value}\r\n", k.key));

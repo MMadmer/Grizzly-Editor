@@ -4,7 +4,7 @@
 //! words here fails the build of the tests.
 //!
 //! The sections of the areas that read their own (`[world]`, `[start_kit]`, `[screens]`,
-//! `[screen.<id>]`, `[track.<id>]`, `[playlist.<id>]`, `[radio]`) are described here too - an author learns the whole file from
+//! `[screen.<id>]`, `[track.<id>]`, `[playlist.<id>]`, `[radio]`, `[cursor]`) are described here too - an author learns the whole file from
 //! one page - and held to their readers by a test in `grizzly`, which sees every crate.
 
 use std::fmt::Write as _;
@@ -21,7 +21,7 @@ pub enum Reader {
     Manifest,
     /// `gz-world`: `[world]` and `[start_kit]`.
     World,
-    /// `gz-screens`: `[screens]`, `[screen.<id>]`, `[track.<id>]`, `[playlist.<id>]` and `[radio]`.
+    /// `gz-screens`: `[screens]`, `[screen.<id>]`, `[track.<id>]`, `[playlist.<id>]`, `[radio]` and `[cursor]`.
     Screens,
     /// Not in the model: the build and the game act on it (`[vfs]`).
     Files,
@@ -71,6 +71,8 @@ pub enum Check {
     Count,
     /// Four numbers: x, y, width, height.
     Rect,
+    /// Two numbers: x, y.
+    Point,
 }
 
 /// One key of a section.
@@ -743,6 +745,28 @@ pub const SECTIONS: &[SectionDoc] = &[
         )
         .judged(Check::Choice(MIX_ONLY))],
     },
+    SectionDoc {
+        name: "cursor",
+        reader: Reader::Screens,
+        summary: "The cursor of the game's interface - the menus, the inventory, the PDA - drawn with a picture or a shader of the module in place of the game's own. One is shown: that of the last module of the load order which brings one and is for the current game. A game that states module-cursor reads it. screens.set action=cursor_set edits it.",
+        keys: &[
+            key(
+                "file",
+                "a project-relative file",
+                "-",
+                "What draws it, told by the extension: a picture, a sequence, a GIF, a video or a shader (.s). A picture keeps its proportions, a shader is given a square.",
+            ),
+            key("texture", "a project-relative .dds", "empty", "What a shader gets as its picture."),
+            key("size", "1 to 100", "5", "Its height, per cent of the screen's.").judged(Check::Range(1, 100)),
+            key(
+                "point",
+                "x y, per cent of the picture",
+                "0 0",
+                "The point that clicks, from the left top corner of the picture.",
+            )
+            .judged(Check::Point),
+        ],
+    },
 ];
 
 /// The keys a track had while it carried the copyrighted mark itself: the mark is its sound's
@@ -838,7 +862,7 @@ Writing it
     it with asset.check path=mod.ltx (Grizzly-Cmd.exe check mod.ltx).
   - The check reads every value this page lists. A wrong one is an error at its line, and the build
     refuses it. A key that [world], [start_kit], [screens], [screen.<id>], [track.<id>],
-    [playlist.<id>] or [radio] do not read, a value they do not read as written, an id of a
+    [playlist.<id>], [radio] or [cursor] do not read, a value they do not read as written, an id of a
     [screen.<id>], [track.<id>] or [playlist.<id>] section that takes other characters than a-z, 0-9
     and _, and a key of [module] or [provides_mode] spelled like one
     of this page's in another case or one letter off, are warnings: the build goes on and the game

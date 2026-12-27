@@ -273,6 +273,35 @@ impl Default for Playlist {
     }
 }
 
+/// The interface's cursor, drawn by the module in place of the game's own (`[cursor]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cursor {
+    /// A picture, a GIF, a video or a shader, project-relative; empty: the game's own cursor.
+    pub file: String,
+    /// A shader's own picture.
+    pub texture: String,
+    /// Its height, per cent of the screen's.
+    pub size: f32,
+    /// The point that clicks, per cent of the picture from its left top corner.
+    pub point: [f32; 2],
+}
+
+impl Default for Cursor {
+    fn default() -> Self {
+        Self { file: String::new(), texture: String::new(), size: 5.0, point: [0.0; 2] }
+    }
+}
+
+impl Cursor {
+    /// The sizes the game takes, per cent of the screen's height.
+    pub const SIZES: (f32, f32) = (1.0, 100.0);
+
+    #[must_use]
+    pub fn is_set(&self) -> bool {
+        !self.file.trim().is_empty()
+    }
+}
+
 /// The module's screens and music. The policy's sides are [`SIDES`]: `[0]` the loading screen,
 /// `[1]` the main menu, `[2]` the pause menu - whose value counts only where `pause_stated` says the
 /// file states it (read the policy through [`Screens::only_screens_of`] and its siblings).
@@ -288,6 +317,7 @@ pub struct Screens {
     pub playlists: Vec<Playlist>,
     /// `[radio] music = only`: this module's radio tracks are the radios' whole common music.
     pub only_radio: bool,
+    pub cursor: Cursor,
 }
 
 /// C `atof`: the longest number at the start of the text (after white space), 0 without one.
@@ -561,6 +591,20 @@ fn parse_radio_key(s: &mut Screens, key: &str, val: &str) {
     }
 }
 
+fn parse_cursor_key(c: &mut Cursor, key: &str, val: &str) {
+    match key {
+        "file" => val.clone_into(&mut c.file),
+        "texture" => val.clone_into(&mut c.texture),
+        "size" => c.size = atof(val) as f32,
+        "point" => {
+            for (slot, n) in c.point.iter_mut().zip(scan_floats(val, 2)) {
+                *slot = n;
+            }
+        }
+        _ => {}
+    }
+}
+
 /// `key = value` with the key padded to 17, as a screens row is written.
 fn row(key: &str, value: &str) -> String {
     format!("{key:<17} = {value}")
@@ -574,6 +618,7 @@ enum Sec {
     Track(usize),
     Playlist(usize),
     Radio,
+    Cursor,
 }
 
 impl Screens {
@@ -600,6 +645,8 @@ impl Screens {
                         Sec::Playlist(s.playlists.len() - 1)
                     } else if sn == "radio" {
                         Sec::Radio
+                    } else if sn == "cursor" {
+                        Sec::Cursor
                     } else {
                         Sec::Other
                     };
@@ -645,6 +692,7 @@ impl Screens {
                         }
                     }
                     Sec::Radio => parse_radio_key(&mut s, key, value),
+                    Sec::Cursor => parse_cursor_key(&mut s.cursor, key, value),
                     Sec::Other => {}
                 },
                 Item::Other => {}
@@ -873,14 +921,36 @@ impl Screens {
         if self.only_radio { vec![row("music", "only")] } else { Vec::new() }
     }
 
+    /// The lines of `[cursor]`: empty when the cursor is the game's own.
+    #[must_use]
+    pub fn cursor_lines(&self) -> Vec<String> {
+        let (c, own) = (&self.cursor, Cursor::default());
+        let mut out = Vec::new();
+        for (key, file) in [("file", &c.file), ("texture", &c.texture)] {
+            if !file.is_empty() {
+                out.push(row(key, file));
+            }
+        }
+        if c.size != own.size {
+            out.push(row("size", &number(c.size)));
+        }
+        if c.point != own.point {
+            out.push(row("point", &format!("{} {}", number(c.point[0]), number(c.point[1]))));
+        }
+        out
+    }
+
     /// The edits that make `doc` hold this model. Sections that keep their names and order are
     /// rewritten in place (the author's comments around them stay); when screens or tracks were
     /// added, removed, renamed or reordered, their sections are written anew in the model's
     /// order, after the rest of the file.
     #[must_use]
     pub fn edits(&self, doc: &ManifestDoc) -> Vec<Edit> {
-        let mut out =
-            vec![Edit::lines("screens", self.policy_lines()), Edit::lines("radio", self.radio_lines())];
+        let mut out = vec![
+            Edit::lines("screens", self.policy_lines()),
+            Edit::lines("radio", self.radio_lines()),
+            Edit::lines("cursor", self.cursor_lines()),
+        ];
         let screens: Vec<(String, Vec<String>)> =
             self.screens.iter().map(|d| (format!("screen.{}", d.id), Self::screen_lines(d))).collect();
         let tracks: Vec<(String, Vec<String>)> =

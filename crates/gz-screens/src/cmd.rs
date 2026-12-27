@@ -23,30 +23,31 @@ use serde_json::{Map, Value, json};
 
 use crate::import::{FileKind, file_kind, import, is_music, stem};
 use crate::model::{
-    Fit, HIDE_BAR, HIDE_PERCENT, HIDE_STAGE, HIDE_TIP, LOADING, Layer, MENU, Order, PAUSE, PAUSE_SIDE,
-    Playlist, RADIO, STATED_END, STATED_MUSIC, STATED_SCREENS, Screen, Screens, Track, atof, sanitize,
-    scan_floats, split,
+    Cursor, Fit, HIDE_BAR, HIDE_PERCENT, HIDE_STAGE, HIDE_TIP, LOADING, Layer, MENU, Order, PAUSE,
+    PAUSE_SIDE, Playlist, RADIO, STATED_END, STATED_MUSIC, STATED_SCREENS, Screen, Screens, Track, atof,
+    sanitize, scan_floats, split,
 };
 use crate::validate::{
-    Abilities, Known, MENU_WORLDS, PAUSE_FRAME, SCREEN_RULES, bad_dates, plain_level, time_reads,
+    Abilities, Known, MENU_WORLDS, MODULE_CURSOR, PAUSE_FRAME, SCREEN_RULES, bad_dates, plain_level,
+    time_reads,
 };
 
 pub fn register(reg: &mut Registry) {
     reg.area(
         "screens",
-        "The module's loading and menu screens, their music and its radio music ([screens], [track.*], [playlist.*], [radio] of mod.ltx)",
+        "The module's loading and menu screens, their music and its radio music ([screens], [track.*], [playlist.*], [radio] of mod.ltx) and the interface's cursor ([cursor])",
     );
     reg.cmd(
         Spec::read(
             "screens.info",
-            "The module's screens, layers, music tracks, radio tracks and playlists as data, with their problems.",
+            "The module's screens, layers, music tracks, radio tracks, playlists and cursor as data, with their problems.",
         ),
         screens_info,
     );
     reg.cmd(
         Spec::write(
             "screens.set",
-            "One change of the screens, the music or the radio: a screen, a layer, a track, a playlist, the policy.",
+            "One change of the screens, the music, the radio or the cursor: a screen, a layer, a track, a playlist, the policy, the cursor.",
         )
         .example("action=track_add file=D:/Music/rain.ogg play=menu,radio"),
         screens_set,
@@ -108,6 +109,11 @@ enum SetAction {
     PlaylistTrackMove,
     /// Takes `track` out of the playlist `id`. The track stays in the music.
     PlaylistTrackRemove,
+    /// The interface's cursor, drawn by the module in place of the game's own: file, texture, size,
+    /// point. What is left out stays as it is; the first time it needs `file`.
+    CursorSet,
+    /// Takes the module's cursor away: the game draws its own.
+    CursorRemove,
 }
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
@@ -208,10 +214,11 @@ struct SetParams {
     /// A layer or a track: its file, from anywhere; empty clears a layer's. A layer takes a picture,
     /// a GIF, a video, a shader or an HTML page (brought into screens\ when it is outside the
     /// project; a PNG, JPG, TGA or BMP becomes a .dds). A track takes music (.ogg, .wav), brought in
-    /// as a sound asset the way asset.import brings a sound, and the track names that sound.
+    /// as a sound asset the way asset.import brings a sound, and the track names that sound. The
+    /// cursor takes what a layer does but a page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     file: Option<String>,
-    /// A shader layer: its texture (a .dds).
+    /// A shader layer, a cursor's shader: its texture (a .dds); empty: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     texture: Option<String>,
     /// A layer: cover (cut to fit), contain (whole) or stretch (pulled).
@@ -267,6 +274,13 @@ struct SetParams {
     /// playlist_track_add, playlist_track_move, playlist_track_remove: the track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     track: Option<String>,
+    /// The cursor: its height in per cent of the screen's, 1 to 100 (5 when never given).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<f32>,
+    /// The cursor: the point that clicks as x, y in per cent of the picture from its left top
+    /// corner; [0, 0] when never given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    point: Option<[f32; 2]>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -430,6 +444,7 @@ pub async fn known(editor: &Arc<Editor>, root: &Path) -> Known {
                     screen_rules: says(SCREEN_RULES),
                     menu_worlds: says(MENU_WORLDS),
                     pause_frame: says(PAUSE_FRAME),
+                    module_cursor: says(MODULE_CURSOR),
                 }
             });
             k
@@ -584,20 +599,19 @@ impl BuildCheck for ScreensCheck {
 }
 
 /// The files the screens and the music ship where they lie (`docs/ASSETS.md` section 6): every
-/// layer's file and its shader's picture, the folder of a page or a sequence, and
+/// layer's and the cursor's file and shader's picture, the folder of a page or a sequence, and
 /// a track's plain file. A track that names its sound ships it through the sound's asset.
 #[must_use]
 pub fn ships_of(s: &Screens) -> Sources {
     let mut out = Sources::default();
-    for l in s.screens.iter().flat_map(|sc| &sc.layers) {
-        for f in [&l.file, &l.texture].into_iter().filter(|f| !f.trim().is_empty()) {
+    let layers = s.screens.iter().flat_map(|sc| &sc.layers).map(|l| (&l.file, &l.texture));
+    for (pic, texture) in layers.chain([(&s.cursor.file, &s.cursor.texture)]) {
+        for f in [pic, texture].into_iter().filter(|f| !f.trim().is_empty()) {
             out.insert(source_key(f.trim()));
         }
         // a page reads the files beside it, a sequence names its frames
-        if matches!(file_kind(&l.file), FileKind::Page)
-            || l.file.trim().to_ascii_lowercase().ends_with(".seq")
-        {
-            let file = source_key(l.file.trim());
+        if matches!(file_kind(pic), FileKind::Page) || pic.trim().to_ascii_lowercase().ends_with(".seq") {
+            let file = source_key(pic.trim());
             if let Some((folder, _)) = file.rsplit_once('/') {
                 out.insert(folder.to_owned());
             }
@@ -683,6 +697,20 @@ fn layer_json(l: &Layer) -> Value {
     o.insert("texture".into(), json!(l.texture));
     o.insert("sound".into(), json!(l.sound));
     Value::Object(o)
+}
+
+/// The module's cursor; null when the game draws its own.
+fn cursor_json(c: &Cursor) -> Value {
+    if !c.is_set() {
+        return Value::Null;
+    }
+    json!({
+        "file": c.file,
+        "kind": file_kind(&c.file).label(),
+        "texture": c.texture,
+        "size": json_number(c.size),
+        "point": c.point.map(json_number),
+    })
 }
 
 /// What the answer says of a track's music: its sound's facts, read where the game reads them.
@@ -801,6 +829,7 @@ pub fn answer(s: &Screens, problems: &[String], facts: &TrackFacts) -> Value {
         json!({ "music": if s.only_radio { "only" } else { "mix" }, "tracks": radio_tracks }),
     );
     out.insert("playlists".into(), Value::Array(playlists));
+    out.insert("cursor".into(), cursor_json(&s.cursor));
     out.insert("problems".into(), json!(problems));
     Value::Object(out)
 }
@@ -980,6 +1009,40 @@ impl Cx<'_> {
         }
     }
 
+    fn apply_texture(&mut self, texture: &mut String) {
+        if let Some(v) = arg(self.args, "texture") {
+            if v.is_empty() {
+                texture.clear();
+            } else if let Some(rel) = self.import(&v) {
+                *texture = rel;
+            }
+        }
+    }
+
+    fn apply_cursor(&mut self, c: &mut Cursor) {
+        if let Some(v) = arg(self.args, "file") {
+            if matches!(file_kind(&v), FileKind::None | FileKind::Music | FileKind::Page) {
+                self.err = format!("a cursor is a picture, a GIF, a video or a shader, not '{}'", leaf(&v));
+                return;
+            }
+            if let Some(rel) = self.import(&v) {
+                c.file = rel;
+            }
+        }
+        self.apply_texture(&mut c.texture);
+        if let Some(n) = arg_float(self.args, "size") {
+            c.size = n.clamp(Cursor::SIZES.0, Cursor::SIZES.1);
+        }
+        if let Some(v) = arg(self.args, "point") {
+            for (slot, n) in c.point.iter_mut().zip(scan_floats(&v, 2)) {
+                *slot = n;
+            }
+        }
+        if !c.is_set() && self.err.is_empty() {
+            "the module has no cursor yet: give file, a picture or a shader".clone_into(&mut self.err);
+        }
+    }
+
     fn apply_layer(&mut self, l: &mut Layer) {
         if let Some(v) = arg(self.args, "file") {
             if v.is_empty() {
@@ -993,13 +1056,7 @@ impl Cx<'_> {
                 l.file = rel;
             }
         }
-        if let Some(v) = arg(self.args, "texture") {
-            if v.is_empty() {
-                l.texture.clear();
-            } else if let Some(rel) = self.import(&v) {
-                l.texture = rel;
-            }
-        }
+        self.apply_texture(&mut l.texture);
         if let Some(v) = arg(self.args, "fit") {
             if matches!(v.as_str(), "cover" | "contain" | "stretch") {
                 l.fit = Fit::parse(&v);
@@ -1351,7 +1408,7 @@ impl Cx<'_> {
     }
 }
 
-const ACTIONS: &str = "action must be policy, screen_add, screen_set, screen_remove, layer_add, layer_set, layer_remove, layer_move, track_add, track_set, track_sound, track_remove, playlist_add, playlist_set, playlist_remove, playlist_track_add, playlist_track_move, playlist_track_remove or drop";
+const ACTIONS: &str = "action must be policy, screen_add, screen_set, screen_remove, layer_add, layer_set, layer_remove, layer_move, track_add, track_set, track_sound, track_remove, playlist_add, playlist_set, playlist_remove, playlist_track_add, playlist_track_move, playlist_track_remove, cursor_set, cursor_remove or drop";
 
 /// Runs one `screens.set` action on the model. `Err`: the call is refused before anything is
 /// done to the model (`surface`, `action`); `Ok(err)`: the action ran, and a non-empty `err`
@@ -1574,6 +1631,8 @@ fn run(cx: &mut Cx<'_>, s: &mut Screens) -> Result<(), String> {
                 _ => cx.err = format!("the playlist '{id}' does not play the track '{track}'"),
             }
         }
+        "cursor_set" => cx.apply_cursor(&mut s.cursor),
+        "cursor_remove" => s.cursor = Cursor::default(),
         "drop" => {
             // the path of a drop in the tab: files separated by |; on a screen, a layer of it
             // (index), the music, or the tab
@@ -1621,8 +1680,14 @@ fn as_args(value: impl Serialize) -> Args {
 
 async fn screens_set(ed: Arc<Editor>, p: SetParams, origin: Origin) -> Reply {
     let mut args = as_args(&p);
-    if let Some(r) = p.rect {
-        args.insert("rect".into(), json!(r.iter().map(f32::to_string).collect::<Vec<_>>().join(" ")));
+    let numbers = [
+        ("rect", p.rect.as_ref().map(<[f32; 4]>::as_slice)),
+        ("point", p.point.as_ref().map(<[f32; 2]>::as_slice)),
+    ];
+    for (key, given) in numbers {
+        if let Some(n) = given {
+            args.insert(key.into(), json!(n.iter().map(f32::to_string).collect::<Vec<_>>().join(" ")));
+        }
     }
     apply(ed, args, origin).await
 }

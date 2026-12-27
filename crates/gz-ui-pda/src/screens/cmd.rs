@@ -82,6 +82,9 @@ pub struct ViewParams {
     /// Selects a playlist: its card shows on the right.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     playlist: Option<String>,
+    /// Shows the module's cursor on the right.
+    #[serde(default)]
+    cursor: bool,
     /// Files (separated by |) dropped at the window point `x`, `y` (px), the way a drop from
     /// Explorer lands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,21 +120,21 @@ pub async fn screens_view(editor: Arc<Editor>, p: ViewParams, _origin: Origin) -
             };
         }
         if let Some(s) = arg(&args, "screen") {
+            v.clear_selection();
             v.sel_screen = s;
-            v.sel_track.clear();
             v.sel_layer = arg_int(&args, "layer", -1);
         }
         if let Some(t) = arg(&args, "track") {
+            v.clear_selection();
             v.sel_track = t;
-            v.sel_screen.clear();
-            v.sel_playlist.clear();
-            v.sel_layer = -1;
         }
         if let Some(pl) = arg(&args, "playlist") {
+            v.clear_selection();
             v.sel_playlist = pl;
-            v.sel_screen.clear();
-            v.sel_track.clear();
-            v.sel_layer = -1;
+        }
+        if arg_bool(&args, "cursor") {
+            v.clear_selection();
+            v.sel_cursor = true;
         }
     }
     // the same way a drop from Explorer lands: at a point of the editor's window
@@ -171,6 +174,7 @@ pub async fn screens_view(editor: Arc<Editor>, p: ViewParams, _origin: Origin) -
         "screen": v.sel_screen,
         "track": v.sel_track,
         "playlist": v.sel_playlist,
+        "cursor": v.sel_cursor,
         "layer": if tab.is_some() { v.sel_layer } else { -1 },
         "status": v.status,
     }))

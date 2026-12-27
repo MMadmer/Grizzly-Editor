@@ -1,5 +1,5 @@
 //! A module's loading and menu screens, their music and its radio music: `mod.ltx [screens]`, `[screen.<id>]`,
-//! `[track.<id>]`, `[playlist.<id>]`, `[radio]`, kept in the manifest store of `gz-mod` and saved as they are edited.
+//! `[track.<id>]`, `[playlist.<id>]`, `[radio]`, `[cursor]`, kept in the manifest store of `gz-mod` and saved as they are edited.
 //!
 //! What a
 //! screen means in the game is the game repo's `docs/dead-air/MODDING.md`, "Screens and music".
@@ -38,7 +38,7 @@ pub use cmd::{
     problems_with, register, track_facts,
 };
 pub use import::{FileKind, Plan, file_kind, import, is_music, plan};
-pub use model::{Fit, Layer, Order, Playlist, Screen, Screens, Track};
+pub use model::{Cursor, Fit, Layer, Order, Playlist, Screen, Screens, Track};
 pub use validate::{Abilities, Known, issues as validate_issues, validate};
 
 #[cfg(test)]

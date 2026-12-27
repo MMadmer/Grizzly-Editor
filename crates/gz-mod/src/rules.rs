@@ -399,6 +399,10 @@ pub fn accepts(check: Check, value: &str) -> bool {
             let parts: Vec<&str> = v.split_whitespace().collect();
             parts.len() == 4 && parts.iter().all(|p| is_number(p))
         }
+        Check::Point => {
+            let parts: Vec<&str> = v.split_whitespace().collect();
+            parts.len() == 2 && parts.iter().all(|p| is_number(p))
+        }
     }
 }
 
@@ -931,8 +935,8 @@ fn place_rule(p: Problem, lines: &[Line<'_>], headers: &[(String, Header)]) -> P
 /// The manifest's own check before a build, with its messages: the id, the targeting choice,
 /// the declared modes, every value the reference judges (version, website, tags, target, the
 /// mode ids, the repository, a global's name, the description, and the values and keys of
-/// `[world]`, `[start_kit]`, `[screens]`, `[screen.<id>]`, `[track.<id>]`, `[playlist.<id>]` and
-/// `[radio]`), the warnings about
+/// `[world]`, `[start_kit]`, `[screens]`, `[screen.<id>]`, `[track.<id>]`, `[playlist.<id>]`,
+/// `[radio]` and `[cursor]`), the warnings about
 /// the mode titles and about a module that turns the game's updates off. Every problem is at its
 /// line of `mod.ltx`; a key the file leaves out is at its section's header. Console commands are
 /// [`crate::validate_commands`]: they need the project's scripts.

@@ -89,8 +89,10 @@ pub mod words {
     pub const LEVEL_LINKS: &str = "level-links";
     /// It plays the sound events of a module (`*.sndevent` under `gamedata\sounds`).
     pub const SOUND_EVENTS: &str = "sound-events";
+    /// It draws the interface's cursor with a module's picture or shader (`[cursor]` of `mod.ltx`).
+    pub const MODULE_CURSOR: &str = "module-cursor";
     /// Every word the editor knows, in the order above.
-    pub const ALL: [&str; 13] = [
+    pub const ALL: [&str; 14] = [
         IN_PLACE,
         LONG_PATHS,
         LEVEL_PIECES,
@@ -104,6 +106,7 @@ pub mod words {
         PAUSE_FRAME,
         LEVEL_LINKS,
         SOUND_EVENTS,
+        MODULE_CURSOR,
     ];
 }
 
@@ -267,7 +270,7 @@ mod tests {
         assert!(!game_states(&dir, &P, words::AI_EDITS));
         assert_eq!(game_version(&dir, &P).as_deref(), Some("1.7.3"));
         assert!(!game_states(&dir.join("none"), &P, words::ASSET_DESCRIPTIONS));
-        assert_eq!(words::ALL.len(), 13);
+        assert_eq!(words::ALL.len(), 14);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -20,6 +20,7 @@
      important screen with its days, a screen on a level with its time, its camera and its weather, one on the game's frame; what the game
      would drop is refused by name before anything is written; the warnings at their lines; the tab's Pause surface
      audited in Russian
+  K  the cursor: a picture from outside with its size and its point, the refusals, the tab's card in both languages
 
     python tools/qa/test_screens.py --project <project> [--shots <dir>]
 """
@@ -257,6 +258,7 @@ def run(ctx: qa.Run) -> None:
         phase_s(project, target, mod)
         phase_t(shots)
         phase_p(project, mod, shots)
+        phase_k(project, outside, mod, shots)
         qa.stalls()
     finally:
         editor.close()
@@ -594,6 +596,37 @@ def phase_p(project: str, mod: str, shots: str | None) -> None:
     cmd("app.prefs", action="set", key="language", value="en")
     cmd("screens.set", action="screen_remove", id="qa_pause")
     cmd("screens.set", action="screen_remove", id="qa_vista")
+
+
+def phase_k(project: str, outside: str, mod: str, shots: str | None) -> None:
+    """K  the cursor: a picture from outside, a shader, its size and point, the refusals, the tab's card."""
+    before = text(mod)
+    for params, says in (({"size": 4}, "give file"), ({"file": write(os.path.join(outside, "page.html"))}, "page.html")):
+        a = cmd("screens.set", action="cursor_set", **params)
+        check(not a.get("ok") and says in a.get("error", "") and text(mod) == before,
+              "K what is no cursor is refused, nothing written: %s" % says, a)
+    arrow = os.path.join(outside, "qa_arrow.png")
+    png(arrow)
+    a = cmd("screens.set", action="cursor_set", file=arrow, size=3.5, point=[10, 20])
+    c = a.get("cursor") or {}
+    check(a.get("ok") and c.get("file", "").lower() == "screens\\qa_arrow.dds" and c.get("size") == 3.5
+          and c.get("point") == [10, 20] and "[cursor]" in text(mod)
+          and os.path.isfile(os.path.join(project, "screens", "qa_arrow.dds")), "K a picture from outside becomes the cursor", c)
+    probs = [p for p in a.get("problems") or [] if "cursor:" in p and not p.startswith("W426")]
+    check(not probs, "K the cursor has no problem", probs)
+    v = cmd("screens.view", open=True, cursor=True)
+    check(v.get("ok") and v.get("cursor") is True, "K screens.view shows the cursor", v)
+    for lang in ("en", "ru"):
+        cmd("app.prefs", action="set", key="language", value=lang)
+        qa.until(lambda: not cmd("ui.audit", id="screens").get("loading"), 10)
+        a = cmd("ui.audit", id="screens")
+        missing = [m.get("label") for m in a.get("untranslated") or []] if lang == "ru" else []
+        check(a.get("ok") and not a.get("escaped") and not missing, "K the cursor in %s: nothing escapes, every text translated" % lang,
+              qa.short({"escaped": (a.get("escaped") or [])[:3], "untranslated": missing[:8]}))
+        qa.shot(shots, "screens_cursor_%s" % lang)
+    cmd("app.prefs", action="set", key="language", value="en")
+    a = cmd("screens.set", action="cursor_remove")
+    check(a.get("ok") and a.get("cursor") is None and "[cursor]" not in text(mod), "K cursor_remove gives the game's own back", a.get("cursor"))
 
 
 def main() -> int:

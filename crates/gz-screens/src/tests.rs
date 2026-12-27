@@ -430,7 +430,12 @@ fn a_screen_on_a_level_is_checked_against_what_is_known() {
         game_levels: Some(vec!["l01_escape".to_owned()]),
         own_levels: vec!["od_camp".to_owned()],
         weathers: Some(vec!["w_storm".to_owned()]),
-        abilities: Some(Abilities { screen_rules: true, menu_worlds: true, pause_frame: true }),
+        abilities: Some(Abilities {
+            screen_rules: true,
+            menu_worlds: true,
+            pause_frame: true,
+            module_cursor: true,
+        }),
         ..Known::default()
     };
     known.cameras =
@@ -475,7 +480,12 @@ fn a_pause_screen_stands_on_the_games_frame() {
     assert_eq!(s.screen("wide").map(|d| d.game_frame_blur), Some(1.0));
     let mut known = Known {
         own_levels: vec!["od_camp".to_owned()],
-        abilities: Some(Abilities { screen_rules: true, menu_worlds: true, pause_frame: true }),
+        abilities: Some(Abilities {
+            screen_rules: true,
+            menu_worlds: true,
+            pause_frame: true,
+            module_cursor: true,
+        }),
         ..Known::default()
     };
     let check = |s: &Screens, known: &Known| {
@@ -565,7 +575,12 @@ fn a_screen_s_date_and_weathers_are_checked() {
     let known = Known {
         own_levels: vec!["od_camp".to_owned()],
         weathers: Some(vec!["w_storm".to_owned(), "w_snow".to_owned()]),
-        abilities: Some(Abilities { screen_rules: true, menu_worlds: true, pause_frame: true }),
+        abilities: Some(Abilities {
+            screen_rules: true,
+            menu_worlds: true,
+            pause_frame: true,
+            module_cursor: true,
+        }),
         ..Known::default()
     };
     let found = crate::validate::issues(&base, &s, &|_| false, &known, &free);
@@ -632,4 +647,51 @@ fn the_words_and_the_playlists_are_read_in_any_case_as_the_game_reads_them() {
     assert_eq!(s.playlist("CAMP").map(|p| p.play), Some(MENU | PAUSE));
     let found = crate::validate::issues(std::path::Path::new("."), &s, &|_| false, &Known::default(), &free);
     assert!(!found.iter().any(|i| i.code == "E429" || i.code == "W430"), "{found:?}");
+}
+
+#[test]
+fn a_cursor_is_read_written_checked_and_shipped() {
+    use crate::model::Cursor;
+    let base = std::env::temp_dir().join(format!("gz-screens-cursor-{}", std::process::id()));
+    std::fs::create_dir_all(base.join("screens")).unwrap();
+    for f in ["arrow.s", "arrow.ps", "arrow.dds"] {
+        std::fs::write(base.join("screens").join(f), b"x").unwrap();
+    }
+    let text = "[module]\r\nid = od\r\n\r\n[cursor]\r\nfile = screens\\arrow.s\r\ntexture = screens\\arrow.dds\r\n\
+size = 3.5\r\npoint = 10 20\r\n";
+    let mut doc = ManifestDoc::parse(text);
+    let mut s = Screens::parse(&doc);
+    assert_eq!(
+        (s.cursor.file.as_str(), s.cursor.size, s.cursor.point),
+        ("screens\\arrow.s", 3.5, [10.0, 20.0])
+    );
+    apply(&mut doc, &s);
+    assert_eq!(Screens::parse(&doc), s);
+    let ships = crate::cmd::ships_of(&s);
+    for f in ["screens/arrow.s", "screens/arrow.dds"] {
+        assert!(ships.contains(f), "{f}: {ships:?}");
+    }
+
+    let codes = |s: &Screens, module_cursor: bool| -> Vec<&'static str> {
+        let abilities =
+            Some(Abilities { screen_rules: true, menu_worlds: true, pause_frame: true, module_cursor });
+        let known = Known { abilities, ..Known::default() };
+        crate::validate::issues(&base, s, &|_| false, &known, &free).iter().map(|i| i.code).collect()
+    };
+    assert!(codes(&s, true).is_empty());
+    assert_eq!(codes(&s, false), ["W426"]);
+    std::fs::remove_file(base.join("screens").join("arrow.ps")).unwrap();
+    s.cursor.texture = "screens\\gone.dds".to_owned();
+    assert_eq!(codes(&s, true), ["E404", "E401"]);
+    s.cursor.file = "screens\\arrow.html".to_owned();
+    assert_eq!(codes(&s, true), ["E402"]);
+    s.cursor.file.clear();
+    assert_eq!(codes(&s, true), ["W405"]);
+
+    // the game's own cursor is no section at all
+    s.cursor = Cursor::default();
+    apply(&mut doc, &s);
+    assert!(!doc.to_string().contains("[cursor]"), "{doc}");
+    assert!(codes(&s, false).is_empty());
+    let _ = std::fs::remove_dir_all(&base);
 }

@@ -24,7 +24,7 @@ use gz_screens::model::{
     HIDE_BAR, HIDE_PERCENT, HIDE_STAGE, HIDE_TIP, LOADING, MENU, PAUSE, PAUSE_SIDE, RADIO, STATED_END,
     STATED_MUSIC, STATED_SCREENS, sanitize,
 };
-use gz_screens::{FileKind, Fit, Known, Layer, Playlist, Screen, Screens, Track, file_kind};
+use gz_screens::{Cursor, FileKind, Fit, Known, Layer, Playlist, Screen, Screens, Track, file_kind};
 use gz_ui::file_dialog::FileRequest;
 use gz_ui::grid::{Grid, chips, number, pick_field, read_only, switch, text_field};
 use gz_ui::list::{NavRowSpec, nav_row};
@@ -48,6 +48,7 @@ const LEFT_W: f32 = 260.0;
 const COLUMN_W: f32 = 1040.0;
 const PREVIEW_W: f32 = 520.0;
 const LAYER_ROW: f32 = 28.0;
+const CURSOR_PREVIEW: f32 = 180.0;
 /// A picture is uploaded at most this wide: the preview never shows it larger.
 const THUMB_MAX: u32 = 1280;
 
@@ -172,6 +173,8 @@ struct Out {
     open_sound: Option<String>,
     /// Make It a Sound: the track whose file becomes a sound asset.
     make_sound: Option<String>,
+    /// A file dropped on the cursor.
+    cursor_file: Option<String>,
 }
 
 #[derive(Clone)]
@@ -184,6 +187,8 @@ enum Pick {
     RadioMusic,
     /// A new track at the end of a playlist.
     Playlist(String),
+    CursorFile,
+    CursorTexture,
 }
 
 /// What the tab keeps that is not the module's data.
@@ -305,7 +310,7 @@ fn set_policy(s: &mut Screens, side: usize, bit: u8, choice: usize) {
 }
 
 fn problems_of<'a>(problems: &'a [String], what: &str, id: &str) -> Vec<(bool, &'a str)> {
-    let tag = format!("{what} {id}:");
+    let tag = if id.is_empty() { format!("{what}:") } else { format!("{what} {id}:") };
     problems
         .iter()
         .filter_map(|p| {
@@ -466,6 +471,13 @@ fn set_track(id: &str, f: impl Fn(&mut Track) + Send + Sync + 'static) -> Change
         if let Some(t) = s.track_mut(&id) {
             f(t);
         }
+        Selection::default()
+    })
+}
+
+fn set_cursor(f: impl Fn(&mut Cursor) + Send + Sync + 'static) -> Change {
+    change(move |s| {
+        f(&mut s.cursor);
         Selection::default()
     })
 }
@@ -672,6 +684,10 @@ impl ScreensDoc {
         for (filter, exts, pick) in out.picks {
             self.pick_file(filter, exts, pick);
         }
+        if let Some(file) = out.cursor_file {
+            let (ed, tab) = (self.editor.clone(), self.tab.clone());
+            self.spawn_busy(async move { take_one(&ed, &tab, file, cursor_file()).await });
+        }
         if out.open_mod_settings {
             cx.requests.open(OpenRequest::kind("mod_settings"));
         }
@@ -741,6 +757,11 @@ impl ScreensDoc {
                         )
                         .await
                     }
+                    Pick::CursorFile => take_one(&ed, &tab, file, cursor_file()).await,
+                    Pick::CursorTexture => {
+                        let put = |s: &mut Screens, rel: &str| rel.clone_into(&mut s.cursor.texture);
+                        take_one(&ed, &tab, file, Arc::new(put)).await
+                    }
                 }
             });
         });
@@ -758,6 +779,11 @@ fn set_file(s: &mut Screens, id: &str, index: usize, rel: &str, texture: bool) {
             rel.clone_into(&mut l.file);
         }
     }
+}
+
+/// Puts a file that came in on the cursor.
+fn cursor_file() -> crate::screens::PutFile {
+    Arc::new(|s: &mut Screens, rel: &str| rel.clone_into(&mut s.cursor.file))
 }
 
 /// Everything a frame of the tab draws from and writes into.
@@ -823,10 +849,8 @@ impl Frame<'_> {
                 &spec,
             );
             if r.clicked {
+                self.view.clear_selection();
                 self.view.sel_screen.clone_from(&d.id);
-                self.view.sel_track.clear();
-                self.view.sel_playlist.clear();
-                self.view.sel_layer = -1;
             }
             if r.action {
                 let id = d.id.clone();
@@ -927,10 +951,8 @@ impl Frame<'_> {
     }
 
     fn select_track(&mut self, id: &str) {
+        self.view.clear_selection();
         id.clone_into(&mut self.view.sel_track);
-        self.view.sel_screen.clear();
-        self.view.sel_playlist.clear();
-        self.view.sel_layer = -1;
     }
 
     /// Radio Music: the tracks the radios of the world play among the game's own, a drop zone
@@ -1042,10 +1064,8 @@ impl Frame<'_> {
                 &spec,
             );
             if r.clicked {
+                self.view.clear_selection();
                 self.view.sel_playlist.clone_from(&p.id);
-                self.view.sel_screen.clear();
-                self.view.sel_track.clear();
-                self.view.sel_layer = -1;
             }
             if r.action {
                 let id = p.id.clone();
@@ -1066,6 +1086,119 @@ impl Frame<'_> {
         if self.s.playlists.is_empty() && self.edit.new_playlist.is_none() {
             text::status(ui, Tone::Muted, "A playlist is a station of its own: + makes one.");
         }
+    }
+
+    /// Cursor: the module's own, or the game's. + or a dropped file gives it.
+    fn cursor_list(&mut self, ui: &mut Ui) {
+        let from = ui.cursor().min;
+        if local_list_header(ui, "Cursor", "Pick the cursor's picture or shader") {
+            self.view.clear_selection();
+            self.view.sel_cursor = true;
+            self.out.picks.push(("Pictures and shaders", CURSOR_FILES, Pick::CursorFile));
+        }
+        let c = &self.s.cursor;
+        if *c == Cursor::default() {
+            text::status(ui, Tone::Muted, "The game's own. Drop a picture or a shader here to replace it.");
+        } else {
+            let spec = NavRowSpec {
+                icon: kind_icon(kind_of(&c.file)),
+                dot: row_dot(self.problems, "cursor", ""),
+                action: Icon::Delete,
+                action_tip: "Remove the module's cursor: the game draws its own. The file stays.".into(),
+                ..NavRowSpec::default()
+            };
+            let label = if c.is_set() { Tx::raw(leaf(&c.file)) } else { Tx::from("No File") };
+            let r = nav_row(ui, "cursor", label, self.view.sel_cursor, &spec);
+            if r.clicked {
+                self.view.clear_selection();
+                self.view.sel_cursor = true;
+            }
+            if r.action {
+                self.out.changes.push(set_cursor(|c| *c = Cursor::default()));
+            }
+        }
+        let to = pos2(from.x + ui.available_width(), ui.cursor().min.y + 8.0);
+        if let Some(files) = take_files(ui, "drop_cursor", Rect::from_min_max(from, to), false) {
+            self.view.clear_selection();
+            self.view.sel_cursor = true;
+            self.out.cursor_file = files.into_iter().next();
+        }
+    }
+
+    /// The cursor's picture with the point that clicks, which a press on it moves.
+    fn cursor_preview(&mut self, ui: &mut Ui, c: &Cursor) {
+        let ctx = ui.ctx().clone();
+        let p = palette(&ctx);
+        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(CURSOR_PREVIEW), Sense::click());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, CornerRadius::ZERO, p.base);
+        let kind = kind_of(&c.file);
+        let picture = (kind == FileKind::Picture && gz_screens::import::extension(&c.file) == ".dds")
+            || kind == FileKind::Gif;
+        let stamp = if picture { self.stamp(&c.file) } else { None };
+        let thumb =
+            if picture { self.thumbs.get(self.editor, &ctx, self.root, &c.file, stamp) } else { None };
+        let mut area = rect.shrink(12.0);
+        if let Some((tid, size)) = thumb.filter(|(_, s)| s.x > 0.0 && s.y > 0.0) {
+            let k = (area.width() / size.x).min(area.height() / size.y);
+            area = Rect::from_center_size(rect.center(), size * k);
+            painter.image(tid, area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        } else {
+            icons::draw(
+                &painter,
+                kind_icon(kind),
+                Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+                p.text_secondary,
+            );
+        }
+        painter.rect_stroke(area, CornerRadius::ZERO, Stroke::new(1.0, p.border), StrokeKind::Outside);
+        let at = pos2(
+            area.min.x + c.point[0] * 0.01 * area.width(),
+            area.min.y + c.point[1] * 0.01 * area.height(),
+        );
+        let mark = Stroke::new(1.0, p.accent_bright);
+        painter.hline(at.x - 6.0..=at.x + 6.0, at.y, mark);
+        painter.vline(at.x, at.y - 6.0..=at.y + 6.0, mark);
+        if let Some(to) = resp.clicked().then(|| resp.interact_pointer_pos()).flatten() {
+            let part = |v: f32, lo: f32, size: f32| ((v - lo) / size * 100.0).clamp(0.0, 100.0).round();
+            let point = [part(to.x, area.min.x, area.width()), part(to.y, area.min.y, area.height())];
+            self.out.changes.push(set_cursor(move |c| c.point = point));
+        }
+        resp.tip("The cross is the point that clicks: press where it should be. A shader and a video are drawn by the game alone.");
+    }
+
+    fn cursor_details(&mut self, ui: &mut Ui) {
+        for (error, msg) in problems_of(self.problems, "cursor", "") {
+            text::status(ui, if error { Tone::Error } else { Tone::Warning }, Tx::ui(msg));
+        }
+        let c = self.s.cursor.clone();
+        self.cursor_preview(ui, &c);
+        ui.add_space(6.0);
+        PropertyGrid::new("cursor").label_frac(0.28).show(ui, |g: &mut Grid<'_>| {
+            g.row("File", "A picture, a GIF, a video or a shader. A picture keeps its proportions, a shader is given a square.", PropFlags::NONE, 0, |ui| {
+                self.pick(ui, "cursor_file", &c.file, set_cursor(|c| *c = Cursor::default()), Pick::CursorFile);
+            });
+            if kind_of(&c.file) == FileKind::Shader {
+                g.row("Texture", "The picture the shader receives as s_base. Optional.", PropFlags::NONE, 0, |ui| {
+                    self.pick(ui, "cursor_texture", &c.texture, set_cursor(|c| c.texture.clear()), Pick::CursorTexture);
+                });
+            }
+            g.row("Size", "The cursor's height, in per cent of the screen's.", PropFlags::NONE, 0, |ui| {
+                let (lo, hi) = Cursor::SIZES;
+                if let Some(v) = edited_number(ui, self.edit, "cursor.size", c.size, 0.1, "%", lo, hi) {
+                    self.out.changes.push(set_cursor(move |c| c.size = v));
+                }
+            });
+            g.section("Clicking Point", true, None, |g| {
+                for (label, i) in [("Left", 0usize), ("Top", 1)] {
+                    g.row(label, "", PropFlags::NONE, 0, |ui| {
+                        if let Some(v) = edited_number(ui, self.edit, &format!("cursor.point{i}"), c.point[i], 0.1, "%", 0.0, 100.0) {
+                            self.out.changes.push(set_cursor(move |c| c.point[i] = v));
+                        }
+                    });
+                }
+            });
+        });
     }
 
     /// A zone over `rect` that puts a track dragged from the Music list, or dropped files, into
@@ -1329,14 +1462,19 @@ impl Frame<'_> {
         // a file of the project: shown as it is
         match pick_field(ui, id_salt, Tx::raw(value), !value.is_empty()) {
             PickAction::Clear => self.out.changes.push(on_clear),
-            PickAction::Browse => self.out.picks.push((
-                "Screens and music",
-                &[
-                    "dds", "gif", "mp4", "webm", "wmv", "ogm", "ps", "s", "html", "htm", "png", "jpg",
-                    "jpeg", "tga", "bmp", "ogg",
-                ],
-                browse,
-            )),
+            PickAction::Browse => {
+                let (filter, exts): (_, &'static [&'static str]) = match browse {
+                    Pick::CursorFile | Pick::CursorTexture => ("Pictures and shaders", CURSOR_FILES),
+                    _ => (
+                        "Screens and music",
+                        &[
+                            "dds", "gif", "mp4", "webm", "wmv", "ogm", "ps", "s", "html", "htm", "png",
+                            "jpg", "jpeg", "tga", "bmp", "ogg",
+                        ],
+                    ),
+                };
+                self.out.picks.push((filter, exts, browse));
+            }
             PickAction::None => {}
         }
     }
@@ -2194,6 +2332,10 @@ fn clock(seconds: f64) -> String {
 /// What a track's Add picks: music, made a sound asset of the module.
 const MUSIC_FILES: &[&str] = &["ogg", "wav"];
 
+/// What a cursor is drawn with.
+const CURSOR_FILES: &[&str] =
+    &["dds", "seq", "gif", "mp4", "webm", "wmv", "ogm", "ps", "s", "png", "jpg", "jpeg", "tga", "bmp"];
+
 /// The quiet mark of a copyrighted sound on its rows.
 const COPYRIGHT: &str = "\u{a9}";
 
@@ -2425,6 +2567,8 @@ impl Document for ScreensDoc {
                     f.radio_list(ui);
                     ui.add_space(12.0);
                     f.playlists_list(ui);
+                    ui.add_space(12.0);
+                    f.cursor_list(ui);
                 },
             );
             let mut r_ui = ui.new_child(
@@ -2464,6 +2608,8 @@ impl Document for ScreensDoc {
                                 f.track_details(ui, &t);
                             } else if let Some(p) = playlist {
                                 f.playlist_details(ui, &p);
+                            } else if f.view.sel_cursor && f.s.cursor != Cursor::default() {
+                                f.cursor_details(ui);
                             } else {
                                 empty_state(
                                     ui,
@@ -2491,11 +2637,13 @@ impl Document for ScreensDoc {
             if view.sel_screen != before.sel_screen
                 || view.sel_track != before.sel_track
                 || view.sel_playlist != before.sel_playlist
+                || view.sel_cursor != before.sel_cursor
                 || view.sel_layer != before.sel_layer
             {
                 v.sel_screen = view.sel_screen;
                 v.sel_track = view.sel_track;
                 v.sel_playlist = view.sel_playlist;
+                v.sel_cursor = view.sel_cursor;
                 v.sel_layer = view.sel_layer;
             }
         }

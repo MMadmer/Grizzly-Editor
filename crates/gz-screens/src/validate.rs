@@ -1,10 +1,10 @@
 //! What is wrong with the screens and music. Each line starts with
 //! its code: `E4nn` stops a build, `W4nn` does not.
 //!
-//! `E401` a layer's or a track's file does not exist, `E402` a layer's file is no kind the game
+//! `E401` a layer's, a cursor's or a track's file does not exist, `E402` a layer's file is no kind the game
 //! shows, `E403` a screen names a track the module does not have, `E404` a shader has no `.ps`
 //! (or `.s`) beside it, `E408` the build leaves out a file a screen needs, `E409` a track's file is
-//! not an `.ogg`; `W405` a layer nothing was put on, `W406` a screen with no layers, `W407` a level
+//! not an `.ogg`; `W405` a layer or a cursor nothing was put on, `W406` a screen with no layers, `W407` a level
 //! the linked game lacks, `W410` a track that plays nowhere, `W411` a screen asks for a video's
 //! sound and has no video; `E412` a playlist names a track the module does not have, `W413` a
 //! playlist without tracks, `W414` a playlist's title the game cannot show (outside cp1251);
@@ -27,7 +27,7 @@ use gz_media::sound::{Facts, Mark};
 use gz_mod::{Issue, Spot};
 
 use crate::import::{FileKind, extension, file_kind};
-use crate::model::{MENU, PAUSE, Screen, Screens, Track};
+use crate::model::{Cursor, MENU, PAUSE, Screen, Screens, Track};
 
 /// The ability a game states when it reads the pause menu's keys, `important` and `dates`.
 pub const SCREEN_RULES: &str = gz_game::version::words::SCREEN_RULES;
@@ -35,6 +35,9 @@ pub const SCREEN_RULES: &str = gz_game::version::words::SCREEN_RULES;
 pub const MENU_WORLDS: &str = gz_game::version::words::MENU_WORLDS;
 /// The ability a game states when a pause menu screen may stand on its own frame (`game_frame`).
 pub const PAUSE_FRAME: &str = gz_game::version::words::PAUSE_FRAME;
+
+/// The ability a game states when it draws a module's cursor (`[cursor]`).
+pub const MODULE_CURSOR: &str = gz_game::version::words::MODULE_CURSOR;
 
 /// What the editor knows of the names a screen's level takes, and of the linked game.
 #[derive(Clone, Debug, Default)]
@@ -58,6 +61,7 @@ pub struct Abilities {
     pub screen_rules: bool,
     pub menu_worlds: bool,
     pub pause_frame: bool,
+    pub module_cursor: bool,
 }
 
 impl Known {
@@ -322,6 +326,77 @@ fn level_issues(d: &Screen, known: &Known, problems: &mut Vec<Issue>) {
     }
 }
 
+/// The problems of a file the module draws - a screen's layer or the cursor - and of its shader's
+/// other half and texture. `lead` opens each sentence; `said` takes the code, the sentence and
+/// whether it is about the texture.
+fn picture_issues(
+    file: &str,
+    texture: &str,
+    lead: &str,
+    exists: &dyn Fn(&str) -> bool,
+    outside: &dyn Fn(&str) -> bool,
+    said: &mut dyn FnMut(&'static str, String, bool),
+) {
+    let kind = file_kind(file);
+    if matches!(kind, FileKind::None | FileKind::Music | FileKind::Convert) {
+        said("E402", format!("{lead}the game shows no {} file", extension(file)), false);
+    } else if !exists(file) {
+        said("E401", format!("{lead}the file does not exist: {file}"), false);
+    } else if outside(file) {
+        said("E408", format!("{lead}the build leaves this file out: {file}"), false);
+    }
+    if kind == FileKind::Shader && exists(file) && !exists(&format!("{}.ps", without_ext(file))) {
+        said("E404", format!("{lead}there is no .ps beside this shader"), false);
+    }
+    if kind == FileKind::Shader && extension(file) == ".ps" && !exists(&format!("{}.s", without_ext(file))) {
+        said("E404", format!("{lead}there is no .s beside this shader"), false);
+    }
+    if !texture.is_empty() && !exists(texture) {
+        said("E401", format!("{lead}the shader's texture does not exist: {texture}"), true);
+    }
+}
+
+/// The problems of the module's cursor.
+fn cursor_issues(
+    c: &Cursor,
+    exists: &dyn Fn(&str) -> bool,
+    outside: &dyn Fn(&str) -> bool,
+    known: &Known,
+    problems: &mut Vec<Issue>,
+) {
+    const SECTION: &str = "cursor";
+    if *c == Cursor::default() {
+        return;
+    }
+    let mut said = |code: &'static str, text: String, spot: Spot| {
+        problems.push(Issue::new(code, format!("cursor: {text}"), spot));
+    };
+    if !c.is_set() {
+        said("W405", "it names no file, so the game draws its own".to_owned(), Spot::section(SECTION));
+        return;
+    }
+    if known.abilities.is_some_and(|game| !game.module_cursor) {
+        said(
+            "W426",
+            format!(
+                "the linked game draws no module's cursor (it does not state {MODULE_CURSOR}): it draws its own"
+            ),
+            Spot::section(SECTION),
+        );
+    }
+    if file_kind(&c.file) == FileKind::Page {
+        said(
+            "E402",
+            "a page is no cursor: a picture, a GIF, a video or a shader is".to_owned(),
+            Spot::key(SECTION, "file"),
+        );
+        return;
+    }
+    picture_issues(&c.file, &c.texture, "", exists, outside, &mut |code, text, texture| {
+        said(code, text, Spot::key(SECTION, if texture { "texture" } else { "file" }));
+    });
+}
+
 /// The whole path without its extension (`substr(0, rfind('.'))`).
 fn without_ext(file: &str) -> &str {
     file.rfind('.').and_then(|d| file.get(..d)).unwrap_or(file)
@@ -391,6 +466,7 @@ pub fn issues(
             Spot::key("screens", key),
         ));
     }
+    cursor_issues(&s.cursor, &exists, outside, known, &mut problems);
     for d in &s.screens {
         let tag = format!("screen {}: ", d.id);
         let section = format!("screen.{}", d.id);
@@ -414,29 +490,18 @@ pub fn issues(
                 said("W405", format!("{n} is empty and is not drawn"), &layer);
                 continue;
             }
-            let kind = file_kind(&l.file);
-            video |= kind == FileKind::Video;
-            if matches!(kind, FileKind::None | FileKind::Music | FileKind::Convert) {
-                said("E402", format!("{n}: the game shows no {} file", extension(&l.file)), &layer);
-            } else if !exists(&l.file) {
-                said("E401", format!("{n}: the file does not exist: {}", l.file), &layer);
-            } else if outside(&l.file) {
-                said("E408", format!("{n}: the build leaves this file out: {}", l.file), &layer);
-            }
-            if kind == FileKind::Shader && exists(&l.file) && !exists(&format!("{}.ps", without_ext(&l.file)))
-            {
-                said("E404", format!("{n}: there is no .ps beside this shader"), &layer);
-            }
-            if kind == FileKind::Shader
-                && extension(&l.file) == ".ps"
-                && !exists(&format!("{}.s", without_ext(&l.file)))
-            {
-                said("E404", format!("{n}: there is no .s beside this shader"), &layer);
-            }
-            if !l.texture.is_empty() && !exists(&l.texture) {
-                let texture = Spot::within(&section, "layer", i, Some("texture"));
-                said("E401", format!("{n}: the shader's texture does not exist: {}", l.texture), &texture);
-            }
+            video |= file_kind(&l.file) == FileKind::Video;
+            let texture = Spot::within(&section, "layer", i, Some("texture"));
+            picture_issues(
+                &l.file,
+                &l.texture,
+                &format!("{n}: "),
+                &exists,
+                outside,
+                &mut |code, text, of_texture| {
+                    said(code, text, if of_texture { &texture } else { &layer });
+                },
+            );
         }
         if d.music == "tracks" {
             for t in &d.tracks {
