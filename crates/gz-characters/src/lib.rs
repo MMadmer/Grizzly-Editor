@@ -37,12 +37,18 @@
 //! - [`install`] - the `file.create` template, the build check, the character kind of
 //!   `gz-asset` (`asset.check`, `asset.reference kind=character`), the roster made on project
 //!   open.
+//!
+//! # Stories
+//!
+//! - [`story`] - what people of the world write to each other over their PDAs, one `.storyasset`
+//!   per story: its check, its template, its reference and its part of the build's check.
 
 mod cmd;
 pub mod game;
 pub mod model;
 pub mod resolve;
 mod service;
+pub mod story;
 pub mod validate;
 
 #[cfg(test)]
@@ -50,7 +56,7 @@ mod tests;
 
 pub use cmd::{character_json, install, kind};
 pub use model::{
-    Character, Supply, Trade, TradeRow, game_id, load_text, parse, template, text_collapse, text_empty,
+    Character, Life, Supply, Trade, TradeRow, game_id, load_text, parse, template, text_collapse, text_empty,
     text_in, text_languages, text_raw, text_set, valid_id, write,
 };
 pub use service::{Characters, Checker, Roster};

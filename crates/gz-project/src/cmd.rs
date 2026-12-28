@@ -1176,6 +1176,8 @@ enum CreateKind {
     Loot,
     /// Recipes (`.recipeasset`).
     Recipes,
+    /// What people of the game's world write to each other over their PDAs (`.storyasset`).
+    Story,
     Model,
     Texture,
     Sound,
@@ -1204,6 +1206,7 @@ async fn file_create(ed: Arc<Editor>, p: FileCreateParams, _origin: Origin) -> R
         CreateKind::Trader => TemplateKind::Trader,
         CreateKind::Loot => TemplateKind::Loot,
         CreateKind::Recipes => TemplateKind::Recipes,
+        CreateKind::Story => TemplateKind::Story,
         CreateKind::Model => TemplateKind::Model,
         CreateKind::Texture => TemplateKind::Texture,
         CreateKind::Sound => TemplateKind::Sound,

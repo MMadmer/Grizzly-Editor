@@ -17,7 +17,7 @@ use crate::rules;
 pub const FILE: &str = "AGENTS.md";
 
 /// The kinds the page counts: extension, what the author calls several.
-const KINDS: [(&str, &str); 15] = [
+const KINDS: [(&str, &str); 16] = [
     (".nqasset", "Quests"),
     (".behasset", "Behaviour graphs"),
     (".npcasset", "Characters"),
@@ -26,6 +26,7 @@ const KINDS: [(&str, &str); 15] = [
     (".tradeasset", "Traders"),
     (".lootasset", "Loot tables"),
     (".recipeasset", "Recipes"),
+    (".storyasset", "Stories"),
     (".scene", "Scenes"),
     (".level", "Scenes in the X-Ray SDK format"),
     (".group", "Object groups"),

@@ -554,6 +554,17 @@ trader with nothing to sell.
 `npc.set_name` gives an NPC a name when the player learns it, and needs no
 profile at all.
 
+## 5b. Stories — what people write over the air
+
+Content browser **Add → Story** · opens as a graph of cards · the `.storyasset` file itself, checked with `asset.check`
+
+People of the living world write to each other over their PDAs: they call for help, share news, joke, quarrel. A
+`.storyasset` is one such story: who takes part and on what terms, what each says in every language, what a line
+changes and what its readers may do. The game picks people who fit, and the player reads the same lines and may
+answer a call. A module adds stories, changes one of the game's (`edit = "<name>"` with the fields that differ) or
+takes one away (`off = true`). The new file is a whole call for help to start from;
+`Grizzly-Cmd.exe reference story` prints the format with every name it knows (`docs/assets/STORY.md`).
+
 ## 6. Quests (NQ)
 
 A quest is a node graph in its own file. Make one in the Content Browser —

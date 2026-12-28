@@ -17,6 +17,8 @@ pub fn own_icon(kind: AssetKind) -> Icon {
         AssetKind::Trade => Icon::Trader,
         AssetKind::Loot => Icon::Loot,
         AssetKind::Recipes => Icon::Recipe,
+        // what somebody says
+        AssetKind::Story => Icon::Dialog,
         AssetKind::Model => Icon::ModelAsset,
         AssetKind::Texture => Icon::TextureAsset,
         AssetKind::Sound => Icon::SoundAsset,
@@ -144,6 +146,7 @@ mod tests {
         assert_eq!(own_icon(AssetKind::Texture).name(), "texture_asset");
         assert_eq!(own_icon(AssetKind::Sound).name(), "sound_asset");
         assert_eq!(own_icon(AssetKind::SoundEvent).name(), "sound_event");
+        assert_eq!(own_icon(AssetKind::Story).name(), "dialog");
         assert_eq!(own_name(AssetKind::Texture), "texture");
         // a source file keeps its file type's glyph: it is no asset of its own
         assert_eq!(tile_icon("wall.glb", false, None, None), Icon::FileModel);

@@ -55,9 +55,8 @@ impl CodeLang {
         match ext.trim_start_matches('.').to_ascii_lowercase().as_str() {
             "script" | "lua" | "s" => Self::Lua,
             "nqasset" | "behasset" | "pdaasset" | "npcasset" | "itemasset" | "tradeasset" | "lootasset"
-            | "recipeasset" | "meshasset" | "texasset" | "sndasset" | "sndevent" | "scene" | "grizzly" => {
-                Self::LuaData
-            }
+            | "recipeasset" | "storyasset" | "meshasset" | "texasset" | "sndasset" | "sndevent" | "scene"
+            | "grizzly" => Self::LuaData,
             "ltx" | "ltxp" | "ini" | "cfg" => Self::Ltx,
             "xml" | "xmlp" | "html" | "htm" | "svg" => Self::Xml,
             "md" | "markdown" => Self::Markdown,
@@ -389,6 +388,49 @@ fn apply(
     state.clone().store(ctx, id);
 }
 
+/// The view's state, wherever it is drawn: `id_salt` names one text in the whole window.
+fn view_id(id_salt: &str) -> Id {
+    Id::unique(("gz-ui.code", id_salt))
+}
+
+/// `text` changed by what stands beside the code view of `id_salt` - a form, a graph over the same
+/// text - whether the view is drawn or not: Undo there takes it back. `step`: a step of its own;
+/// else it goes on with the one before it, as typing does.
+pub fn put(ctx: &Context, id_salt: &str, text: &mut String, new: String, step: bool) {
+    let id = view_id(id_salt);
+    let mut state = TextEditState::load(ctx, id).unwrap_or_default();
+    if step {
+        let before = state.cursor.char_range().unwrap_or_else(|| CCursorRange::one(CCursor::new(0)));
+        let mut undo = state.undoer();
+        undo.add_undo(&(before, text.clone()));
+        state.set_undoer(undo);
+    }
+    *text = new;
+    state.store(ctx, id);
+}
+
+/// Undo (or Redo) of the text of `id_salt` where its code view is not drawn. Whether anything came
+/// back.
+pub fn history(ctx: &Context, id_salt: &str, text: &mut String, redo: bool) -> bool {
+    let id = view_id(id_salt);
+    let mut state = TextEditState::load(ctx, id).unwrap_or_default();
+    let back = step_back(&mut state, text, redo);
+    state.store(ctx, id);
+    back
+}
+
+fn step_back(state: &mut TextEditState, text: &mut String, redo: bool) -> bool {
+    let at = state.cursor.char_range().unwrap_or_else(|| CCursorRange::one(CCursor::new(0)));
+    let mut undoer = state.undoer();
+    let now = (at, text.clone());
+    let back = if redo { undoer.redo(&now).cloned() } else { undoer.undo(&now).cloned() };
+    let Some((range, old)) = back else { return false };
+    *text = old;
+    state.cursor.set_char_range(Some(range));
+    state.set_undoer(undoer);
+    true
+}
+
 /// The code editor: `text` in its language's colours, filling the space left in `ui`, in a scroll
 /// area of its own (`id_salt` keeps it). See the module's documentation for what it draws and the
 /// keys it takes; [`CodeOut`] says what the caller is asked to do.
@@ -403,7 +445,7 @@ pub fn code_view(
     let p = palette(&ctx);
     let font = Font::Mono.id();
     let line_h = Font::Mono.line();
-    let edit_id = ui.make_persistent_id(("gz-ui.code", id_salt));
+    let edit_id = view_id(id_salt);
     let done_id = edit_id.with("completing");
     let mut out = CodeOut {
         lines: 1 + u32::try_from(text.bytes().filter(|&b| b == b'\n').count()).unwrap_or(u32::MAX),
@@ -439,18 +481,10 @@ pub fn code_view(
     }
     // the Edit menu's rows, from outside the field
     let before = state.cursor.char_range().unwrap_or_else(|| CCursorRange::one(CCursor::new(0)));
-    if (ctl.undo || ctl.redo) && !opts.read_only {
-        let mut undoer = state.undoer();
-        let now = (before, text.clone());
-        let back = if ctl.undo { undoer.undo(&now).cloned() } else { undoer.redo(&now).cloned() };
-        if let Some((range, old)) = back {
-            *text = old;
-            state.cursor.set_char_range(Some(range));
-            state.set_undoer(undoer);
-            state.clone().store(&ctx, edit_id);
-            out.changed = true;
-            moved = true;
-        }
+    if (ctl.undo || ctl.redo) && !opts.read_only && step_back(&mut state, text, ctl.redo) {
+        state.clone().store(&ctx, edit_id);
+        out.changed = true;
+        moved = true;
     }
     if ctl.duplicate && !opts.read_only {
         apply(&ctx, edit_id, &mut state, text, before, edit::duplicate(text, sel_of(text, Some(before))));
@@ -1040,6 +1074,7 @@ mod tests {
         assert_eq!(CodeLang::from_extension("script"), CodeLang::Lua);
         assert_eq!(CodeLang::from_extension(".LTXP"), CodeLang::Ltx);
         assert_eq!(CodeLang::from_extension("itemasset"), CodeLang::LuaData);
+        assert_eq!(CodeLang::from_extension(".storyasset"), CodeLang::LuaData);
         assert_eq!(CodeLang::from_extension("md"), CodeLang::Markdown);
         assert_eq!(CodeLang::from_extension("bin"), CodeLang::Plain);
         assert_eq!(CodeLang::from_fence("lua {.x}"), CodeLang::Lua);
@@ -1055,6 +1090,23 @@ mod tests {
             let covered: usize = job.sections.iter().map(|s| s.byte_range.end.0 - s.byte_range.start.0).sum();
             assert_eq!(covered, t.len());
         }
+    }
+
+    #[test]
+    fn what_stands_beside_the_view_changes_the_text_step_by_step() {
+        let ctx = Context::default();
+        let mut text = "a = 1".to_owned();
+        put(&ctx, "beside", &mut text, "a = 2".to_owned(), true);
+        // typing goes on with the step it began
+        put(&ctx, "beside", &mut text, "a = 23".to_owned(), true);
+        put(&ctx, "beside", &mut text, "a = 234".to_owned(), false);
+        assert!(history(&ctx, "beside", &mut text, false));
+        assert_eq!(text, "a = 2");
+        assert!(history(&ctx, "beside", &mut text, false));
+        assert_eq!(text, "a = 1");
+        assert!(!history(&ctx, "beside", &mut text, false));
+        assert!(history(&ctx, "beside", &mut text, true) && history(&ctx, "beside", &mut text, true));
+        assert_eq!(text, "a = 234");
     }
 
     /// The editor in a headless frame: `events` typed with `mods` held, the text and the caret as

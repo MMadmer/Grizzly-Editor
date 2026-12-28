@@ -100,6 +100,8 @@ pub struct Model {
     pub problems: Vec<Problem>,
     /// The hash of the text the problems are of.
     pub checked: u64,
+    /// The names a story may use, as the last check found them.
+    pub known: gz_characters::story::Known,
     pub checking: bool,
     pub save_error: Option<CmdError>,
     pub saving: bool,
@@ -124,6 +126,7 @@ impl Model {
             closed: false,
             problems: Vec::new(),
             checked: 0,
+            known: gz_characters::story::Known::default(),
             checking: false,
             save_error: None,
             saving: false,
@@ -394,9 +397,21 @@ pub async fn check(editor: &Arc<Editor>, m: &Shared) {
         (g.text.clone(), g.source.name().to_owned(), hash(&g.text), rel)
     };
     let game = rel.is_none();
-    let found = editor.exec.cpu(move || gz_text::check_text(&name, &text)).await;
+    let mut known = None;
+    let found = match &rel {
+        // a story is checked among the others, as the game reads it
+        Some(rel) if crate::story::is_story(&name) => {
+            let (found, names) = gz_characters::story::check_text(editor, rel, text).await;
+            known = Some(names);
+            found
+        }
+        _ => editor.exec.cpu(move || gz_text::check_text(&name, &text)).await,
+    };
     let mut g = m.lock();
     g.checking = false;
+    if let Some(known) = known {
+        g.known = known;
+    }
     if hash(&g.text) == want {
         let mut problems: Vec<Problem> = Vec::new();
         for p in found {

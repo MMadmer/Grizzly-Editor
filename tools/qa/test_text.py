@@ -14,6 +14,8 @@ What it proves:
   D  the file as it was: saving an untouched tab writes nothing (bytes, encoding, line endings the same); a tab
      with an edit made outside merges it; a file of the game opens read-only from script.lookup's answer
   E  script.lookup finds a declaration of the project's scripts and completes a prefix
+  G  a story opens as its graph: a card for the beginning and every line, a line of the text and a path choose a
+     card, the graph follows the file, a text that does not read says so, the check's problems stand at their lines
   F  Play in a project without a scene builds the module into Play's root and starts a new game (dry run)
 
 The suite makes its own project in its temp folder - a module that changes the game and has no scene, with the files
@@ -57,6 +59,25 @@ PLAIN = DIR + "/qa_plain.seq"
 BINARY = DIR + "/qa_blob.dat"
 XML = DIR + "/qa_text.xml"
 XML_TEXT = '<?xml version="1.0" encoding="windows-1251"?>\n<string_table>\n  <string id="qa"><text>QA</text></string>\n</string_table>\n'
+
+
+STORY = DIR + "/qa_story.storyasset"
+STORY_TEXT = """return {
+    story = 1, on = "killed",
+    cast = { witness = { courage = 20 }, friend = {} },
+    lines = {
+        { rus = { "$victim мёртв.", "Всё, $victim." }, eng = "$victim is dead.", does = { "tie", "witness", "friend", 5 } },
+        {
+            { who = "friend", when = { chance = 30 }, rus = "Жаль.", eng = "A pity.",
+              stirs = { "hunt", chance = 5 },
+              lines = { { rus = "Пусть лежит.", eng = "Let him lie." } } },
+            { who = "friend", after = { "1h", "3h" }, rus = "Все там будем.", eng = "We all end there.", ends = true },
+        },
+    },
+    dead = { who = "friend", rus = "И этот.", eng = "This one too." },
+}
+"""
+CARDS = ["", "lines[0]", "lines[1][0]", "lines[1][1]", "lines[1][0].lines[0]", "dead"]
 
 
 def path_in(project: str, rel: str) -> str:
@@ -223,6 +244,62 @@ def phase_f(project: str, shots: str | None) -> None:
 MANIFEST = "[module]\nid = qa_text\nname = QA Text\nversion = 1.0.0\napi = 1\nmode = *\ntarget = any\n"
 
 
+def phase_g(project: str, shots: str | None) -> None:
+    write_bytes(project, STORY, STORY_TEXT.encode("utf-8"))
+    tab = "text:" + STORY
+    r = cmd("content.view", action="reveal", path=STORY.replace("/", "\\"), open=True)
+    shown = qa.until(lambda: cmd("ui.tab", action="list").get("active_tab") == tab, 10)
+    s = view()
+    graph = s.get("graph", {})
+    check(r.get("ok") and shown and s.get("mode") == "graph" and [c["card"] for c in graph.get("cards", [])] == CARDS,
+          "G a story opens as its graph, a card for the beginning and for every line", qa.short(s))
+    check(s.get("problems") == [] and graph.get("chosen") == "" and not s.get("dirty"),
+          "G it has no problem, the beginning is chosen, nothing is changed", qa.short(s))
+    s = view(card="lines[1][1]")
+    check(s["graph"].get("chosen") == "lines[1][1]" and s["graph"].get("line") == 10,
+          "G a path chooses its card", qa.short(s["graph"]))
+    if shots:
+        view(card="")
+        qa.shot(shots, "text_story_start")
+    s = view(line=5)
+    check(s["graph"].get("chosen") == "lines[0]" and s.get("mode") == "graph", "G a line of the text chooses its card",
+          qa.short(s["graph"]))
+    if shots:
+        qa.shot(shots, "text_story_graph")
+    # every card with its form, in both languages: no word is left in English, nothing leaves its place
+    for lang in ("ru", "en"):
+        cmd("app.prefs", action="set", key="language", value=lang)
+        # the toolbars measure the new words in the frame that first shows them
+        qa.until(lambda: not cmd("ui.audit").get("escaped"), 5)
+        wrong = []
+        for card in CARDS:
+            view(card=card)
+            said = cmd("ui.audit")
+            wrong += [(card, one) for key in ("untranslated", "escaped") for one in said.get(key) or []]
+        check(not wrong, "G every card and its form in %s" % lang, qa.short(wrong))
+        if shots:
+            view(card="lines[1][0]")
+            qa.shot(shots, "text_story_%s" % lang)
+    for mode in ("split", "edit", "graph"):
+        s = view(mode=mode)
+        check(s.get("mode") == mode, "G text.view mode=%s shows a story so" % mode, qa.short(s))
+        if shots and mode == "split":
+            qa.shot(shots, "text_story_split")
+    s = view(mode="preview")
+    check(s.get("mode") == "graph", "G a story has no Markdown preview", qa.short(s))
+    write_bytes(project, STORY, STORY_TEXT.replace('who = "friend", rus = "И', 'who = "nobody", rus = "И').encode("utf-8"))
+    got = qa.until(lambda: any(p.get("line") == 13 for p in view().get("problems", [])), 20)
+    check(got, "G the check of a story stands at its line as the file is read again", qa.short(view().get("problems")))
+    view(card="lines[1][0]")
+    write_bytes(project, STORY, STORY_TEXT.replace("lines = {", "lines = ", 1).encode("utf-8"))
+    got = qa.until(lambda: view()["graph"].get("error"), 20)
+    check(got, "G a text that does not read says so in the graph's place", qa.short(view().get("graph")))
+    write_bytes(project, STORY, STORY_TEXT.encode("utf-8"))
+    got = qa.until(lambda: len(view()["graph"].get("cards", [])) == len(CARDS), 20)
+    check(got and view()["graph"].get("chosen") == "lines[1][0]", "G mended, it is the graph again, on the card it was",
+          qa.short(view().get("graph")))
+
+
 def run(ctx: qa.Run) -> None:
     shots = ctx.shots
     project = os.path.join(ctx.work, "QaText")
@@ -241,7 +318,7 @@ def run(ctx: qa.Run) -> None:
         if game:
             link = cmd("game.link", path=game, scope="project")
             check(link.get("ok") and link.get("valid"), "the copy is linked to the author's game", qa.short(link))
-        qa.run_phases({"A": phase_a, "B": phase_b, "C": phase_c, "D": phase_d, "E": phase_e, "F": phase_f},
+        qa.run_phases({"A": phase_a, "B": phase_b, "C": phase_c, "D": phase_d, "E": phase_e, "F": phase_f, "G": phase_g},
                       ctx.only, {}, project, shots)
         qa.stalls()
     finally:

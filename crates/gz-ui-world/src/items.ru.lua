@@ -89,7 +89,6 @@ return {
   { "Allow Ricochet", "Рикошеты", ctx = "item" },
   { "Always Load", "Загружать всегда", ctx = "item" },
   { "Loaded Rounds", "Заряжено патронов", ctx = "item" },
-  { "Ammo Limit", "Предел патронов", ctx = "item" },
   { "Magazine Size", "Ёмкость магазина", ctx = "item" },
   { "Hands Animation Slot", "Слот анимации рук", ctx = "item" },
   { "Antirad", "Антирад", ctx = "item" },
@@ -159,6 +158,7 @@ return {
   { "Can Be Unlimited", "Может быть бесконечным", ctx = "item" },
   { "Can Be Picked Up", "Можно подобрать", ctx = "item" },
   { "Tradable", "Для торговли", ctx = "item" },
+  { "Stays Where It Is", "Остаётся на месте", ctx = "item" },
   { "Catch Snd", "Звук поимки", ctx = "item" },
   { "Cform", "Форма коллизии", ctx = "item" },
   { "Character Portrait", "Портрет персонажа", ctx = "item" },
@@ -550,7 +550,6 @@ return {
   { "Walk Speed", "Скорость ходьбы", ctx = "item" },
   { "Weapon Class", "Класс оружия", ctx = "item" },
   { "Hit Mark Size", "Размер следа попадания", ctx = "item" },
-  { "Working Particles", "Частицы работы", ctx = "item" },
   { "Rupture Protection", "Защита от разрывов", ctx = "item" },
   { "Wounds Healed", "Заживление ран", ctx = "item" },
   { "Module Trade Config", "Конфиг торговли модуля", ctx = "item" },
@@ -912,6 +911,7 @@ return {
   { "x", "x", ctx = "item" },
 
   -- what a key, a family or a scope is for
+  { "The life of the world leaves the item alone: nobody picks it up, takes it from a body, sells it or loses it on the road. An item of the story is left alone without it.", "Жизнь мира не трогает предмет: никто не поднимет его, не снимет с тела, не продаст и не потеряет в пути. Сюжетный предмет она не трогает и без этого.", ctx = "item_help" },
   { "discharge, leaping: the effect of a discharge or of a leap.", "discharge, leaping: эффект разряда или прыжка.", ctx = "item_help" },
   { "discharge, leaping: the impulse of a hit that sets the part off. The item itself is not pushed by such a hit.", "discharge, leaping: импульс удара, от которого срабатывает эта составляющая. Сам предмет таким ударом не толкает.", ctx = "item_help" },
   { "discharge: the effect at the place the item appeared at, until somebody takes it.", "discharge: эффект на месте, где предмет появился, пока его не заберут.", ctx = "item_help" },

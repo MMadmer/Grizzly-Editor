@@ -24,6 +24,8 @@ pub enum AssetKind {
     Trade,
     Loot,
     Recipes,
+    /// A story of the air: what people of the game's world write to each other (`.storyasset`).
+    Story,
     /// A model asset (`.meshasset`), a texture asset (`.texasset`), a sound asset (`.sndasset`), a
     /// sound event (`.sndevent`): the [`MediaKind`]s.
     Model,
@@ -49,6 +51,7 @@ impl AssetKind {
             AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes => {
                 self.table().map_or("", TableKind::name)
             }
+            AssetKind::Story => "story",
             AssetKind::Model => MediaKind::Model.name(),
             AssetKind::Texture => MediaKind::Texture.name(),
             AssetKind::Sound => MediaKind::Sound.name(),
@@ -69,6 +72,7 @@ impl AssetKind {
             AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes => {
                 self.table().map_or("", TableKind::extension)
             }
+            AssetKind::Story => ".storyasset",
             AssetKind::Model | AssetKind::Texture | AssetKind::Sound | AssetKind::SoundEvent => {
                 self.media().map_or("", MediaKind::extension)
             }
@@ -88,6 +92,7 @@ impl AssetKind {
             AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes => {
                 self.table().map_or("", TableKind::header)
             }
+            AssetKind::Story => "story",
             AssetKind::Model | AssetKind::Texture | AssetKind::Sound | AssetKind::SoundEvent => {
                 self.media().map_or("", MediaKind::header)
             }
@@ -103,7 +108,7 @@ impl AssetKind {
             AssetKind::Quest | AssetKind::Behaviour => 2,
             AssetKind::Pda | AssetKind::Item => 1,
             AssetKind::Character | AssetKind::CharacterTemplate => 1,
-            AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes => 1,
+            AssetKind::Trade | AssetKind::Loot | AssetKind::Recipes | AssetKind::Story => 1,
             AssetKind::Model | AssetKind::Texture | AssetKind::Sound | AssetKind::SoundEvent => {
                 self.media().map_or(1, MediaKind::version)
             }
@@ -141,7 +146,7 @@ impl AssetKind {
     }
 
     /// Every kind with a file of its own, one per extension.
-    pub const FILES: [AssetKind; 12] = [
+    pub const FILES: [AssetKind; 13] = [
         AssetKind::Quest,
         AssetKind::Behaviour,
         AssetKind::Character,
@@ -150,6 +155,7 @@ impl AssetKind {
         AssetKind::Trade,
         AssetKind::Loot,
         AssetKind::Recipes,
+        AssetKind::Story,
         AssetKind::Model,
         AssetKind::Texture,
         AssetKind::Sound,
@@ -306,7 +312,7 @@ impl MediaKind {
 }
 
 /// The extensions of the editor's own kinds: the one list every caller asks.
-pub const OWN_EXTENSIONS: [&str; 12] = [
+pub const OWN_EXTENSIONS: [&str; 13] = [
     ".nqasset",
     ".behasset",
     ".npcasset",
@@ -315,6 +321,7 @@ pub const OWN_EXTENSIONS: [&str; 12] = [
     ".tradeasset",
     ".lootasset",
     ".recipeasset",
+    ".storyasset",
     ".meshasset",
     ".texasset",
     ".sndasset",
@@ -356,6 +363,8 @@ pub fn kind_of(name: &str, head: Option<&[u8]>) -> Option<AssetKind> {
         Some(AssetKind::Pda)
     } else if is(".itemasset") {
         Some(AssetKind::Item)
+    } else if is(".storyasset") {
+        Some(AssetKind::Story)
     } else if let Some(table) = TableKind::of_file(name) {
         Some(table.into())
     } else if let Some(media) = MediaKind::of_file(name) {
@@ -431,6 +440,7 @@ mod tests {
         assert_eq!(own_extension("trade/Military.TradeAsset"), Some(".TradeAsset"));
         assert_eq!(own_extension("loot/dead.lootasset"), Some(".lootasset"));
         assert_eq!(own_extension("craft/bench.recipeasset"), Some(".recipeasset"));
+        assert_eq!(own_extension("air/Lost.StoryAsset"), Some(".StoryAsset"));
     }
 
     #[test]
@@ -463,6 +473,7 @@ mod tests {
         assert_eq!(kind_of("b.behasset", None), Some(AssetKind::Behaviour));
         assert_eq!(kind_of("p.pdaasset", None), Some(AssetKind::Pda));
         assert_eq!(kind_of("w.itemasset", None), Some(AssetKind::Item));
+        assert_eq!(kind_of("air/Lost.STORYASSET", None), Some(AssetKind::Story));
         for k in TableKind::ALL {
             let a = AssetKind::from(k);
             assert_eq!(kind_of(&format!("x{}", k.extension().to_ascii_uppercase()), None), Some(a));
@@ -496,5 +507,19 @@ mod tests {
     fn names() {
         assert_eq!(AssetKind::Pda.name(), "PDA interface");
         assert_eq!(AssetKind::CharacterTemplate.extension(), ".npcasset");
+        let story = AssetKind::Story;
+        assert_eq!(
+            (story.name(), story.extension(), story.header(), story.version()),
+            ("story", ".storyasset", "story", 1)
+        );
+        assert_eq!((story.media(), story.table()), (None, None));
+    }
+
+    #[test]
+    fn every_file_kind_is_known_by_its_extension() {
+        assert_eq!(AssetKind::FILES.map(AssetKind::extension), OWN_EXTENSIONS);
+        for k in AssetKind::FILES {
+            assert_eq!(AssetKind::of_extension(&format!("x{}", k.extension())), Some(k));
+        }
     }
 }

@@ -47,6 +47,12 @@ with a `base` inherits what it does not set, and the defaults apply once the cha
 | `supplies` | list | none | The starting kit: rows `{ section = "medkit", count = 2 }` or a bare section (`"bread"`, one item). A row of a section the base gives takes its count and keeps its place; `count = 0` takes an inherited row away. |
 | `squad` | boolean | `true` | `false`: no one-man squad section is made for the character. |
 | `trade` | `false` or a table | none | A shop (below). Inherited or replaced as a whole; `trade = false` takes a base's shop away. |
+| `life_class` | `"free"`, `"household"`, `"tethered"`, `"fixed"` | none: the game decides | What the life of the world may do with the character: a free person goes where it likes; one of a household stays at its place; a tethered one moves but is never lost; a fixed one the life never touches. |
+| `life_may_die` | boolean | none: the game decides | Whether the life far from the player may kill it. |
+| `life_calling` | string | none: the game decides | What it does for a living: a row `[life_calling_<name>]` of the game or of the module. |
+| `life_traits` | `{ courage, greed, loyalty, company, diligence }` | none: the game decides | Its temper, each from -100 to 100. Inherited or replaced as a whole. |
+| `life_home` | string | none | The terrain it lives at, by its name in the game (a terrain of the module is `<module>.<name>`). |
+| `life_succession` | string | none | The section of whoever takes its place once it is dead (a character of the module is `<module>_<id>`). |
 | `editor` | table | none | The editor's own notes; the game reads none of it. |
 
 The game always gives the profile a `community` (`stalker` when unset), a `rank` and a
@@ -101,3 +107,6 @@ NPC runs.
 | `E118` / `E119` | error | A stock row that cannot work; prices or restock out of range. |
 | `W120` / `W121` / `W122` | warning | An unknown trade category, an unknown stock item, a trader with nothing to sell. |
 | `E123` | error | The model lacks a bone the stalker damage names: the game stops when the NPC comes online. |
+| `W124` / `W125` / `W126` | warning | A `life_class` there is none of; a calling neither the game nor the module has; an unknown trait or one outside -100..100. |
+| `W127` / `W128` | warning | A home that is no terrain of the game, a successor that is no section of the game or the module. |
+| `W129` | warning | The linked game keeps no life of the world: it does not read the `life_*` keys. |

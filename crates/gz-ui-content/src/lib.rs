@@ -69,7 +69,7 @@ pub const PANEL_ID: &str = "content_browser";
 /// - `kind`: for what is placed in a level, the `scene.place` kind - `object` (a model asset
 ///   too), `group`, `sound` (a sound asset too), `particles`, `spawn`; otherwise `texture` (a
 ///   texture asset too), `model`, `scene`, `folder`, one of the editor's own kinds (`quest`,
-///   `behaviour`, `character`, `character_template`, `pda`, `sound_event`) or `file`.
+///   `behaviour`, `character`, `character_template`, `pda`, `sound_event`, `story`) or `file`.
 /// - `path`: an object or a group by its file - below the library's `rawdata\objects` /
 ///   `rawdata\groups`, or project-relative - with its extension (a model asset by its project
 ///   path); a texture, a sound asset or a sound event by the name it publishes; a sound or a particle effect by its
@@ -112,6 +112,7 @@ pub fn payload_of(cat: &catalog::Catalog, path: &str, folder: bool) -> Asset {
                     K::Trade => ("trader", path.to_owned()),
                     K::Loot => ("loot", path.to_owned()),
                     K::Recipes => ("recipes", path.to_owned()),
+                    K::Story => ("story", path.to_owned()),
                     // a scene object names a model asset by its project path
                     K::Model => ("object", path.to_owned()),
                     K::Texture => ("texture", published()),

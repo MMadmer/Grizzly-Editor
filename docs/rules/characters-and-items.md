@@ -107,11 +107,40 @@
   holds under any logic - an order, a behaviour step, a smart). A shop is inherited or replaced
   as a whole; `trade = false` takes a base's away. Codes: `E118` stock row, `E119` prices and
   restock, `W120` unknown category, `W121` unknown stock item, `W122` nothing to sell.
+- **What the life of the world makes of a character is six optional keys** (`life_class`, `life_may_die`,
+  `life_calling`, `life_traits`, `life_home`, `life_succession`; `gz-characters`' `model.rs`, `Life`; the tab's
+  Life of the World): the game writes each into the character's section under the same name. Left out, the game
+  decides, and no key gets a default of ours. The words and the rows are the LINKED game's (`gz-game`'s `life.rs`,
+  read from the composed configs, so a module's own `[life_calling_*]` counts). The traits are inherited or
+  replaced as a whole, as the game reads them. Codes: `W124` class, `W125` calling, `W126` trait, `W127` home,
+  `W128` successor, `W129` a game from before the life. An item's own word is `life_fixed`, a key of the item
+  catalogue like any other.
 - `npc.set_name` is NOT this. It renames an NPC at run time, for when the player
   learns who someone is; it needs no profile and changes nothing on disk.
 - QA: `tools/qa/test_characters.py --project <project>` runs the whole path over
   MCP on a COPY of the project and wants the asset shipped and nothing made of it; what the
   game makes of it is the game's `tools/qa/screens/Run-ScreensQa.ps1 -Part Descriptions`.
+
+## Stories (what people of the world write to each other)
+
+- One `.storyasset` per story (`gz-characters`' `story`; `docs/assets/STORY.md`), anywhere in the module. It is
+  text; the Text tab shows it as its graph (`gz-ui-text`'s `story`), a second view of that text with no file and no
+  state of its own: a card is a whole step, its form writes one place through `story::edit`, and what the form does
+  not show stays as the author wrote it. A field the format gains is a row in `story/names.rs`, `story/edit.rs`
+  (its place in a line) and the form's words with their Russian. **Add > Story** (`file.create kind=story`) makes one
+  from its template. The build ships the file as it is and the game reads it (its `run/life_stories.cpp`, the
+  authority on every rule; its page is `docs/dead-air/STORIES.md`).
+- **The check is the game's reader over again, and says everything at once**: the game leaves a file with one error
+  out whole, so an error stops the build. The names live in one list (`story/names.rs`), which the check and the
+  reference share: a name the game gains is a row there. A field nobody knows is an error, so a story has no
+  `editor` key and the kind declares no known keys to `gz-asset`.
+- **A file with `edit` is checked as the story it makes** (`story/air.rs`): the story it names - the linked game's
+  or a module's -, with every change the project makes to it, in the order the game reads the files. A fault in a
+  field belongs to the file that gave the field last; what a change breaks elsewhere is said at its `edit`
+  (`E141`). A story of a module the editor does not know is no error.
+- Communities, callings and dreams are rows of the LINKED game's configs (`gz-game`'s `life.rs`): one that is not
+  there is a warning (`W143`), for another module may bring it. A module with stories asks for a game that states
+  `life` (`W145`), in `asset.check` and in the build.
 
 ## Items (the module's own inventory items)
 

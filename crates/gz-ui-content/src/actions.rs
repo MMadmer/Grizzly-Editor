@@ -139,8 +139,8 @@ pub(crate) fn what_opens(cat: &Catalog, path: &str) -> Result<Open, String> {
             }));
         }
         ".sndasset" => return Ok(Open::Doc(OpenRequest::file("sound", path))),
-        // a sound event is written as text: no form says it shorter
-        ".sndevent" => return Ok(Open::Doc(OpenRequest::file("text", path))),
+        // a sound event and a story are written as text: no form says them shorter
+        ".sndevent" | ".storyasset" => return Ok(Open::Doc(OpenRequest::file("text", path))),
         ".pdaasset" => return Ok(Open::Doc(OpenRequest::file("pda", path))),
         ".npcasset" => return Ok(Open::Doc(OpenRequest::file("characters", path))),
         ".itemasset" => return Ok(Open::Doc(OpenRequest::file("items", path))),
@@ -1567,7 +1567,7 @@ pub(crate) const IMPORT: &str = "import";
 
 /// The Add menu's items: the label, the tip, the `file.create` kind (`None`: a folder; [`IMPORT`]:
 /// the file dialog).
-pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 11] = [
+pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 12] = [
     ("New Folder", "A folder in the folder shown.", None),
     (
         "Import...",
@@ -1581,6 +1581,7 @@ pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 11] = [
     ("Trader", "What the module puts on the shelf of a trader of the game (.tradeasset).", Some("trader")),
     ("Loot Table", "What the dead carry, and how often (.lootasset).", Some("loot")),
     ("Recipes", "What is made at a tool or a workbench, and from what (.recipeasset).", Some("recipes")),
+    ("Story", "What people of the world write to each other over their PDAs (.storyasset).", Some("story")),
     (
         "Sound Event",
         "The sound of a thing that changes while it sounds: loops and moments (.sndevent).",
@@ -1852,6 +1853,7 @@ mod tests {
             "textures\\brick.texasset",
             "sounds\\hum.sndasset",
             "sounds\\uaz.sndevent",
+            "air\\lost.storyasset",
         ] {
             project.add(crate::catalog::FileItem {
                 path: p.into(),
@@ -1877,6 +1879,11 @@ mod tests {
             Ok(Open::Doc(OpenRequest::file("text", "sounds\\uaz.sndevent")))
         );
         assert!(placeable(&project, "sounds\\uaz.sndevent").is_none());
+        assert_eq!(
+            what_opens(&project, "air\\lost.storyasset"),
+            Ok(Open::Doc(OpenRequest::file("text", "air\\lost.storyasset")))
+        );
+        assert!(placeable(&project, "air\\lost.storyasset").is_none());
         assert!(exports("sounds\\hum.sndasset") && !exports("sounds\\uaz.sndevent"));
         // a model asset is placed by its project path, its extension kept
         assert_eq!(

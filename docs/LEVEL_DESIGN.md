@@ -338,13 +338,22 @@ return {
   drawn) is not reported; a glow that names a shader no glow is drawn with is `S225` (the game draws a glow
   like a lens flare, or like the sun with `effects\sun`); an AI link that says no place it leads to is `S238` (an
   error: the build leaves it out); a stash whose name the spawn layer cannot write as it
-  is, or writes another object under, is `S226` (an error: a quest reaches the stash by its name); a spawn
+  is, or writes another object under, is `S226` (an error: a quest reaches the stash by its name); a terrain whose
+  `life` says a kind of place there is none of, a community the game lacks, anything to a game that keeps no life of
+  the world, or that is no terrain, is `S239` (the game reads none of it); a spawn
   point whose story id is not named after the module (the module's id a word of it) is `S227` (a story id is
   one name in the whole game: the game stops when a second object carrying it spawns, another module's too);
   the name of a level of the module's own not named after the module is `S229` (a level's name is one
   name for the whole game; its smart terrains and way paths are composed under the module's name); a fog
   profile that is a file and no profile - no `[volume]` that counts its emitters, an emitter without a key the
   game reads - is `S220` with what it lacks; a key that is nearly a key of the kind (`type` for `kind`) is a warning that names the key meant.
+- `scene.life [objects=<terrain>...] [seats=true]` - what the game derives from a terrain for the life of the
+  world, without the game: its `kinds`, the `seats` by kind (a bed, a round of a fire, a post, a counter...) read off
+  the ways, covers and jobs named after it, how many posts stand at its edge, its `room` in squads, its `region`,
+  whether it is `neutral` or `can_fall`, whose way into the Zone it is, and what the terrain itself `said`. `unread`
+  names the ways and covers the game never comes to: it counts from 1 and stops at the first number that is missing.
+  What the answer lacks is told with ways first; the `life` key is for what no way tells. Somebody who serves there,
+  a level changer beside it and a level without a sky the game adds itself, to a terrain that does not say its kinds.
 - `scene.audit` - where things stand, every finding a warning at the object's line of its file:
 
   | Code | Word | What |
@@ -487,7 +496,8 @@ Write - the scene is <name>.scene and a folder of Lua files; the editor follows 
 Settle:  scene.align action=drop|surface objects=... [offset=<m>], then scene.save (only changed lines).
 Check:   asset.check (S220 a name nobody has, S221-S223 what the game does not take, S224 a model nobody sees,
          S225 a glow's shader, S226 a stash's name, S227 a story id and S229 a level of the module's
-         own not named after the module)
+         own not named after the module, S239 what a terrain says to the life of the world)
+         scene.life [objects=...] [seats=true]   what the game derives from a terrain: its kinds, its seats
          scene.audit [objects=...|area=...] [checks=...]   (S201 floating ... S219 stash_scaled, S236 an AI link)
 Build:   level.status   level.build   level.inspect part=pieces|cuts|ai_edits   mod.build (answers media)   mod.info
          level.inspect part=visuals piece=main [shader=<text>]   what the module's piece of the level holds

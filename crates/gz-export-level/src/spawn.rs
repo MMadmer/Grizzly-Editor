@@ -68,6 +68,8 @@ pub struct SpawnResult {
     pub orders: u32,
     /// Radios bound to what they play (`[xms_radio]`).
     pub radios: u32,
+    /// Terrains that say something to the life of the world (`life_*` of `[smart_terrain]`).
+    pub lives: u32,
     /// Stashes: an `inventory_box` over a static object that is one.
     pub stashes: u32,
     /// Base spawns the mod takes out (`op = remove`).
@@ -509,6 +511,24 @@ pub fn bake(input: &SpawnInput<'_>) -> Result<SpawnBake, ExportError> {
         // what a radio plays rides in it too: the game reads [xms_radio] off the radio's spawn ini
         if !pt.plays.is_empty() {
             bake_plays(&mut out, input.radio, &entity, &op, &sp_section, &pt.plays, &mut cd);
+        }
+        // and what a terrain is to the life of the world, in its own section
+        if !pt.life.is_empty() {
+            if gz_scene::objects::life::is_terrain(&entity) {
+                let (text, replaced) = pt.life.written_into(&cd);
+                if !replaced.is_empty() {
+                    out.warn(format!(
+                        "'{op}': {} written into its custom data is replaced by its Life of the World properties",
+                        replaced.join(", ")
+                    ));
+                }
+                cd = text;
+                out.result.lives += 1;
+            } else {
+                out.warn(format!(
+                    "'{op}' ({sp_section}) is no terrain - what it says to the life of the world is left out"
+                ));
+            }
         }
         if !cd.is_empty() {
             let file = format!("{level}_{op}.ltx");
@@ -1112,6 +1132,60 @@ mod tests {
                 "'crate' wears 'dynamics\\case_2', a model the game draws nothing for: the object works and nobody sees it"
             ]
         );
+    }
+
+    /// A terrain's life rides in the `[smart_terrain]` of its custom data, over a word written
+    /// there by hand; what is no terrain says nothing.
+    #[test]
+    fn a_terrain_bakes_what_it_is_to_the_life() {
+        use gz_entities::{PropContext, PropValue};
+        use gz_scene::objects::TerrainLife;
+        let st = settings()
+            .section("smart_terrain", &[("class", "SMRTTRRN")])
+            .section("physic_object", &[("class", "O_PHYS_S"), ("visual", "dynamics\\box.ogf")]);
+        let mut s = SceneState::default();
+        let ctx = PropContext::default();
+        for (name, section, logic) in [
+            ("mill", "smart_terrain", "[smart_terrain]\r\ncfg = scripts\\mill.ltx\r\nlife_kind = camp\r\n"),
+            ("barrel", "physic_object", ""),
+        ] {
+            let mut e = Entity::create(section, &st).unwrap();
+            let path = e.properties(&ctx).into_iter().find(|p| p.key() == "custom_data").unwrap().path;
+            e.set(&path, &PropValue::Text(logic.to_owned()), &ctx).unwrap();
+            let mut sd = SpawnData::of_kind(PointKind::Spawn);
+            sd.entity = Some(SpawnEntity::Decoded(Arc::new(e)));
+            sd.life =
+                TerrainLife { kinds: vec!["base".into()], neutral: Some(true), ..TerrainLife::default() };
+            s.insert(authored(
+                Object::new(ObjClass::SpawnPoint, name, ObjData::Spawn(Box::new(sd))),
+                Vec3::ZERO,
+            ));
+        }
+        let (visuals, patrols) = (Visuals::default(), HashSet::new());
+        let input = SpawnInput {
+            scene: &s,
+            level: "l01".into(),
+            selected_only: false,
+            section: None,
+            mode: None,
+            mirror: true,
+            visuals: &visuals,
+            settings: Some(&st),
+            game_patrols: &patrols,
+            radio: None,
+            old_text: "",
+            statics_in_piece: false,
+        };
+        let bake = bake(&input).unwrap();
+        assert_eq!(bake.result.lives, 1);
+        let (_, mill) = bake.custom_data.iter().find(|(f, _)| f == "l01_mill.ltx").unwrap();
+        assert!(mill.contains("cfg = scripts\\mill.ltx"), "{mill}");
+        assert!(mill.contains("life_kind = base") && mill.contains("life_neutral = yes"), "{mill}");
+        assert!(!mill.contains("camp"), "{mill}");
+        assert!(!bake.custom_data.iter().any(|(f, _)| f == "l01_barrel.ltx"));
+        let said = |what: &str| bake.result.warnings.iter().any(|w| w.contains(what));
+        assert!(said("life_kind written into its custom data is replaced"), "{:?}", bake.result.warnings);
+        assert!(said("'barrel' (physic_object) is no terrain"), "{:?}", bake.result.warnings);
     }
 
     /// A radio's Plays rides in its custom data as `[xms_radio]`, keyed by the module; a playlist

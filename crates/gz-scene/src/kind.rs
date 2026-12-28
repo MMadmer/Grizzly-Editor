@@ -98,6 +98,12 @@ fn check_scene(ed: Arc<Editor>, file: Arc<AssetFile>) -> BoxFuture<'static, Vec<
         let lib = gz_project::library_root(&ed);
         let levels = crate::base::BaseLevels::of(&ed).get();
         let names = crate::names::NameSources::names(&ed).await;
+        // without a linked game nothing tells what its life knows
+        let linked = match gz_game::GameLink::of(&ed) {
+            Ok(link) => link.snapshot().await.is_ok(),
+            Err(_) => false,
+        };
+        let life = if linked { Some(crate::life::rows(&ed).await) } else { None };
         let module = match ed.project_opt() {
             Some(s) => gz_mod::ManifestService::of_session(&ed, &s)
                 .await
@@ -141,6 +147,7 @@ fn check_scene(ed: Arc<Editor>, file: Arc<AssetFile>) -> BoxFuture<'static, Vec<
                         }
                         directional_lights(&read, &folder, &mut more);
                         stash_names(&read, &folder, &mut more);
+                        terrain_lives(&read, &folder, life.as_ref(), &mut more);
                         let game_levels = levels.as_ref().map(|l| l.names()).unwrap_or_default();
                         story_ids(&read, &folder, &main, &module, &game_levels, &mut more);
                         own_level_names(&read, &main, &module, &game_levels, &mut more);
@@ -335,6 +342,25 @@ fn stash_names(read: &format::Read, folder: &gz_base::RelPath, out: &mut Vec<Pro
             Some((file, s)) => p.in_file(file).at(s.line, s.column, s.end_line, s.end_column),
             None => p,
         });
+    }
+}
+
+/// `S239`: a terrain that says something the life of the world cannot read - a kind of place there
+/// is none of, a community the game lacks, a point that is no terrain. The game leaves it out.
+fn terrain_lives(
+    read: &format::Read,
+    folder: &gz_base::RelPath,
+    rows: Option<&gz_game::LifeRows>,
+    out: &mut Vec<Problem>,
+) {
+    for o in read.state.of_class(crate::class::ObjClass::SpawnPoint).filter(|o| !o.marks.base) {
+        for why in crate::life::faults(o, rows) {
+            let p = Problem::warning("S239", why);
+            out.push(match key_place(read, folder, o, "life") {
+                Some((file, s)) => p.in_file(file).at(s.line, s.column, s.end_line, s.end_column),
+                None => p,
+            });
+        }
     }
 }
 

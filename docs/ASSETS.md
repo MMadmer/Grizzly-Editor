@@ -5,8 +5,8 @@ tools - no editor, no MCP. This document is the contract of that: the one syntax
 how the editor reads, writes and follows the files, and what a project is. It is changed here first.
 
 The per-kind references: `docs/nq/NQ_FORMAT.md` (quests and behaviour graphs), `docs/pda/PDA_FORMAT.md` (PDA
-interfaces), `docs/assets/CHARACTER.md`, `docs/assets/ITEM.md`, `docs/assets/SCENE.md`, `docs/assets/PROJECT.md`,
-`docs/assets/MODEL.md`, `docs/assets/TEXTURE.md`, `docs/assets/SOUND.md`. `asset.reference`
+interfaces), `docs/assets/CHARACTER.md`, `docs/assets/STORY.md`, `docs/assets/ITEM.md`, `docs/assets/SCENE.md`,
+`docs/assets/PROJECT.md`, `docs/assets/MODEL.md`, `docs/assets/TEXTURE.md`, `docs/assets/SOUND.md`. `asset.reference`
 prints any of them together with what only the linked game knows (the node kinds, the pickers' lists, the item
 catalog).
 
@@ -39,8 +39,8 @@ and the editor already edits it without losing a byte it does not change.
 
 ## 2. The rules every kind keeps
 
-1. **A header key names the kind and the version**: `nq = 2`, `beh = 2`, `npc = 1`, `pda = 1`, `item = 1`,
-   `trade = 1`, `loot = 1`, `recipe = 1`, `scene = 2`, `group = 1`, `mesh = 1`, `tex = 1`, `snd = 1`,
+1. **A header key names the kind and the version**: `nq = 2`, `beh = 2`, `npc = 1`, `story = 1`, `pda = 1`,
+   `item = 1`, `trade = 1`, `loot = 1`, `recipe = 1`, `scene = 2`, `group = 1`, `mesh = 1`, `tex = 1`, `snd = 1`,
    `grizzly = 1` (the project). The extension is the kind; the
    header has to agree with it.
 2. **Read every version up to the current one; refuse a newer one, saying so.** A file of an older version is
@@ -147,6 +147,7 @@ once. MCP is for what files cannot do - looking at the editor, driving its UI, t
 | Quest | `*.nqasset` | `nq` | the game, the editor | `docs/nq/NQ_FORMAT.md` |
 | Behaviour graph | `*.behasset` | `beh` | the game, the editor | `docs/nq/NQ_FORMAT.md` section 10 |
 | Character | `*.npcasset` | `npc` | the game, the editor | `docs/assets/CHARACTER.md` |
+| Story | `*.storyasset` | `story` | the game, the editor | `docs/assets/STORY.md` |
 | PDA interface | `*.pdaasset` | `pda` | the game, the editor | `docs/pda/PDA_FORMAT.md` |
 | Item | `*.itemasset` | `item` | the game, the editor | `docs/assets/ITEM.md` |
 | Trader | `*.tradeasset` | `trade` | the game, the editor | `docs/assets/TRADER.md` |

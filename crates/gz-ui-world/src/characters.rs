@@ -175,7 +175,7 @@ pub(crate) async fn problems_of(
 /// The row a coded problem belongs under; empty: the header's.
 #[must_use]
 pub fn field_of(problem: &str) -> &'static str {
-    const MAP: [(&str, &str); 21] = [
+    const MAP: [(&str, &str); 27] = [
         ("E101", "id"),
         ("E102", "id"),
         ("E111", "base"),
@@ -197,6 +197,12 @@ pub fn field_of(problem: &str) -> &'static str {
         ("W120", "trade"),
         ("W121", "trade"),
         ("W122", "trade"),
+        ("W124", "life.class"),
+        ("W125", "life.calling"),
+        ("W126", "life.traits"),
+        ("W127", "life.home"),
+        ("W128", "life.succession"),
+        ("W129", "life"),
     ];
     MAP.iter().find(|(code, _)| problem.starts_with(code)).map_or("", |(_, f)| *f)
 }

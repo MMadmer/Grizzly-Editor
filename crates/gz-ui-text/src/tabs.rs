@@ -10,13 +10,16 @@ use rustc_hash::FxHashMap;
 
 use crate::find::Query;
 
-/// How a Markdown file is shown.
+/// How a file is shown that is more than its text: a Markdown file, a story.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
     Edit,
     Split,
+    /// Markdown as it reads.
     Preview,
+    /// A story as its cards.
+    Graph,
 }
 
 impl Mode {
@@ -26,12 +29,15 @@ impl Mode {
             Self::Edit => "edit",
             Self::Split => "split",
             Self::Preview => "preview",
+            Self::Graph => "graph",
         }
     }
 
     #[must_use]
     pub fn from_id(id: &str) -> Option<Self> {
-        [Self::Edit, Self::Split, Self::Preview].into_iter().find(|m| m.id().eq_ignore_ascii_case(id.trim()))
+        [Self::Edit, Self::Split, Self::Preview, Self::Graph]
+            .into_iter()
+            .find(|m| m.id().eq_ignore_ascii_case(id.trim()))
     }
 }
 
@@ -51,6 +57,8 @@ pub struct Ask {
     pub goto: Option<(u32, u32)>,
     pub find: Option<Query>,
     pub mode: Option<Mode>,
+    /// The card of a story to stand on, by its path.
+    pub card: Option<String>,
     pub wrap: Option<bool>,
     pub show: Option<Show>,
 }

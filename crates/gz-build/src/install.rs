@@ -406,6 +406,13 @@ pub fn flat_report(tree: &FileTree, m: &Manifest) -> String {
     // <game>\modules\<id>, which a flat overlay is not
     let c_quests = module_files("nqasset") + module_files("behasset");
     let characters = module_files("npcasset");
+    // a story under gamedata\stories is a file of the overlay like any other
+    let stories = tree
+        .files_with_extension("storyasset")
+        .into_iter()
+        .filter(|p| !outside_build(&m.exclude, p.as_str()))
+        .filter(|p| !p.as_str().split('/').next().is_some_and(|top| top.eq_ignore_ascii_case("gamedata")))
+        .count();
 
     let mut rep = format!("XMS flat export report - module '{}'\r\n\r\n", m.id);
     if c_patch == 0
@@ -416,13 +423,17 @@ pub fn flat_report(tree: &FileTree, m: &Manifest) -> String {
         && m.mode.is_empty()
         && m.provides_modes.is_empty()
         && characters == 0
+        && stories == 0
     {
         rep.push_str("fully vanilla-compatible\r\n");
         return rep;
     }
-    // the game reads a mode and a character of a module, and a flat overlay is none
+    // the game reads a mode, a character and a story of a module, and a flat overlay is none
     if characters > 0 {
         rep.push_str(&format!("characters: {characters} file(s) - NOT exported (XMS-only)\r\n"));
+    }
+    if stories > 0 {
+        rep.push_str(&format!("stories: {stories} file(s) - NOT exported (XMS-only)\r\n"));
     }
     if let Some(mode) = m.provides_modes.first() {
         rep.push_str(&format!("declared mode: {} - NOT registered: a flat overlay cannot add it to the new-game screen, export as a module for that\r\n", mode.id));
@@ -601,6 +612,7 @@ mod tests {
     fn the_flat_report() {
         let fx = Fixture::new("flat");
         fx.write("p/gamedata/configs/a.ltx", "a");
+        fx.write("p/gamedata/stories/a.storyasset", "a");
         let tree = FileTree::scan(&fx.base.join("p"));
         let m = Manifest { id: "od".into(), ..Manifest::default() };
         assert_eq!(
@@ -611,6 +623,7 @@ mod tests {
         fx.write("p/patch/a.ltxp", "x");
         fx.write("p/quests/q.nqasset", "x");
         fx.write("p/wip/q.nqasset", "x");
+        fx.write("p/air/lost.storyasset", "x");
         let tree = FileTree::scan(&fx.base.join("p"));
         let m = Manifest {
             id: "od".into(),
@@ -621,13 +634,14 @@ mod tests {
         let rep = flat_report(&tree, &m);
         assert!(rep.contains("patch: 1 file(s) - NOT exported (XMS-only)\r\n"));
         assert!(rep.contains("graphs: 1 .nqasset/.behasset"));
+        assert!(rep.contains("stories: 1 file(s) - NOT exported (XMS-only)\r\n"));
         assert!(rep.ends_with("target modes: night - engine gating is XMS-only (NOT exported flat)\r\n"));
 
         let exec = fx.rt.exec();
         let (ctx, _gate) = fx.ctx();
         let walk = BuildWalk::scan(&tree, &m.exclude, WalkScope::Gamedata, &exec);
         let dst = fx.base.join("out\\gamedata_od");
-        assert_eq!(export_flat(&walk, &dst, &rep, &exec, &ctx, &noop), Ok(1));
+        assert_eq!(export_flat(&walk, &dst, &rep, &exec, &ctx, &noop), Ok(2));
         assert!(dst.join("configs\\a.ltx").is_file());
         assert!(dst.join("_xms_export_report.txt").is_file());
     }

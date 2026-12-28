@@ -185,6 +185,7 @@ last one. The game knows modules and nothing of this editor.
 | `mod.ltx`, all sections | game `MODDING.md`, `XMS_ARCHITECTURE.md` | lossless round trip over the corpus; `asset.check`; its reference (`gz-mod`'s `reference.rs`), whose rows also judge every value (`accepts`, `refusal`, `validate`; `target_pairing` for the target and the mode; an area's problem placed at its key through `Spot`), held to every reader of the manifest by `gz-mod`'s tests and `grizzly`'s `manifest_reference` |
 | `.nqasset`, `.behasset` | `docs/nq/NQ_FORMAT.md`, game `NQ_RUNTIME.md` | the game's `run_lua.py test_examples.lua`; the catalogue parity test of the game; `test_graph_ui.py`, `test_behaviours.py` |
 | `.npcasset` | game `MODDING.md`, "A module's characters" | `test_characters.py`; the game's `Run-ScreensQa.ps1 -Part Descriptions` |
+| `.storyasset` | game `STORIES.md`; the game states `life` among its abilities | the unit tests of `gz-characters`' `story`, which hold every rule of the game's reader |
 | `.pdaasset` | `docs/pda/PDA_FORMAT.md` | the game's `xms_pda_layout.script` executed unchanged; `test_pda.py`; the game's `test_pda_layout.lua` |
 | Screens and music files | game `MODDING.md`, "Screens and music" | `test_screens.py`; the game's `Run-ScreensQa.ps1` |
 | The level layers of a module: `.xspawn`, `spawn\custom_data\*.ltx`, `overlay_visuals.ltx`, `overlay.xcform`, the cut, exported `.ogf`, the AI map | game `MODDING.md` "World rules", `XMS_ARCHITECTURE.md` | golden files in `gz-export-level/tests`; `test_level_commands.py`; `test_world.py` |

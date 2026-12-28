@@ -112,6 +112,7 @@ return {
   { "Baking the scene and checking the module", "Запекание сцены и проверка модуля" },
   { "Listing the files", "Составление списка файлов" },
   { "Checking the module", "Проверка модуля" },
+  { "Checking the stories", "Проверка историй" },
   { "{done} of {total} · {files} of {all} files", "{done} из {total} · {files} из {all} файлов" },
   { "mod.ltx not found in the project", "В проекте нет mod.ltx" },
   { "no active project", "нет открытого проекта" },

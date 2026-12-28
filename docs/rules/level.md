@@ -24,6 +24,11 @@
   level of the game it reads what the module adds - a terrain among it, marked or not. A terrain is ground: what
   stands on it is not "in" it. A new kind of mistake an agent can make with a file gets a check here, with a
   scene that trips it and one that does not.
+- **What a terrain is to the life of the world is derived, then said.** The game reads a place off the ways, the
+  covers and the jobs named after its terrain; `gz_scene::life` is that derivation over the scene (`scene.life`) and
+  follows the game's own (`life_seats.cpp`, `life_evidence.cpp`, `life_map.cpp` of the game) word for word: a change
+  there is a paired change here. The `life` key of a spawn point says what no way tells and rides to the game in the
+  terrain's own `[smart_terrain]` (`life_*`); a word the linked game does not read is `S239`.
 - **A scene file with a typo costs nothing.** A part file (or the `.scene`) that does not parse changes nothing in
   the open scene and is left alone by a save (`scene.save` answers `skipped`); the problem has a line and a column;
   the scene follows the file again once it parses. What the scene changes of that file's objects meanwhile is

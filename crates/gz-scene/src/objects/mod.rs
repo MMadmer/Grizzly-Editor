@@ -2,6 +2,7 @@
 //! `crate::format::fields`; the X-Ray SDK importer reads them in `crate::sdk::objects`.
 
 pub mod decor;
+pub mod life;
 pub mod link;
 pub mod points;
 pub mod radio;
@@ -16,6 +17,7 @@ mod way;
 use gz_base::{Blob, SmolStr};
 
 pub use decor::{CameraData, DecorData, decor_ref};
+pub use life::TerrainLife;
 pub use link::LinkData;
 pub use shape::{
     CF_BOX, CF_SPHERE, FV_EMITTER, FV_OCCLUSION, FogData, SHAPE_COMMON, SHAPE_LEVEL_BOUND,

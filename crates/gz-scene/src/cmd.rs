@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use gz_base::{Origin, SmolStr};
 use gz_editor::{CmdError, Editor, JsonSchema, Registry, Reply, Spec};
-use gz_entities::PropContext;
+use gz_entities::{PropContext, Settings as _};
+use gz_game::LifeRows;
 use gz_project::{AssetLists, ProjectHooks};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -20,6 +21,7 @@ use crate::apply::{ReplaceKind, SceneCmd, SelectMode, TransformEdit};
 use crate::class::ObjClass;
 use crate::format::{self, fields, spawn, values};
 use crate::library;
+use crate::life;
 use crate::math::Vec3;
 use crate::model::{ObjData, ObjId, Object, SceneMode, SceneState};
 use crate::props::{self, Effect, Kind, MergedRow, PropCx, Row, Val};
@@ -97,6 +99,14 @@ pub fn register(reg: &mut Registry) {
         Spec::read("scene.choices", "What a property picks from: its words, or the items of its list.")
             .example("object=stalker_01 key=props.visual query=bandit"),
         scene_choices,
+    );
+    reg.cmd(
+        Spec::read(
+            "scene.life",
+            "What the game derives from a terrain for the life of the world: its kinds, its seats, what it never reads.",
+        )
+        .example("objects=mill seats=true"),
+        scene_life,
     );
     reg.cmd(
         Spec::view("scene.select", "Selects objects by name or kind, all, none, or the rest.")
@@ -1528,6 +1538,8 @@ async fn list_items(ed: &Arc<Editor>, s: &SceneState, list: &str) -> Option<Vec<
         "group" => |ed| library::list_groups(&gz_project::library_root(ed).join("rawdata").join("groups")),
         "particles" => particles,
         "lightanim" => light_anims,
+        "community" => return Some(crate::life::rows(ed).await.communities),
+        "life_region" => return Some(crate::life::rows(ed).await.region_names()),
         "spawn_section" | "spawnitem" => {
             return Some(
                 crate::game::spawn_sections(ed).await.iter().map(|x| x.section.to_string()).collect(),
@@ -1632,6 +1644,63 @@ async fn scene_choices(ed: Arc<Editor>, p: ChoicesParams, _o: Origin) -> Reply {
         ));
     };
     Ok(choices_reply(&row, &items, p.query.as_deref(), p.limit))
+}
+
+// ---------------------------------------------------------------- the life of the world
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct LifeParams {
+    /// These terrains by name (left out: every terrain of the scene). The answer's `life` says whether
+    /// the linked game keeps a life of the world at all.
+    #[serde(default)]
+    objects: Option<Vec<String>>,
+    /// Lists each seat too: the way, the cover or the job it is, where it is, whether it is at the
+    /// edge of the place. The seats on the open ground are only counted.
+    #[serde(default)]
+    seats: bool,
+}
+
+async fn scene_life(ed: Arc<Editor>, p: LifeParams, _o: Origin) -> Reply {
+    let svc = service::need_scene(&ed).await?;
+    let s = svc.store.snapshot();
+    for name in p.objects.iter().flatten() {
+        let o = s.find_any(name).ok_or_else(|| CmdError::not_found(format!("no object is named {name}")))?;
+        if !matches!(&o.data, ObjData::Spawn(d) if d.terrain().is_some()) {
+            return Err(CmdError::invalid(format!("{name} is no terrain: a spawn point of a smart terrain")));
+        }
+    }
+    let settings = crate::game::settings(&ed).await;
+    // the module's own file of a terrain stands before the game's, as in the game
+    let own = ed.project_root().map(|r| r.join("gamedata").join("configs"));
+    let (there, terrains) = ed
+        .exec
+        .io(move || {
+            let rows = settings.as_deref().map(|g| LifeRows::read(g.ltx())).unwrap_or_default();
+            let read = |path: &str| -> Option<String> {
+                let file = own.as_ref().map(|dir| {
+                    let mut f = dir.clone();
+                    f.extend(path.split(['\\', '/']).filter(|part| !part.is_empty() && *part != ".."));
+                    f
+                });
+                let mine = file.and_then(|f| std::fs::read(f).ok());
+                match mine {
+                    Some(bytes) => Some(gz_base::text::decode_guess(&bytes).into_owned()),
+                    None => settings.as_ref()?.config_text(path).map(|t| t.into_owned()),
+                }
+            };
+            let cx = life::LifeCx {
+                state: &s,
+                rows: &rows,
+                settings: settings.as_deref().map(|g| g as &dyn gz_entities::Settings),
+                read: &read,
+            };
+            let places = life::places(&cx, p.objects.as_deref());
+            let answers: Vec<Value> = places.iter().map(|x| life::answer(x, p.seats)).collect();
+            (rows.there, answers)
+        })
+        .await;
+    Ok(json!({ "terrains": terrains, "life": there }))
 }
 
 // ---------------------------------------------------------------- selection, mode

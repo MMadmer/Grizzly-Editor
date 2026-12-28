@@ -1,5 +1,5 @@
 //! The Text tab (`text:<rel>`; docs/UI_DESIGN.md, section 6, "Text"): a text file in the kit's
-//! code editor, a Markdown file in its preview, side by side or as text; Find, Replace, Go to
+//! code editor, a Markdown file in its preview and a story as its graph, side by side or as text; Find, Replace, Go to
 //! Line and Go to Symbol; a script's completion and Go to Definition; the problems under it.
 
 use std::cell::RefCell;
@@ -19,6 +19,7 @@ use gz_ui::{
 
 use crate::find::{self, Query};
 use crate::model::{self, Model, Shared, Source};
+use crate::story::{self, StoryView};
 use crate::tabs::{Mode, Show, TextTabs};
 
 /// The tab's kind.
@@ -36,6 +37,12 @@ const PROBLEM_ROWS: usize = 6;
 #[derive(Default)]
 struct View {
     mode: Mode,
+    /// The graph of a story.
+    story: Option<StoryView>,
+    /// The keys are the text's.
+    in_code: bool,
+    /// The line the caret has gone to in the text: the graph beside it follows.
+    code_line: Option<u32>,
     wrap: bool,
     find_open: bool,
     replace_open: bool,
@@ -102,8 +109,14 @@ impl TextDoc {
         }
         let lang = model::lang_of(source.name());
         let id = source.tab_id();
+        let story = story::is_story(source.name()).then(StoryView::default);
         let v = View {
-            mode: if lang == CodeLang::Markdown { Mode::Preview } else { Mode::Edit },
+            mode: match lang {
+                CodeLang::Markdown => Mode::Preview,
+                _ if story.is_some() => Mode::Graph,
+                _ => Mode::Edit,
+            },
+            story,
             wrap: matches!(lang, CodeLang::Markdown | CodeLang::Plain),
             ..View::default()
         };
@@ -158,9 +171,12 @@ impl TextDoc {
             self.v.current = None;
         }
         if let Some(mode) = ask.mode
-            && self.m.lock().lang == CodeLang::Markdown
+            && self.modes().contains(&mode)
         {
             self.v.mode = mode;
+        }
+        if let (Some(story), Some(card)) = (&mut self.v.story, ask.card) {
+            story.choose(&card);
         }
         if let Some(w) = ask.wrap {
             self.v.wrap = w;
@@ -177,6 +193,17 @@ impl TextDoc {
                 self.v.goto_open = false;
             }
             None => {}
+        }
+    }
+
+    /// How the file may be shown.
+    fn modes(&self) -> &'static [Mode] {
+        if self.v.story.is_some() {
+            &[Mode::Edit, Mode::Split, Mode::Graph]
+        } else if self.m.lock().lang == CodeLang::Markdown {
+            &[Mode::Edit, Mode::Split, Mode::Preview]
+        } else {
+            &[Mode::Edit]
         }
     }
 
@@ -657,6 +684,10 @@ impl TextDoc {
             .clone()
             .and_then(|r| g.text.get(r).filter(|t| !t.contains('\n')).map(str::to_owned));
         drop(g);
+        self.v.in_code = out.focused;
+        if out.focused && out.caret.0 != self.v.caret.0 {
+            self.v.code_line = Some(out.caret.0);
+        }
         self.v.caret = out.caret;
         self.v.selection = out.selection.clone();
         self.v.lines = out.lines;
@@ -704,6 +735,68 @@ impl TextDoc {
         }
     }
 
+    /// Whether the keys are the graph's and not the text's.
+    fn on_graph(&self) -> bool {
+        self.v.story.is_some()
+            && (self.v.mode == Mode::Graph || (self.v.mode == Mode::Split && !self.v.in_code))
+    }
+
+    /// The graph of a story and the form of its chosen card. Alone, without the code view beside
+    /// it, it answers for what was asked of the text.
+    fn draw_story(&mut self, ui: &mut Ui, rect: Rect, cx: &mut DocCx<'_>) {
+        let Some(mut story) = self.v.story.take() else { return };
+        let m = self.m.clone();
+        let mut g = m.lock();
+        let read_only = g.source.read_only();
+        let before = model::hash(&g.text);
+        if self.v.mode == Mode::Graph {
+            let ctl = &mut self.v.ctl;
+            if let Some((new, _)) = ctl.set_text.take().filter(|(new, _)| *new != g.text) {
+                gz_ui::code::put(cx.ctx, &self.id, &mut g.text, new, true);
+            }
+            let (undo, redo) = (std::mem::take(&mut ctl.undo), std::mem::take(&mut ctl.redo));
+            if undo || redo {
+                gz_ui::code::history(cx.ctx, &self.id, &mut g.text, redo);
+            }
+            let asked = ctl.goto.take().map(|(line, _)| line);
+            let found = ctl.select.take().map(|r| gz_ui::code::edit::line_col(&g.text, r.start).0);
+            if let Some(line) = asked.or(found) {
+                story.go(cx.ctx, &g.text, model::hash(&g.text), line);
+            }
+        }
+        if let Some(line) = self.v.code_line.take() {
+            story.go(cx.ctx, &g.text, model::hash(&g.text), line);
+        }
+        let hash = model::hash(&g.text);
+        let (edit, ask) = gz_ui::i18n::scope(cx.ctx, "story", || {
+            let (problems, known) = (&g.problems, &g.known);
+            story.draw(ui, rect, &story::Shown { text: &g.text, hash, problems, known, read_only })
+        });
+        if let Some(edit) = edit.filter(|_| !read_only) {
+            let step = story.took(&edit);
+            gz_ui::code::put(cx.ctx, &self.id, &mut g.text, edit.text, step);
+        }
+        if model::hash(&g.text) != before {
+            self.v.edited_at = ui.input(|i| i.time);
+            self.v.current = None;
+            cx.ctx.request_repaint();
+        }
+        match ask {
+            Some(story::Ask::ShowText(line)) => {
+                self.v.mode = Mode::Split;
+                self.v.ctl.goto = Some((line, 1));
+            }
+            // the text beside it follows, and the keys stay the graph's
+            Some(story::Ask::Chosen(line)) if self.v.mode == Mode::Split => {
+                let at = gz_ui::code::edit::byte_of(&g.text, line, 1);
+                self.v.ctl.select = Some(at..at);
+            }
+            _ => {}
+        }
+        drop(g);
+        self.v.story = Some(story);
+    }
+
     fn draw_preview(&mut self, ui: &mut Ui, rect: Rect) {
         let text = self.m.lock().text.clone();
         let mut child = ui.new_child(
@@ -740,7 +833,7 @@ impl TextDoc {
             "loading": g.loading,
             "error": g.read_error,
             "caret": { "line": self.v.caret.0, "column": self.v.caret.1 },
-            "mode": if g.lang == CodeLang::Markdown { self.v.mode.id() } else { "edit" },
+            "mode": self.v.mode.id(),
             "wrap": self.v.wrap,
             "problems": problems,
             "checking": g.checking,
@@ -759,12 +852,16 @@ impl TextDoc {
     }
 
     /// The state `text.view` answers: the symbols and the matches made fresh for it.
-    pub fn state_for_command(&mut self) -> Value {
-        self.text_hash(u64::MAX);
+    pub fn state_for_command(&mut self, ctx: &egui::Context) -> Value {
+        let hash = self.text_hash(u64::MAX);
         let _ = self.symbols();
         let text = self.m.lock().text.clone();
         let _ = self.found(&text);
-        self.state_json()
+        let mut state = self.state_json();
+        if let Some(story) = &mut self.v.story {
+            state["graph"] = story.state(ctx, &text, hash);
+        }
+        state
     }
 
     /// Take Theirs, for `text.view take_theirs=true`.
@@ -814,6 +911,7 @@ impl Document for TextDoc {
             CodeLang::Lua => Icon::FileScript,
             CodeLang::Ltx => Icon::FileConfig,
             CodeLang::Xml => Icon::FileXml,
+            _ if self.v.story.is_some() => Icon::Dialog,
             _ => Icon::FileText,
         }
     }
@@ -864,24 +962,35 @@ impl Document for TextDoc {
         ) {
             self.revert(cx.ctx);
         }
-        if lang == CodeLang::Markdown {
+        let modes = self.modes();
+        if modes.len() > 1 {
             tb.group(5);
-            let modes = [Mode::Edit, Mode::Split, Mode::Preview];
             let mut at = modes.iter().position(|m| *m == self.v.mode).unwrap_or(0);
-            if tb.segmented(
-                "mode",
-                "View",
-                &mut at,
-                &[
-                    Tx::ctx("text_mode", "Edit"),
-                    Tx::ctx("text_mode", "Split"),
-                    Tx::ctx("text_mode", "Preview"),
-                ],
-                "The text, the text beside its preview, or the preview",
-                true,
-            ) {
+            let story = self.v.story.is_some();
+            let whole = if story { Tx::ctx("text_mode", "Graph") } else { Tx::ctx("text_mode", "Preview") };
+            let tip = if story {
+                "The text, the text beside its graph, or the graph"
+            } else {
+                "The text, the text beside its preview, or the preview"
+            };
+            let names = [Tx::ctx("text_mode", "Edit"), Tx::ctx("text_mode", "Split"), whole];
+            if tb.segmented("mode", "View", &mut at, &names, tip, true) {
                 self.v.mode = modes[at.min(2)];
             }
+        }
+        if let Some(story) = &mut self.v.story
+            && self.v.mode != Mode::Edit
+            && tb.action(
+                "frame_all",
+                Icon::ZoomFit,
+                "Frame All",
+                "See the whole graph (Home)",
+                true,
+                false,
+                Kind::Ghost,
+            )
+        {
+            story.frame_all();
         }
         tb.group(2);
         if tb.action(
@@ -1113,6 +1222,15 @@ impl Document for TextDoc {
                 ui.painter().vline(mid, work.y_range(), egui::Stroke::new(1.0, p.border_subtle));
                 self.draw_preview(ui, right);
             }
+            (_, Mode::Graph) => self.draw_story(ui, work, cx),
+            (false, Mode::Split) => {
+                let mid = work.min.x + (work.width() * 0.4).round();
+                let left = Rect::from_min_max(work.min, pos2(mid - 3.0, work.max.y));
+                let right = Rect::from_min_max(pos2(mid + 3.0, work.min.y), work.max);
+                self.draw_code(ui, left, cx);
+                ui.painter().vline(mid, work.y_range(), egui::Stroke::new(1.0, p.border_subtle));
+                self.draw_story(ui, right, cx);
+            }
             _ => self.draw_code(ui, work, cx),
         }
         if !problems.is_empty() {
@@ -1179,6 +1297,11 @@ impl Document for TextDoc {
             }
             Key::O if chord.ctrl && chord.shift => gz_ui::menu::show_popup(cx.ctx, SYMBOLS_POPUP),
             Key::F3 if plain => self.step_find(chord.shift),
+            Key::Home if plain && self.on_graph() => {
+                if let Some(story) = &mut self.v.story {
+                    story.frame_all();
+                }
+            }
             Key::Escape if plain && (self.v.find_open || self.v.goto_open) => {
                 self.v.find_open = false;
                 self.v.goto_open = false;
@@ -1192,6 +1315,17 @@ impl Document for TextDoc {
     fn edit(&mut self, cx: &mut DocCx<'_>, action: gz_app::EditAction, run: bool) -> bool {
         use gz_app::EditAction as E;
         let read_only = self.m.lock().source.read_only();
+        if self.on_graph() && !matches!(action, E::Find) {
+            let there = !read_only && matches!(action, E::Undo | E::Redo | E::Delete);
+            if there && run {
+                match (action, &mut self.v.story) {
+                    (E::Delete, Some(story)) => story.remove(),
+                    (E::Undo, _) => self.v.ctl.undo = true,
+                    _ => self.v.ctl.redo = true,
+                }
+            }
+            return there;
+        }
         let there = match action {
             E::Find | E::Copy => true,
             E::Undo | E::Redo | E::Cut | E::Duplicate | E::Delete => !read_only,

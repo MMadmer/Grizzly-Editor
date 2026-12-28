@@ -21,8 +21,9 @@ game's Mod Browser. Mods target Dead Air Refined strictly.
 * **Quests and behaviour graphs** - node graphs in `.nqasset` / `.behasset` files that the game's NQ
   runtime interprets: two flow directions, five wire styles, comment frames, reroutes, bookmarks, a
   searchable node picker, auto layout. See [docs/nq/NQ_FORMAT.md](docs/nq/NQ_FORMAT.md).
-* **The module's own content** - characters (`.npcasset`), PDA interfaces (`.pdaasset`), loading
-  and menu screens with their music, the mode's world rules and start kit.
+* **The module's own content** - characters (`.npcasset`), stories people of the world tell each
+  other over their PDAs (`.storyasset`), PDA interfaces (`.pdaasset`), loading and menu screens
+  with their music, the mode's world rules and start kit.
 * **Assets are text** - every asset is a declarative Lua file a person or an agent edits directly;
   the editor keeps comments and unknown keys, rewrites only what changed, follows the files as they
   change on disk, and reads every older version of a format. See [docs/ASSETS.md](docs/ASSETS.md).

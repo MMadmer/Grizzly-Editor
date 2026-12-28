@@ -18,8 +18,8 @@ use super::values::*;
 use crate::class::ObjClass;
 use crate::model::{ObjData, Object};
 use crate::objects::{
-    EnvMod, ORDER_HOSTILE, ORDER_RUN, PointKind, RPoint, ShapeData, SpawnData, SpawnEntity, XmsOrder,
-    env_flags,
+    EnvMod, ORDER_HOSTILE, ORDER_RUN, PointKind, RPoint, ShapeData, SpawnData, SpawnEntity, TerrainLife,
+    XmsOrder, env_flags,
 };
 
 /// A Lua value as JSON: a whole number as an integer, a list as an array, a table as an object.
@@ -230,6 +230,61 @@ fn spawn_mut(o: &mut Object) -> Option<&mut SpawnData> {
         ObjData::Spawn(d) => Some(d),
         _ => None,
     }
+}
+
+/// `life` of a terrain as the file has it.
+#[must_use]
+pub fn life_value(l: &TerrainLife) -> Value {
+    if l.is_empty() {
+        return Value::Nil;
+    }
+    let mut t = Table::new();
+    let names = |names: &[SmolStr]| list(names.iter().map(|n| text(n)));
+    if !l.kinds.is_empty() {
+        t.put("kind", names(&l.kinds));
+    }
+    if let Some(b) = l.neutral {
+        t.put("neutral", b);
+    }
+    if let Some(b) = l.can_fall {
+        t.put("can_fall", b);
+    }
+    if !l.sources.is_empty() {
+        t.put("source", names(&l.sources));
+    }
+    if !l.region.is_empty() {
+        t.put("region", text(&l.region));
+    }
+    Value::Table(t)
+}
+
+/// `life` read; a word alone is a list of one.
+pub fn life_of(v: &Value) -> Result<TerrainLife, Bad> {
+    if v.is_nil() {
+        return Ok(TerrainLife::default());
+    }
+    const KEYS: [&str; 5] = ["kind", "neutral", "can_fall", "source", "region"];
+    let t = v
+        .as_table()
+        .filter(|t| t.arr.is_empty() && t.fields.iter().all(|(k, _)| KEYS.contains(&k.as_str())))
+        .ok_or(
+            "takes `{ kind = {...}, neutral = bool, can_fall = bool, source = {...}, region = \"...\" }`",
+        )?;
+    let names = |key: &str| -> Result<Vec<SmolStr>, Bad> {
+        match t.get(key) {
+            None | Some(Value::Nil) => Ok(Vec::new()),
+            Some(Value::Table(list)) => list.arr.iter().map(as_text).collect(),
+            Some(one) => Ok(vec![as_text(one)?]),
+        }
+    };
+    let flag = |key: &str| t.get(key).filter(|x| !x.is_nil()).map(as_bool).transpose();
+    Ok(TerrainLife {
+        kinds: names("kind")?,
+        neutral: flag("neutral")?,
+        can_fall: flag("can_fall")?,
+        sources: names("source")?,
+        region: t.get("region").filter(|x| !x.is_nil()).map(as_text).transpose()?.unwrap_or_default(),
+    })
 }
 
 /// The entity kept as the file has it, made on the first of its keys read.
@@ -701,6 +756,26 @@ pub static FIELDS: &[Field<Object>] = &[
             };
             if let Some(d) = spawn_mut(o) {
                 d.plays = plays;
+            }
+            Ok(())
+        },
+    },
+    Field {
+        key: "life",
+        label: "Life of the World",
+        group: "Life of the World",
+        unit: "",
+        ty: Ty::Table(
+            "`{ kind = {...}, neutral = bool, can_fall = bool, source = {...}, region = \"...\" }`: `kind` of base, camp, outpost, shelter, field, lair, source, neutral, underground; `source` communities; one word may stand alone",
+        ),
+        default: "none: the game derives the place",
+        help: "What a terrain is to the life of the world; the build writes it into the entity's custom data as the `life_*` keys of `[smart_terrain]`. `scene.life` answers what the game derives without it.",
+        applies: |o| spawn(o).is_some_and(|d| !d.life.is_empty()),
+        get: |o| spawn(o).map_or(Value::Nil, |d| life_value(&d.life)),
+        set: |o, v| {
+            let life = life_of(v)?;
+            if let Some(d) = spawn_mut(o) {
+                d.life = life;
             }
             Ok(())
         },

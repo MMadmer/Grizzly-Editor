@@ -42,6 +42,7 @@ pub fn apply_over(dst: &mut Character, src: &Character) {
         dst.squad = src.squad;
         dst.has_squad = true;
     }
+    dst.life.apply(&src.life);
     // a shop is one thing: a character that says anything about trade says all of it
     if src.trade.declared {
         dst.trade = src.trade.clone();

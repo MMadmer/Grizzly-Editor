@@ -49,7 +49,7 @@
 //! # Registration
 //!
 //! [`register`] adds the `scene` area: `scene.open`, `scene.new`, `scene.save`, `scene.info`,
-//! `scene.objects`, `scene.get`, `scene.set`, `scene.choices`, `scene.place`, `scene.select`,
+//! `scene.objects`, `scene.get`, `scene.set`, `scene.choices`, `scene.life`, `scene.place`, `scene.select`,
 //! `scene.delete`, `scene.duplicate`, `scene.copy`, `scene.paste`, `scene.group`,
 //! `scene.ungroup`, `scene.align`, `scene.query`, `scene.mode`, `scene.attach`, `scene.motion`,
 //! `scene.way`, `scene.shape`, `scene.recover`, `scene.convert` (and, from the painted layers'
@@ -73,6 +73,7 @@ pub mod game;
 mod kind;
 pub mod landing;
 pub mod library;
+pub mod life;
 pub mod math;
 pub mod model;
 pub mod names;

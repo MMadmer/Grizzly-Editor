@@ -80,6 +80,116 @@ impl Trade {
     }
 }
 
+/// The keys of [`Life`], as the game writes them into the character's section, in its order.
+pub const LIFE_KEYS: [&str; 6] =
+    ["life_class", "life_may_die", "life_calling", "life_traits", "life_home", "life_succession"];
+
+/// What the life of the world makes of the character. Empty is unset: the game decides.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Life {
+    /// `free`, `household`, `tethered`, `fixed`.
+    pub class: String,
+    /// Whether the life far from the player may kill it.
+    pub may_die: Option<bool>,
+    /// A row `[life_calling_<name>]` of the game or of a module.
+    pub calling: String,
+    /// A trait and its number, -100 to 100, in the file's order.
+    pub traits: Vec<(String, i32)>,
+    /// The terrain it lives at.
+    pub home: String,
+    /// The section of whoever takes its place once it is dead.
+    pub succession: String,
+}
+
+impl Life {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The number of a trait; `None` while the character says none.
+    #[must_use]
+    pub fn trait_of(&self, name: &str) -> Option<i32> {
+        self.traits.iter().find(|(t, _)| t == name).map(|(_, v)| *v)
+    }
+
+    /// Sets a trait, or takes the character's word on it away.
+    pub fn set_trait(&mut self, name: &str, value: Option<i32>) {
+        match (value, self.traits.iter().position(|(t, _)| t == name)) {
+            (Some(v), Some(i)) => {
+                if let Some(t) = self.traits.get_mut(i) {
+                    t.1 = v;
+                }
+            }
+            (Some(v), None) => self.traits.push((name.to_owned(), v)),
+            (None, Some(i)) => {
+                self.traits.remove(i);
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// `src` wins wherever it says something; its traits are taken as a whole, as the game does.
+    pub fn apply(&mut self, src: &Life) {
+        for (to, from) in [
+            (&mut self.class, &src.class),
+            (&mut self.calling, &src.calling),
+            (&mut self.home, &src.home),
+            (&mut self.succession, &src.succession),
+        ] {
+            if !from.is_empty() {
+                from.clone_into(to);
+            }
+        }
+        if src.may_die.is_some() {
+            self.may_die = src.may_die;
+        }
+        if !src.traits.is_empty() {
+            self.traits.clone_from(&src.traits);
+        }
+    }
+
+    /// The lines the game writes into the character's section.
+    #[must_use]
+    pub fn lines(&self) -> Vec<(&'static str, String)> {
+        let traits: Vec<String> = self.traits.iter().map(|(t, v)| format!("{t}:{v}")).collect();
+        let die = self.may_die.map_or("", |d| if d { "yes" } else { "no" });
+        LIFE_KEYS
+            .into_iter()
+            .zip([
+                self.class.clone(),
+                die.to_owned(),
+                self.calling.clone(),
+                traits.join(", "),
+                self.home.clone(),
+                self.succession.clone(),
+            ])
+            .filter(|(_, v)| !v.is_empty())
+            .collect()
+    }
+
+    /// The file's value of each key that is set, in the game's order.
+    fn values(&self) -> Vec<(&'static str, Value)> {
+        let text = |t: &str| if t.is_empty() { Value::Nil } else { Value::from(t) };
+        let mut traits = Table::new();
+        for (name, v) in &self.traits {
+            traits.put(name, *v);
+        }
+        LIFE_KEYS
+            .into_iter()
+            .zip([
+                text(&self.class),
+                self.may_die.map_or(Value::Nil, Value::from),
+                text(&self.calling),
+                if self.traits.is_empty() { Value::Nil } else { Value::Table(traits) },
+                text(&self.home),
+                text(&self.succession),
+            ])
+            .filter(|(_, v)| !v.is_nil())
+            .collect()
+    }
+}
+
 /// One character of the module. Empty means UNSET, not "the default": the defaults are applied
 /// once, after the base chain is flattened.
 #[derive(Clone, Debug, PartialEq)]
@@ -117,6 +227,8 @@ pub struct Character {
     pub squad: bool,
     /// `squad` is set here rather than inherited.
     pub has_squad: bool,
+    /// What the life of the world makes of it (`life_*`).
+    pub life: Life,
 }
 
 impl Default for Character {
@@ -145,6 +257,7 @@ impl Default for Character {
             trade: Trade::default(),
             squad: true,
             has_squad: false,
+            life: Life::default(),
         }
     }
 }
@@ -324,6 +437,42 @@ fn read_trade(t: &Value, trade: &mut Trade) {
     }
 }
 
+/// The `life_*` keys. The game takes a word where it takes a yes or no, and the traits as a config
+/// writes them (`courage:40, greed:-20`) as well as in a table.
+fn read_life(v: &Value) -> Life {
+    let traits = match v.get("life_traits") {
+        Some(t @ Value::Table(_)) => t
+            .fields()
+            .iter()
+            .filter_map(|(name, x)| x.as_number().map(|n| (name.to_string(), to_int(n))))
+            .collect(),
+        Some(Value::String(s)) => s
+            .split(',')
+            .filter_map(|one| {
+                let (name, number) = one.trim().split_once([':', ' ', '\t'])?;
+                Some((name.trim().to_owned(), number.trim().parse().ok()?))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    Life {
+        class: v.get_string("life_class", ""),
+        may_die: match v.get("life_may_die") {
+            Some(Value::Bool(b)) => Some(*b),
+            Some(Value::String(s)) => match trim(s).to_ascii_lowercase().as_str() {
+                "yes" | "true" | "on" | "1" => Some(true),
+                "no" | "false" | "off" | "0" => Some(false),
+                _ => None,
+            },
+            _ => None,
+        },
+        calling: v.get_string("life_calling", ""),
+        traits,
+        home: v.get_string("life_home", ""),
+        succession: v.get_string("life_succession", ""),
+    }
+}
+
 /// Reads the text of a character file. `chunk_name` is what LuaJIT names the chunk in its
 /// messages: the file's base name. The error is a sentence, `line N: <message>` when the reader
 /// names a line; a file of a newer format version is refused.
@@ -354,6 +503,7 @@ pub fn from_value(v: &Value) -> Result<Character, String> {
         icon: v.get_string("icon", ""),
         start_dialog: v.get_string("start_dialog", ""),
         spec_rank: v.get_string("spec_rank", ""),
+        life: read_life(v),
         ..Character::default()
     };
     if let Some(n) = v.get("name") {
@@ -560,6 +710,9 @@ pub fn write(c: &Character) -> String {
     if c.has_squad && !c.squad {
         s.push_str("\tsquad     = false,\n");
     }
+    for (key, value) in c.life.values() {
+        s.push_str(&format!("\t{key} = {},\n", write_value(&value, 1)));
+    }
     s.push_str("}\n");
     s
 }
@@ -686,6 +839,9 @@ pub fn to_value(c: &Character) -> Value {
     if c.has_squad && !c.squad {
         put(&mut t, "squad", false);
     }
+    for (key, value) in c.life.values() {
+        put(&mut t, key, value);
+    }
     Value::Table(t)
 }
 
@@ -711,11 +867,18 @@ pub const KNOWN: &[(&str, &[&str])] = &[
             "trade",
             "start_dialog",
             "squad",
+            "life_class",
+            "life_may_die",
+            "life_calling",
+            "life_traits",
+            "life_home",
+            "life_succession",
             "editor",
         ],
     ),
     ("money", &["min", "max", "infinite"]),
     ("trade", &["sells", "buys", "markup", "pays", "restock", "stock"]),
+    ("life_traits", &gz_game::life::TRAITS),
 ];
 
 /// How a character's values map onto its file: new keys in [`write`]'s order.
@@ -741,6 +904,12 @@ pub fn diff_rules() -> DiffRules {
             "trade",
             "start_dialog",
             "squad",
+            "life_class",
+            "life_may_die",
+            "life_calling",
+            "life_traits",
+            "life_home",
+            "life_succession",
         ],
     )
 }

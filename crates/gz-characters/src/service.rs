@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use gz_base::{RelPath, Rev, RevCounter};
 use gz_editor::{CmdError, Editor, Executors};
-use gz_game::GameLink;
+use gz_game::{ComposedConfigs, GameLink, LifeRows};
 use gz_mod::ManifestService;
 use gz_nq::{CharacterBrief, CharacterLookup, NqService, Pickers};
 use gz_project::{AssetKind, EntryKind, FileTree, Filter, Project};
@@ -19,7 +19,7 @@ use parking_lot::{Mutex, RwLock};
 use rustc_hash::FxHashMap;
 
 use crate::game::{TRADE_PRESETS, ogf_bone_names, stalker_damage_bones, trade_categories};
-use crate::model::{Character, id_from_name, load_text, read_file, text_in};
+use crate::model::{Character, game_id, id_from_name, load_text, read_file, text_in};
 use crate::resolve::resolve;
 use crate::validate::{Cx, Lookups, Models, validate};
 
@@ -141,6 +141,10 @@ pub struct Checker {
     models: Option<GameModels>,
     /// The sections the module itself brings: an item of the module is no unknown item.
     pub own: Option<Arc<gz_mod::SectionSet>>,
+    /// The rows of the life of the world, the module's own among them.
+    pub life: Option<Arc<LifeRows>>,
+    /// The spawn sections the game makes of the module's own characters.
+    pub characters: Arc<Vec<String>>,
 }
 
 impl Checker {
@@ -158,6 +162,8 @@ impl Checker {
             trade_categories: &self.trade_categories,
             models: self.models.as_ref().map(|m| m as &dyn Models),
             own: self.own.as_deref(),
+            life: self.life.as_deref(),
+            characters: &self.characters,
         };
         validate(c, &cx, problems);
     }
@@ -460,9 +466,23 @@ impl Characters {
             b.1.clone()
         };
         let own = Some(gz_mod::own_sections(editor).await);
+        // the configs a game with the module would read, so that its own rows count
+        let configs = match ComposedConfigs::get(editor).await {
+            Some(tree) => Some(tree),
+            None => link.configs().await.ok(),
+        };
+        let life = match configs {
+            Some(tree) => Some(Arc::new(self.exec.cpu(move || LifeRows::read(&tree)).await)),
+            None => None,
+        };
+        let module = self.manifest.snapshot().manifest().map(|m| m.id.clone()).unwrap_or_default();
+        let characters =
+            self.lookup_briefs().iter().filter(|b| !b.template).map(|b| game_id(&module, &b.id)).collect();
         Checker {
             linked: true,
             own,
+            life,
+            characters: Arc::new(characters),
             pickers,
             trade_categories: trade,
             models: Some(GameModels { files, damage, cache }),

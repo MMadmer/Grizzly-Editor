@@ -39,8 +39,10 @@ impl Overlay {
 /// the reader has to know them: change both or neither.
 pub const OVERLAYS: &[Overlay] = &[
     Overlay::Sections("configs\\dead_air_x64_ai.ltx"),
+    Overlay::Sections("configs\\dead_air_x64_animals.ltx"),
     Overlay::Sections("configs\\dead_air_x64_pda3d_items.ltx"),
     Overlay::Sections("configs\\dead_air_x64_animations.ltx"),
+    Overlay::Sections("configs\\dead_air_x64_life.ltx"),
     Overlay::Keys("configs\\dead_air_x64_aim_zoom.ltx"),
     Overlay::Keys("configs\\dead_air_x64_lamps.ltx"),
 ];
@@ -214,12 +216,14 @@ mod tests {
             ),
             ("configs/pda_more.ltx", b"[pda_more]\nc = 3\n"),
             ("configs/dead_air_x64_animations.ltx", b"[da_hud_animations]\nhands = x\n"),
+            ("configs/dead_air_x64_life.ltx", b"[life_zone]\nceiling_days = 63\n"),
         ]);
         let tree = load_tree(&src, SYSTEM_LTX, None, "no root").unwrap();
         assert_eq!(tree.ltx.r_string("pda_show_animator", "a").unwrap(), "1");
         assert_eq!(tree.ltx.r_string("pda_show_animator", "b").unwrap(), "2");
         assert_eq!(tree.ltx.r_string("pda_more", "c").unwrap(), "3");
         assert_eq!(tree.ltx.r_string("da_hud_animations", "hands").unwrap(), "x");
+        assert_eq!(tree.ltx.r_string("life_zone", "ceiling_days").unwrap(), "63");
         assert_eq!(tree.ltx.r_string("actor", "health").unwrap(), "1");
         // another root takes no overlay
         let other = load_tree(&src, "configs\\pda_more.ltx", None, "no root").unwrap();

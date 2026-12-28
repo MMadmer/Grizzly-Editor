@@ -81,23 +81,30 @@ impl GameSettings {
 
     /// `$game_config$\game.ltx` and what it includes.
     fn game_ltx(&self) -> Option<Ltx> {
-        use gz_ltx::tree::{Dialect, ParsedFile, include_path, parse_file};
-        let mut files: rustc_hash::FxHashMap<String, ParsedFile> = rustc_hash::FxHashMap::default();
-        let mut queue = vec!["game.ltx".to_owned()];
-        while let Some(path) = queue.pop() {
-            if files.contains_key(&path) || files.len() > 256 {
-                continue;
-            }
-            let Some(text) = self.config_text(&path) else { continue };
-            let parsed = parse_file(&text, Dialect::Editor);
-            queue.extend(parsed.includes().iter().map(|inc| include_path(&path, &inc.name)));
-            files.insert(path, parsed);
-        }
-        if !files.contains_key("game.ltx") {
-            return None;
-        }
-        Ltx::assemble_map("game.ltx", &files, Dialect::Editor).ok().map(|l| l.ltx)
+        config_tree("game.ltx", &|path| self.config_text(path).map(Cow::into_owned))
     }
+}
+
+/// A config file and what it includes, each text read by its path under `$game_config$`; `None`
+/// for a file that is not there or does not assemble.
+#[must_use]
+pub fn config_tree(root: &str, read: &dyn Fn(&str) -> Option<String>) -> Option<Ltx> {
+    use gz_ltx::tree::{Dialect, ParsedFile, include_path, parse_file};
+    let mut files: rustc_hash::FxHashMap<String, ParsedFile> = rustc_hash::FxHashMap::default();
+    let mut queue = vec![root.to_owned()];
+    while let Some(path) = queue.pop() {
+        if files.contains_key(&path) || files.len() > 256 {
+            continue;
+        }
+        let Some(text) = read(&path) else { continue };
+        let parsed = parse_file(&text, Dialect::Editor);
+        queue.extend(parsed.includes().iter().map(|inc| include_path(&path, &inc.name)));
+        files.insert(path, parsed);
+    }
+    if !files.contains_key(root) {
+        return None;
+    }
+    Ltx::assemble_map(root, &files, Dialect::Editor).ok().map(|l| l.ltx)
 }
 
 impl Settings for GameSettings {

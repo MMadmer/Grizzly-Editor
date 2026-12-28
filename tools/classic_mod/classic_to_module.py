@@ -61,7 +61,8 @@ from ltx import REMOVED, decode, encode, lines_of, load_file, load_tree, norm, s
 SYSTEM = "configs\\system.ltx"
 # the game's own overlays, laid over the system config before the module stage (MODDING.md, "Patches of any config"): whole
 # sections first, then the files whose keys alone are set on the sections the game has
-OVERLAYS = ["configs\\dead_air_x64_ai.ltx", "configs\\dead_air_x64_pda3d_items.ltx", "configs\\dead_air_x64_animations.ltx"]
+OVERLAYS = ["configs\\dead_air_x64_ai.ltx", "configs\\dead_air_x64_animals.ltx", "configs\\dead_air_x64_pda3d_items.ltx",
+            "configs\\dead_air_x64_animations.ltx", "configs\\dead_air_x64_life.ltx"]
 KEY_OVERLAYS = ["configs\\dead_air_x64_aim_zoom.ltx", "configs\\dead_air_x64_lamps.ltx"]
 STATE_FILES = {"configs\\axr_options.ltx": "the player's options, the game writes them",
                "configs\\atmosfear_options.ltx": "the player's weather options, the game writes them",

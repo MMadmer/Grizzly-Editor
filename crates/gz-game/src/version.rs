@@ -91,8 +91,11 @@ pub mod words {
     pub const SOUND_EVENTS: &str = "sound-events";
     /// It draws the interface's cursor with a module's picture or shader (`[cursor]` of `mod.ltx`).
     pub const MODULE_CURSOR: &str = "module-cursor";
+    /// It keeps the life of the world, and reads the `life_*` keys of characters, items, terrains
+    /// and jobs.
+    pub const LIFE: &str = "life";
     /// Every word the editor knows, in the order above.
-    pub const ALL: [&str; 14] = [
+    pub const ALL: [&str; 15] = [
         IN_PLACE,
         LONG_PATHS,
         LEVEL_PIECES,
@@ -107,6 +110,7 @@ pub mod words {
         LEVEL_LINKS,
         SOUND_EVENTS,
         MODULE_CURSOR,
+        LIFE,
     ];
 }
 
@@ -270,7 +274,7 @@ mod tests {
         assert!(!game_states(&dir, &P, words::AI_EDITS));
         assert_eq!(game_version(&dir, &P).as_deref(), Some("1.7.3"));
         assert!(!game_states(&dir.join("none"), &P, words::ASSET_DESCRIPTIONS));
-        assert_eq!(words::ALL.len(), 14);
+        assert_eq!(words::ALL.len(), 15);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1215,10 +1215,12 @@ pub fn chooser_for(rows: &[MergedRow], key: &str, target: usize) -> Option<Choos
 }
 
 /// Whether a choose row takes several items, written as a comma list: a respawn point's
-/// profiles, and a model's bones where the row takes more than one (Fixed Bones).
+/// profiles, a model's bones where the row takes more than one (Fixed Bones), and what a terrain
+/// is to the life of the world.
 #[must_use]
 pub(crate) fn takes_several(key: &str, choice: &props::Choice, list: Option<&ListKey>) -> bool {
-    key.ends_with(RESPAWN_PROFILE) || (choice.max > 1 && matches!(list, Some(ListKey::SkeletonBones(_))))
+    key.ends_with(RESPAWN_PROFILE)
+        || (choice.max > 1 && (matches!(list, Some(ListKey::SkeletonBones(_))) || key.starts_with("life.")))
 }
 
 const RESPAWN_PROFILE: &str = "Respawn Point\\Profile";
@@ -1228,7 +1230,7 @@ fn is_named_list(key: &str) -> bool {
     matches!(key, "props.story_id" | "props.spawn_story_id") || key.starts_with("props.graph_point.location_")
 }
 
-/// The chooser of a row that takes several items: the bones it has are picked already.
+/// The chooser of a row that takes several items: those it has are picked already.
 fn several(c: Chooser, key: &str, choice: &props::Choice) -> Chooser {
     if !takes_several(key, choice, c.list.as_ref()) {
         c

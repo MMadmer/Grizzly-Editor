@@ -20,7 +20,7 @@ use crate::math::{Vec3, fmt_g};
 use crate::model::{ObjData, Object, SceneState, co};
 use crate::objects::radio::RadioCx;
 use crate::objects::{
-    PointKind, SO_USE_SURFACE, SpawnEntity, SurfaceOverride, env_flags, fcolor_get, light_flags,
+    PointKind, SO_USE_SURFACE, SpawnEntity, SurfaceOverride, TerrainLife, env_flags, fcolor_get, light_flags,
 };
 use crate::tools::{LevelOptions, ToolPart};
 
@@ -347,6 +347,41 @@ fn plays_row(plays: &str, radio: Option<&RadioCx>, help: &str) -> Row {
     Row::new(RADIO_PLAYS, "Radio", "Plays", Kind::Options(options), Val::Text(value)).help(help)
 }
 
+/// What a word of the life may be left to: a switch the author has not touched says nothing.
+const SAID: &[(&str, i64)] = &[("The Game Decides", 0), ("Yes", 1), ("No", 2)];
+
+/// A terrain's rows of the life of the world: every one left alone is the game's to decide.
+fn life_rows(l: &TerrainLife, help: &str, out: &mut Vec<Row>) {
+    let g = "Life of the World";
+    let names =
+        |names: &[SmolStr]| Val::Text(names.iter().map(SmolStr::as_str).collect::<Vec<_>>().join(", "));
+    let several = |list: &str| Kind::Choose(Choice { max: 32, ..Choice::of(list) });
+    let said = |b: Option<bool>| Val::Num(b.map_or(0.0, |b| if b { 1.0 } else { 2.0 }));
+    out.push(Row::new("life.kind", g, "Kind of Place", several("life_kind"), names(&l.kinds)).help(help));
+    out.push(
+        Row::new("life.neutral", g, "Neutral Ground", token(SAID), said(l.neutral))
+            .help("Nobody attacks anybody there."),
+    );
+    out.push(
+        Row::new("life.can_fall", g, "May Be Taken", token(SAID), said(l.can_fall))
+            .help("Communities may fight a war over it. No: it stays with whoever holds it."),
+    );
+    out.push(
+        Row::new("life.source", g, "Entrance For", several("community"), names(&l.sources))
+            .help("The communities whose people enter the Zone there."),
+    );
+    out.push(
+        Row::new(
+            "life.region",
+            g,
+            "Region",
+            Kind::Choose(Choice::of("life_region")),
+            Val::Text(l.region.to_string()),
+        )
+        .help("The region it belongs to, when it is not its level's."),
+    );
+}
+
 /// A motion's rows (a dynamic object moves along one).
 fn motion_rows(o: &Object, out: &mut Vec<Row>) {
     let g = "Motion";
@@ -454,6 +489,15 @@ pub fn object_rows(state: &SceneState, o: &Object, cx: &PropCx<'_>) -> Vec<Row> 
                 && (!d.plays.is_empty() || cx.radio.is_some_and(|r| r.is_radio(o)))
             {
                 out.push(plays_row(&d.plays, cx.radio, f.help));
+            }
+            continue;
+        }
+        // a terrain shows its life, said or not
+        if o.class == ObjClass::SpawnPoint && f.key == "life" {
+            if let ObjData::Spawn(d) = &o.data
+                && (!d.life.is_empty() || d.terrain().is_some())
+            {
+                life_rows(&d.life, f.help, &mut out);
             }
             continue;
         }
@@ -1757,6 +1801,25 @@ pub fn set_object(
             } else if k == RADIO_PLAYS {
                 let unlinked = RadioCx::unlinked();
                 d.plays = SmolStr::new(cx.radio.unwrap_or(&unlinked).pick(&text_of(p))?);
+            } else if let Some(field) = k.strip_prefix("life.") {
+                let l = &mut d.life;
+                let names = || -> Vec<SmolStr> {
+                    let text = text_of(p);
+                    text.split(',').map(str::trim).filter(|n| !n.is_empty()).map(SmolStr::new).collect()
+                };
+                let said = || match num(p) as i64 {
+                    1 => Some(true),
+                    2 => Some(false),
+                    _ => None,
+                };
+                match field {
+                    "kind" => l.kinds = names(),
+                    "neutral" => l.neutral = said(),
+                    "can_fall" => l.can_fall = said(),
+                    "source" => l.sources = names(),
+                    "region" => l.region = SmolStr::new(text_of(p).trim()),
+                    _ => return Err("is no row of this object".into()),
+                }
             } else if k == "respawn" {
                 d.sd_flags = if on(p) { d.sd_flags | 1 } else { d.sd_flags & !1 };
             } else if let Some(field) = k.strip_prefix("respawn_point.") {
@@ -1872,6 +1935,7 @@ pub fn scene_items(state: &SceneState, list: &str) -> Option<Vec<String>> {
             out.extend(scene_story_ids(state));
             out
         }
+        "life_kind" => gz_game::life::PLACE_KINDS.map(str::to_owned).to_vec(),
         _ => return None,
     })
 }
@@ -2331,6 +2395,54 @@ mod tests {
         assert!(set("not a playlist").is_err());
         let barrel = s.get(ids[1]).unwrap();
         assert!(find(&merge(vec![object_rows(&s, barrel, &pcx)]), RADIO_PLAYS).is_none());
+    }
+
+    /// A terrain shows Life of the World with every word left to the game; each is set and taken
+    /// back by itself, and a point that is no terrain has no such rows.
+    #[test]
+    fn a_terrain_says_what_it_is_to_the_life() {
+        use std::sync::Arc;
+
+        let st = gz_entities::MapSettings::new()
+            .section("script", &[("current_server_entity_version", "12")])
+            .section("smart_terrain", &[("class", "SMRTTRRN")])
+            .section("physic_object", &[("class", "O_PHYS_S"), ("visual", "dynamics\\box.ogf")]);
+        let e = cx();
+        let pcx = PropCx { lib: None, entity: &e, radio: None };
+        let mut s = SceneState::default();
+        let mut ids = Vec::new();
+        for (name, section) in [("mill", "smart_terrain"), ("box", "physic_object")] {
+            let mut d = crate::objects::SpawnData::of_kind(PointKind::Spawn);
+            let entity = gz_entities::Entity::create(section, &st).unwrap();
+            d.entity = Some(SpawnEntity::Decoded(Arc::new(entity)));
+            ids.push(s.insert(Object::new(ObjClass::SpawnPoint, name, ObjData::Spawn(Box::new(d)))));
+        }
+        let set = |s: &SceneState, key: &str, text: &str| -> Object {
+            let o = s.get(ids[0]).unwrap();
+            let rows = merge(vec![object_rows(s, o, &pcx)]);
+            let r = &find(&rows, key).unwrap_or_else(|| panic!("no row {key}")).row;
+            let Effect::Object(n) = set_object(s, o, key, &parse(r, text).unwrap(), &pcx).unwrap() else {
+                panic!()
+            };
+            n
+        };
+        let life = |o: &Object| {
+            let ObjData::Spawn(d) = &o.data else { panic!() };
+            d.life.clone()
+        };
+        s.replace(set(&s, "life.kind", "base, neutral"));
+        s.replace(set(&s, "life.can_fall", "No"));
+        s.replace(set(&s, "life.region", "north"));
+        let l = life(s.get(ids[0]).unwrap());
+        assert_eq!(l.kinds, ["base", "neutral"]);
+        assert_eq!((l.neutral, l.can_fall, l.region.as_str()), (None, Some(false), "north"));
+        s.replace(set(&s, "life.kind", ""));
+        s.replace(set(&s, "life.can_fall", "The Game Decides"));
+        s.replace(set(&s, "life.region", ""));
+        assert!(life(s.get(ids[0]).unwrap()).is_empty());
+        let rows = merge(vec![object_rows(&s, s.get(ids[1]).unwrap(), &pcx)]);
+        assert!(find(&rows, "life.kind").is_none());
+        assert_eq!(scene_items(&s, "life_kind").map(|l| l.len()), Some(9));
     }
 
     /// A static object shows Stash; its two switches only while it is one, each set alone.

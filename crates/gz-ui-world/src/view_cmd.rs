@@ -17,7 +17,21 @@ use crate::characters::{self, CharactersDoc, SavePlan, Then, problems_of, run_sa
 use crate::world::{self, WorldDoc};
 
 /// The pickers of the form `characters.view show=` puts up.
-const SHOWN_PICKERS: [&str; 8] = ["base", "visual", "icon", "community", "rank", "dialog", "sells", "buys"];
+const SHOWN_PICKERS: [&str; 13] = [
+    "base",
+    "visual",
+    "icon",
+    "community",
+    "rank",
+    "dialog",
+    "sells",
+    "buys",
+    "life_class",
+    "life_may_die",
+    "life_calling",
+    "life_home",
+    "life_succession",
+];
 
 fn characters_doc(shell: &mut ShellState) -> Option<&mut CharactersDoc> {
     shell
@@ -78,7 +92,7 @@ pub(crate) struct CharactersView {
     #[serde(default)]
     discard: bool,
     /// Puts a picker of the form up to be looked at: base, visual, icon, community, rank,
-    /// dialog, sells, buys.
+    /// dialog, sells, buys, life_class, life_may_die, life_calling, life_home, life_succession.
     #[serde(default)]
     show: Option<String>,
     /// Opens the tab without selecting anything.

@@ -282,6 +282,7 @@ impl Lookups for FakeLookups {
             PickerType::Icon => id == "ui_face",
             PickerType::Dialog => id == "hello",
             PickerType::Item => id == "medkit",
+            PickerType::Smart => id == "old_mill",
             _ => false,
         }
     }
@@ -320,7 +321,17 @@ fn problems_with(text: &str, linked: bool, own: Option<&gz_mod::SectionSet>) -> 
     resolve(&mut all, &mut problems);
     let models = FakeModels { damage: vec!["eye_left".into(), "jaw_1".into()] };
     let cats = vec!["food".to_owned(), "weapon".to_owned()];
-    let cx = Cx { linked, pickers: Some(&FakeLookups), trade_categories: &cats, models: Some(&models), own };
+    let rows = gz_game::LifeRows { there: true, callings: vec!["hunter".into()], ..Default::default() };
+    let characters = vec!["my_mod_son".to_owned()];
+    let cx = Cx {
+        linked,
+        pickers: Some(&FakeLookups),
+        trade_categories: &cats,
+        models: Some(&models),
+        own,
+        life: linked.then_some(&rows),
+        characters: &characters,
+    };
     validate(&all[0], &cx, &mut problems);
     problems
 }
@@ -434,6 +445,65 @@ fn trade_codes() {
         p,
         ["W122 characters/x.npcasset: the trader has nothing to sell - give it a stock or a category"]
     );
+}
+
+/// The `life_*` keys: read, inherited (the traits as a whole), written back as the author's own
+/// text, and shown as the game writes them into the section.
+#[test]
+fn a_life_is_read_inherited_and_written() {
+    let base = r#"return { id = "keeper", abstract = true, life_class = "household", life_traits = { company = 60 }, life_home = "old_mill" }"#;
+    let heir = r#"return { id = "x", base = "keeper", name = "a", visual = "v", life_may_die = false, life_calling = "hunter", life_traits = "courage:40, greed:-20" }"#;
+    let mut all = vec![ch(base, "keeper.npcasset"), ch(heir, "x.npcasset")];
+    assert_eq!(all[1].life.traits, [("courage".to_owned(), 40), ("greed".to_owned(), -20)]);
+    assert_eq!(all[1].life.may_die, Some(false));
+    assert!(all[1].life.class.is_empty());
+    let own = all[1].clone();
+    let mut problems = Vec::new();
+    resolve(&mut all, &mut problems);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(
+        all[1].life.lines(),
+        [
+            ("life_class", "household".to_owned()),
+            ("life_may_die", "no".to_owned()),
+            ("life_calling", "hunter".to_owned()),
+            ("life_traits", "courage:40, greed:-20".to_owned()),
+            ("life_home", "old_mill".to_owned()),
+        ]
+    );
+    // what is written reads back as it was, and a character without a word of it writes none
+    assert_eq!(ch(&write(&own), "x.npcasset").life, own.life);
+    assert!(!write(&ch(OK, "x.npcasset")).contains("life_"));
+    let mut l = own.life.clone();
+    l.set_trait("greed", None);
+    l.set_trait("courage", Some(10));
+    l.set_trait("loyalty", Some(5));
+    assert_eq!(l.traits, [("courage".to_owned(), 10), ("loyalty".to_owned(), 5)]);
+    assert_eq!((l.trait_of("courage"), l.trait_of("greed")), (Some(10), None));
+}
+
+#[test]
+fn life_codes() {
+    let good = r#"return { id = "x", name = "a", visual = "actors\\s", life_class = "free", life_calling = "hunter",
+        life_traits = { courage = -100 }, life_home = "old_mill", life_succession = "my_mod_son" }"#;
+    assert!(problems_of(good, true).is_empty(), "{:?}", problems_of(good, true));
+    // a terrain of a module is no terrain of the game's list
+    let own = good.replace("old_mill", "my_mod.mill");
+    assert!(problems_of(&own, true).is_empty());
+    let bad = r#"return { id = "x", name = "a", visual = "actors\\s", life_class = "saint", life_calling = "poet",
+        life_traits = { mood = 1, greed = 300 }, life_home = "nowhere", life_succession = "nobody" }"#;
+    let p = problems_of(bad, true);
+    assert_eq!(codes(&p), ["W124", "W125", "W126", "W126", "W127", "W128"]);
+    assert_eq!(
+        p[0],
+        "W124 characters/x.npcasset: there is no life_class 'saint' - it is free, household, tethered or fixed"
+    );
+    // without a game there is nothing to ask
+    assert!(problems_of(&bad.replace("actors\\\\s", "v"), false).is_empty());
+    let mut p = Vec::new();
+    let none = gz_game::LifeRows::default();
+    validate(&ch(good, "x.npcasset"), &Cx { life: Some(&none), ..Cx::default() }, &mut p);
+    assert_eq!(codes(&p), ["W129"]);
 }
 
 // ---- the linked game -----------------------------------------------------------------------

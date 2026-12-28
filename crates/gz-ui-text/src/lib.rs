@@ -9,6 +9,8 @@
 //!   (`gz-text`), the follow through the project's watcher and the line merge into unsaved edits,
 //!   the save in the file's own bytes, the checks.
 //! - [`find`] - the matches of a query, the next one, the replacements.
+//! - [`story`] - a story of the game's air as its graph: cards, the ways between them, the form of
+//!   the card that is chosen, all of them views of the one text.
 //! - [`tabs`] - what is asked of a tab from outside its frame (a line, a query), kept until the
 //!   tab takes it.
 //! - `text.view` ([`register`]) drives it; `ui.tab action=open kind=text path=<file>` opens it.
@@ -18,6 +20,7 @@
 pub mod doc;
 pub mod find;
 pub mod model;
+mod story;
 pub mod tabs;
 mod view_cmd;
 

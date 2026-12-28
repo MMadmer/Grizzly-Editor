@@ -40,9 +40,13 @@ pub(crate) struct TextView {
     /// With find: only where it stands as a word of its own.
     #[serde(default)]
     whole_word: bool,
-    /// A Markdown file: edit, split or preview.
+    /// A Markdown file: edit, split or preview; a story: edit, split or graph.
     #[serde(default)]
     mode: Option<String>,
+    /// A story: the card of its graph to stand on, by the path the answer gives it (`lines[2]`,
+    /// `met`); empty: the beginning.
+    #[serde(default)]
+    card: Option<String>,
     /// Word Wrap on or off.
     #[serde(default)]
     wrap: Option<bool>,
@@ -61,7 +65,7 @@ pub(crate) fn register(reg: &mut Registry) {
     reg.cmd(
         Spec::view(
             "text.view",
-            "Opens a text file in its Text tab - the caret at a line, a query found, the Markdown view picked, a pick list up - and answers what the tab shows: language, encoding, line endings, problems, symbols, matches.",
+            "Opens a text file in its Text tab - the caret at a line, a query found, the view of a Markdown file or a story picked, a pick list up - and answers what the tab shows: language, encoding, line endings, problems, symbols, matches, the cards of a story.",
         )
         .example("path=scripts/item_animations.script line=120 find=on_item_use")
         .destroys_with(&["take_theirs"]),
@@ -87,13 +91,13 @@ pub(crate) async fn text_view(ed: Arc<Editor>, a: TextView, origin: Origin) -> R
     if ed.project_opt().is_none() {
         return Err(CmdError::no_project());
     }
-    let mode = match a.mode.as_deref() {
-        Some(m) => Some(
-            Mode::from_id(m)
-                .ok_or_else(|| CmdError::invalid(format!("mode is edit, split or preview, not '{m}'")))?,
-        ),
-        None => None,
-    };
+    let mode =
+        match a.mode.as_deref() {
+            Some(m) => Some(Mode::from_id(m).ok_or_else(|| {
+                CmdError::invalid(format!("mode is edit, split, preview or graph, not '{m}'"))
+            })?),
+            None => None,
+        };
     let show = a.show.as_deref().map(parse_show).transpose()?;
     let game = match a.source.as_deref().map(str::trim) {
         None | Some("" | "project") => false,
@@ -131,7 +135,12 @@ pub(crate) async fn text_view(ed: Arc<Editor>, a: TextView, origin: Origin) -> R
         }
     };
     let find = a.find.clone().map(|text| Query { text, case: a.case, whole_word: a.whole_word });
-    let asks = a.line.is_some() || find.is_some() || mode.is_some() || a.wrap.is_some() || show.is_some();
+    let asks = a.line.is_some()
+        || find.is_some()
+        || mode.is_some()
+        || a.card.is_some()
+        || a.wrap.is_some()
+        || show.is_some();
     if asks {
         TextTabs::of(&ed).ask(&id, |ask| {
             if let Some(line) = a.line {
@@ -139,6 +148,7 @@ pub(crate) async fn text_view(ed: Arc<Editor>, a: TextView, origin: Origin) -> R
             }
             ask.find.clone_from(&find);
             ask.mode = mode;
+            ask.card.clone_from(&a.card);
             ask.wrap = a.wrap;
             ask.show = show;
         });
@@ -157,7 +167,8 @@ pub(crate) async fn text_view(ed: Arc<Editor>, a: TextView, origin: Origin) -> R
     loop {
         let wanted = id.clone();
         let state =
-            on_ui(&ed, move |shell, _| Ok(text_doc(shell, &wanted).map(TextDoc::state_for_command))).await?;
+            on_ui(&ed, move |shell, ctx| Ok(text_doc(shell, &wanted).map(|doc| doc.state_for_command(ctx))))
+                .await?;
         let Some(state) = state else {
             return Err(CmdError::new("refused", "the Text tab closed meanwhile"));
         };

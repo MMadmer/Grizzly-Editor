@@ -384,11 +384,11 @@ fn crumb_target(loc: &Location, path: &str) -> Location {
 }
 
 fn add_menu(ui: &mut Ui, blocked: Option<&'static str>, pick: &mut Option<usize>) {
-    for (i, (label, _tip, kind)) in ADD_ITEMS.iter().enumerate() {
+    for (i, &(label, _tip, kind)) in ADD_ITEMS.iter().enumerate() {
         if i == 2 {
             ui.separator();
         }
-        let icon = match *kind {
+        let icon = match kind {
             None => Icon::Folder,
             Some(actions::IMPORT) => Icon::Open,
             Some("quest") => Icon::Quest,
@@ -398,12 +398,13 @@ fn add_menu(ui: &mut Ui, blocked: Option<&'static str>, pick: &mut Option<usize>
             Some("trader") => Icon::Trader,
             Some("loot") => Icon::Loot,
             Some("recipes") => Icon::Recipe,
+            Some("story") => Icon::Dialog,
             Some("sound_event") => Icon::SoundEvent,
             _ => Icon::PdaInterface,
         };
         if menu_item(
             ui,
-            *label,
+            Tx::ctx("add", label),
             MenuItem {
                 icon,
                 enabled: blocked.is_none(),

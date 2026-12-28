@@ -1,5 +1,5 @@
 //! What the pickers of both tabs offer, read on the pools and only looked at by a frame
-//! (the pickers' indexes, the trade categories, the visuals' models).
+//! (the pickers' indexes, the trade categories, the visuals' models, the callings of the life).
 //!
 //! [`Lists`] lives as long as the open project. A frame asks [`Lists::want`] - a comparison of
 //! two revisions - and reads [`Lists::view`]; when the linked game or the project's files moved,
@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use gz_base::{RelPath, Rev};
-use gz_characters::Characters;
+use gz_characters::{Characters, Checker};
 use gz_editor::Editor;
 use gz_game::GameLink;
 use gz_nq::{NqService, PickerEntry, PickerType, Pickers};
@@ -99,6 +99,12 @@ pub struct ListsView {
     pub visuals: Arc<Indexed>,
     pub ranks: Arc<Vec<Rank>>,
     pub trade_categories: Arc<Vec<String>>,
+    /// The callings of the life of the world, the module's own among them.
+    pub callings: Arc<Indexed>,
+    /// The terrains somebody may live at.
+    pub terrains: Arc<Indexed>,
+    /// The sections somebody can be made of, the module's own characters first.
+    pub persons: Arc<Indexed>,
     /// Moves with every read.
     pub serial: u64,
 }
@@ -169,7 +175,7 @@ fn visuals(game: Option<&gz_vfs::GameFiles>, project: Option<&Project>) -> Vec<P
 /// The view of what was read.
 fn build_view(
     pickers: Option<&Pickers>,
-    categories: Arc<Vec<String>>,
+    checker: &Checker,
     visual_list: Vec<PickerEntry>,
     serial: u64,
 ) -> ListsView {
@@ -181,6 +187,12 @@ fn build_view(
         .map(|e| Rank { from: gz_world::model::atoi(&e.extra), entry: e })
         .collect();
     ranks.sort_by_key(|r| r.from);
+    let named = |id: &String| PickerEntry { id: id.clone(), name: String::new(), extra: String::new() };
+    let callings =
+        checker.life.as_deref().map(|l| l.callings.iter().map(named).collect()).unwrap_or_default();
+    let mut persons: Vec<PickerEntry> = checker.characters.iter().map(named).collect();
+    persons
+        .extend(list(PickerType::SpawnSection).into_iter().filter(|e| !checker.characters.contains(&e.id)));
     ListsView {
         loaded: true,
         linked: pickers.is_some_and(Pickers::available),
@@ -191,7 +203,10 @@ fn build_view(
         stalker_communities: Arc::new(Indexed::new(stalker, serial)),
         visuals: Arc::new(Indexed::new(visual_list, serial)),
         ranks: Arc::new(ranks),
-        trade_categories: categories,
+        trade_categories: checker.trade_categories.clone(),
+        callings: Arc::new(Indexed::new(callings, serial)),
+        terrains: Arc::new(Indexed::new(list(PickerType::Smart), serial)),
+        persons: Arc::new(Indexed::new(persons, serial)),
         serial,
     }
 }
@@ -251,9 +266,9 @@ impl Lists {
                 Ok(nq) => Some(nq.pickers(&ed).await),
                 Err(_) => None,
             };
-            let categories = match Characters::of(&ed).await {
-                Ok(svc) => svc.checker(&ed).await.trade_categories,
-                Err(_) => Arc::new(Vec::new()),
+            let checker = match Characters::of(&ed).await {
+                Ok(svc) => svc.checker(&ed).await,
+                Err(_) => Checker::unlinked(),
             };
             let game = match &link {
                 Some(link) if Project::of(&ed).is_ok_and(|(_, p)| !p.game_root().is_empty()) => {
@@ -271,7 +286,7 @@ impl Lists {
                 .exec
                 .io(move || {
                     let list = visuals(game.as_deref(), project.as_deref());
-                    build_view(pickers.as_deref(), categories, list, serial)
+                    build_view(pickers.as_deref(), &checker, list, serial)
                 })
                 .await;
             {
@@ -314,10 +329,10 @@ mod tests {
     #[test]
     fn a_view_without_a_game_is_loaded_and_empty() {
         let view =
-            build_view(None, Arc::new(Vec::new()), vec![e("actors\\b", "", ""), e("actors\\a", "", "")], 3);
+            build_view(None, &Checker::unlinked(), vec![e("actors\\b", "", ""), e("actors\\a", "", "")], 3);
         assert!(view.loaded);
         assert!(!view.linked);
         assert_eq!(view.visuals.entries.len(), 2);
-        assert!(view.ranks.is_empty());
+        assert!(view.ranks.is_empty() && view.callings.is_empty() && view.persons.is_empty());
     }
 }

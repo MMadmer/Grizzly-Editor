@@ -24,7 +24,8 @@
 //!   and parses, then the engine's assembly) over a [`configs::FileSource`]; [`modes`]
 //!   ([`modes::scan`], [`modes::checkboxes`], [`modes::provides_mode`]); [`spawn`]
 //!   ([`spawn::sections`], [`spawn::list_path`]); [`version::exe_version`],
-//!   [`version::engine_abilities`] (what the engine says it can: Play runs it in place on that).
+//!   [`version::engine_abilities`] (what the engine says it can: Play runs it in place on that);
+//!   [`life`] (the rows and the words of the life of the world characters and terrains name).
 //! - [`register`]: `game.link`, `game.info`, `game.lookup`; [`Lookups`] - the lists other areas
 //!   serve through `game.lookup` (the quest editor's pickers).
 
@@ -32,6 +33,7 @@
 
 mod cmd;
 pub mod configs;
+pub mod life;
 pub mod modes;
 pub mod own;
 pub mod project_kind;
@@ -41,6 +43,7 @@ pub mod version;
 
 pub use cmd::{LookupAnswer, LookupEntry, LookupQuery, Lookups, install, register};
 pub use configs::{ConfigTree, SYSTEM_LTX};
+pub use life::LifeRows;
 pub use modes::{GameMode, ModeScan};
 pub use own::{ComposedConfigs, OwnSection, OwnSections};
 pub use service::{Bundled, GameError, GameLink, Provenance, read_game_or_bundled, spawn_roster};

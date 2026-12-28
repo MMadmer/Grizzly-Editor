@@ -2,7 +2,7 @@
 //! the game will show it.
 
 use egui::{Align, Align2, Id, Layout, Rect, Ui, UiBuilder, Vec2, pos2};
-use gz_characters::{Character, Supply, Trade, TradeRow, game_id, text_in, text_raw};
+use gz_characters::{Character, Life, Supply, Trade, TradeRow, game_id, text_in, text_raw};
 use gz_ui::grid::{Grid, integer, number, switch, text_block};
 use gz_ui::list::{Column, list, table_headers};
 use gz_ui::text::{self, Clip};
@@ -14,7 +14,7 @@ use gz_ui::{
 
 use crate::characters::{Action, CharactersDoc, field_of, problem_text, problem_tone};
 use crate::lists::{Indexed, ListsView};
-use crate::local::{local_cell, local_dirty_dot, local_number_text};
+use crate::local::{local_cell, local_dirty_dot, local_number_text, local_value_text};
 use crate::picker::{item_picker, list_picker, local_multi_combo, row_combo};
 use crate::portraits::{draw_portrait, local_portrait_gallery};
 
@@ -541,6 +541,11 @@ impl CharactersDoc {
                     });
                 }
             });
+            g.section("Life of the World", true, None, |g| {
+                if life_rows(g, &mut edit.life, inherited.map(|b| &b.life), &base, lists, own) {
+                    changed = true;
+                }
+            });
         });
         if changed {
             self.changed();
@@ -791,6 +796,182 @@ fn draw_kit(
         changed = true;
     }
     status_lines(ui, own, "kit");
+    changed
+}
+
+/// The classes of the life, with the words of their rows.
+const LIFE_CLASSES: [(&str, &str); 4] = [
+    ("free", "Free: goes where it likes"),
+    ("household", "Of a place: stays where it belongs"),
+    ("tethered", "Kept: moves, but is never lost"),
+    ("fixed", "Left alone: the life never touches it"),
+];
+
+/// The traits of the life, with their labels.
+const LIFE_TRAITS: [(&str, &str); 5] = [
+    ("courage", "Courage"),
+    ("greed", "Greed"),
+    ("loyalty", "Loyalty"),
+    ("company", "Love of Company"),
+    ("diligence", "Diligence"),
+];
+
+/// What the life of the world makes of the character: a value left out is the base's, then the
+/// game's own.
+fn life_rows(
+    g: &mut Grid<'_>,
+    l: &mut Life,
+    inherited: Option<&Life>,
+    base: &str,
+    lists: &ListsView,
+    own: &[String],
+) -> bool {
+    let mut changed = false;
+    let busy = !lists.loaded;
+    let unset = |value: Option<String>| -> Tx<'static> {
+        match value.filter(|v| !v.is_empty()) {
+            Some(v) => tr!("From {base}: {value}", base = base, value = v),
+            None => Tx::from("The game decides"),
+        }
+    };
+    messages(g, own, "life");
+
+    let class_text = |id: &str| -> Tx<'static> {
+        LIFE_CLASSES
+            .iter()
+            .find(|(k, _)| *k == id)
+            .map_or_else(|| Tx::raw(id.to_owned()), |(_, text)| Tx::from(*text))
+    };
+    let none = unset(inherited.map(|b| b.class.clone()));
+    let current = if l.class.is_empty() {
+        Some(0)
+    } else {
+        LIFE_CLASSES.iter().position(|(k, _)| *k == l.class).map(|i| i + 1)
+    };
+    let mut rows = vec![none.clone()];
+    rows.extend(LIFE_CLASSES.iter().map(|(_, text)| Tx::from(*text)));
+    let preview = if l.class.is_empty() { none } else { class_text(&l.class) };
+    let picked = g.row(
+        "Freedom",
+        "Whether the life of the world moves the character about: a free person, one of a place, one it may not lose, one it leaves alone.",
+        flags(own, "life.class", PropFlags::NONE),
+        0,
+        |ui| row_combo(ui, "character.life_class", preview, current.is_none(), &rows, current),
+    );
+    if let Some(Some(i)) = picked {
+        let next = i.checked_sub(1).and_then(|i| LIFE_CLASSES.get(i)).map_or("", |(k, _)| *k);
+        if next != l.class {
+            next.clone_into(&mut l.class);
+            changed = true;
+        }
+    }
+    messages(g, own, "life.class");
+
+    let yes_no = |b: bool| Tx::from(if b { "Yes" } else { "No" });
+    let none = match inherited.and_then(|b| b.may_die) {
+        Some(b) => tr!("From {base}: {value}", base = base, value = yes_no(b)),
+        None => Tx::from("The game decides"),
+    };
+    let rows = [none.clone(), yes_no(true), yes_no(false)];
+    let preview = l.may_die.map_or(none, yes_no);
+    let current = l.may_die.map_or(0, |b| if b { 1 } else { 2 });
+    let picked = g.row(
+        "May Die",
+        "Whether the life far from the player may kill the character. A quest that needs it says No.",
+        PropFlags::NONE,
+        0,
+        |ui| row_combo(ui, "character.life_may_die", preview, false, &rows, Some(current)),
+    );
+    if let Some(Some(i)) = picked
+        && i != current
+    {
+        l.may_die = match i {
+            1 => Some(true),
+            2 => Some(false),
+            _ => None,
+        };
+        changed = true;
+    }
+
+    let none = |of: fn(&Life) -> &String| Some(unset(inherited.map(|b| of(b).clone())));
+    if g.row(
+        "Calling",
+        "What the character does for a living: a calling of the linked game or of the module.",
+        flags(own, "life.calling", PropFlags::NONE),
+        0,
+        |ui| {
+            let list = &lists.callings;
+            list_picker(ui, "character.life_calling", &mut l.calling, list, list, none(|b| &b.calling), busy)
+        },
+    ) == Some(true)
+    {
+        changed = true;
+    }
+    messages(g, own, "life.calling");
+    if g.row(
+        "Home",
+        "The terrain the character lives at: it sleeps there and comes back to it.",
+        flags(own, "life.home", PropFlags::NONE),
+        0,
+        |ui| {
+            let list = &lists.terrains;
+            list_picker(ui, "character.life_home", &mut l.home, list, list, none(|b| &b.home), busy)
+        },
+    ) == Some(true)
+    {
+        changed = true;
+    }
+    messages(g, own, "life.home");
+    if g.row(
+        "Successor",
+        "Who takes the character's place once it is dead.",
+        flags(own, "life.succession", PropFlags::NONE),
+        0,
+        |ui| {
+            let list = &lists.persons;
+            list_picker(
+                ui,
+                "character.life_succession",
+                &mut l.succession,
+                list,
+                list,
+                none(|b| &b.succession),
+                busy,
+            )
+        },
+    ) == Some(true)
+    {
+        changed = true;
+    }
+    messages(g, own, "life.succession");
+
+    // the traits of a character replace its base's as a whole: a hint only while it has none
+    let all_unset = l.traits.is_empty();
+    for (name, label) in LIFE_TRAITS {
+        let own_value = l.trait_of(name).map(|v| v.to_string());
+        let hint =
+            unset(inherited.filter(|_| all_unset).and_then(|b| b.trait_of(name)).map(|v| v.to_string()));
+        let typed = g.row(
+            label,
+            "A trait from -100 to 100. Empty: the game decides. The traits of a character replace its base's as a whole.",
+            PropFlags::NONE,
+            0,
+            |ui| {
+                let w = ui.available_width();
+                local_value_text(ui, &format!("character.life.{name}"), own_value.as_deref(), hint, w).0
+            },
+        );
+        if let Some(Some(text_)) = typed {
+            let text_ = text_.trim();
+            // a sign alone is a number being typed
+            let next = if text_.is_empty() { Some(None) } else { text_.parse::<i32>().ok().map(Some) };
+            if let Some(next) = next {
+                l.set_trait(name, next.map(|v| v.clamp(-100, 100)));
+                changed = true;
+            }
+        }
+    }
+    messages(g, own, "life.traits");
     changed
 }
 

@@ -4,7 +4,7 @@
 Drives the editor over MCP on a THROW-AWAY COPY of a project; every file is written with Python,
 the way an agent's own file tools write it:
 
-- A: asset.kinds lists the twelve kinds; asset.reference answers each of them (quests with the linked
+- A: asset.kinds lists the seventeen kinds; asset.reference answers each of them (quests with the linked
   game's node kinds, the module manifest's format by any of its names);
 - B: asset.check puts problems at their lines and columns, fail_on=error makes it fail, a file
   of a newer version is refused with the sentence;
@@ -99,12 +99,13 @@ def phase_a() -> None:
     bad = cmd("asset.reference", kind="nothing")
     check(bad.get("code") == "not_found" and "module manifest" in bad.get("error", ""),
           "A an unknown kind is not_found and names the manifest among the kinds", json.dumps(bad)[:200])
-    # sixteen kinds - the item, a trader's shelf, the loot table and the recipes, the model, the texture, the sound and
-    # the sound event among them - and every one has a reference that answers
+    # seventeen kinds - the item, a trader's shelf, the loot table and the recipes, the story, the model, the texture,
+    # the sound and the sound event among them - and every one has a reference that answers
     names = [x.get("name") for x in k.get("kinds", [])]
-    check(len(names) == 16 and {"module manifest", "item", "trader", "loot table", "recipes", "model", "texture",
-                                "sound", "sound event"} <= set(names),
-          "A asset.kinds lists sixteen kinds, the manifest, the item, the three tables and the media kinds among them",
+    check(len(names) == 17 and {"module manifest", "item", "trader", "loot table", "recipes", "story", "model",
+                                "texture", "sound", "sound event"} <= set(names),
+          "A asset.kinds lists seventeen kinds, the manifest, the item, the three tables, the story and the media "
+          "kinds among them",
           names)
     for name in names:
         r = cmd("asset.reference", kind=name)

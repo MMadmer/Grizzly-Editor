@@ -3,8 +3,8 @@
 THROW-AWAY COPY of a project.
 
 What it proves:
-  A  one asset of every kind - quest, behaviour graph, character, character template, item, PDA
-     interface, model, texture, sound - is made the way an author makes it (file.create, a character
+  A  one asset of every kind - quest, behaviour graph, character, character template, item, story,
+     PDA interface, model, texture, sound - is made the way an author makes it (file.create, a character
      file written beside it)
   B  selected in the content browser, each one's tile draws its own icon
      (content.view 'icons'), and a file of no kind of the editor's own draws none
@@ -43,6 +43,7 @@ KINDS = {
     "trader": "trader",
     "loot": "loot table",
     "recipes": "recipes",
+    "story": "story",
     "pda": "PDA interface",
     "model": "model",
     "texture": "texture",

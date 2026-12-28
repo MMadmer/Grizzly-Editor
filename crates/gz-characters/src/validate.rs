@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use gz_game::{LifeRows, life};
 use gz_nq::{PickerType, Pickers};
 
 use crate::game::model_path;
@@ -54,6 +55,10 @@ pub struct Cx<'a> {
     /// The sections the module itself brings (its configs, and what its item assets make): an
     /// item named there is known whatever the linked game says.
     pub own: Option<&'a gz_mod::SectionSet>,
+    /// The rows of the life of the world in the linked game; `None` without one.
+    pub life: Option<&'a LifeRows>,
+    /// The spawn sections the game makes of the module's own characters.
+    pub characters: &'a [String],
 }
 
 /// Whether the module itself brings `section`.
@@ -187,6 +192,77 @@ pub fn validate(c: &Character, cx: &Cx<'_>, problems: &mut Vec<String>) {
 
     if c.trade.is_trader() {
         validate_trade(c, cx, pickers, place, problems);
+    }
+
+    if !c.life.is_empty()
+        && let Some(rows) = cx.life
+    {
+        validate_life(c, cx, rows, pickers, place, problems);
+    }
+}
+
+/// The words and the names of the `life_*` keys: the game leaves out what it does not know, so
+/// each is a warning.
+fn validate_life(
+    c: &Character,
+    cx: &Cx<'_>,
+    rows: &LifeRows,
+    pickers: Option<&dyn Lookups>,
+    place: &str,
+    problems: &mut Vec<String>,
+) {
+    let l = &c.life;
+    if !rows.there {
+        problems.push(format!(
+            "W129 {place}: the linked game keeps no life of the world - it does not read the life_* keys"
+        ));
+        return;
+    }
+    if !l.class.is_empty() && !life::CLASSES.contains(&l.class.as_str()) {
+        problems.push(format!(
+            "W124 {place}: there is no life_class '{}' - it is free, household, tethered or fixed",
+            l.class
+        ));
+    }
+    if !l.calling.is_empty() && !rows.callings.contains(&l.calling) {
+        problems.push(format!(
+            "W125 {place}: neither the linked game nor the module has the calling '{}' - a calling is a row [life_calling_<name>]",
+            l.calling
+        ));
+    }
+    for (name, v) in &l.traits {
+        if !life::TRAITS.contains(&name.as_str()) {
+            problems.push(format!(
+                "W126 {place}: there is no trait '{name}' - the traits are {}",
+                life::TRAITS.join(", ")
+            ));
+        } else if !(-100..=100).contains(v) {
+            problems.push(format!(
+                "W126 {place}: the trait '{name}' is {v} - a trait is from -100 to 100, and the game keeps it there"
+            ));
+        }
+    }
+    let Some(p) = pickers else { return };
+    // a module's own terrain is `<module>.<name>` in the game, and no list of the game's holds it
+    if !l.home.is_empty()
+        && !l.home.contains('.')
+        && p.has_any(PickerType::Smart)
+        && !p.known(PickerType::Smart, &l.home)
+    {
+        problems.push(format!(
+            "W127 {place}: the linked game has no terrain '{}' to live at - a terrain of the module is named <module>.<name>",
+            l.home
+        ));
+    }
+    if !l.succession.is_empty()
+        && !p.known(PickerType::SpawnSection, &l.succession)
+        && !own_has(cx, &l.succession)
+        && !cx.characters.iter().any(|s| s.eq_ignore_ascii_case(&l.succession))
+    {
+        problems.push(format!(
+            "W128 {place}: neither the linked game nor the module has a section '{}' to succeed it - a character of the module is <module>_<id>",
+            l.succession
+        ));
     }
 }
 

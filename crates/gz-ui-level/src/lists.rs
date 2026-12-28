@@ -39,6 +39,9 @@ pub enum ListKey {
     BaseScenes,
     /// The sections of the game's `mp\\respawn_items.ltx`.
     RespawnItems,
+    /// The communities of the linked game, and the regions of its life.
+    Communities,
+    LifeRegions,
     /// The motions of a model (`meshes\<model>.ogf`), its own and those of
     /// the `.omf` files it names; empty for an object without a model.
     SkeletonMotions(SmolStr),
@@ -68,6 +71,8 @@ impl ListKey {
             "sound_env" => ListKey::SoundEnvironments,
             "lightanim" => ListKey::LightAnims,
             "respawn_items" => ListKey::RespawnItems,
+            "community" => ListKey::Communities,
+            "life_region" => ListKey::LifeRegions,
             "skeletonanims" => ListKey::SkeletonMotions(model()),
             "skeletonbones" => ListKey::SkeletonBones(model()),
             "gameanim" => ListKey::GameAnims,
@@ -107,6 +112,8 @@ impl ListKey {
             ListKey::SoundEnvironments => "sound environments",
             ListKey::LightAnims => "light animations",
             ListKey::RespawnItems => "respawn profiles",
+            ListKey::Communities => "communities",
+            ListKey::LifeRegions => "regions",
             ListKey::BaseScenes => "base scenes",
             ListKey::SkeletonMotions(_) => "motions",
             ListKey::SkeletonBones(_) => "bones",
@@ -545,6 +552,8 @@ async fn read(editor: &Arc<Editor>, key: &ListKey) -> Vec<String> {
                 .filter(|s| !s.is_empty())
                 .collect()
         }
+        ListKey::Communities => gz_scene::life::rows(editor).await.communities,
+        ListKey::LifeRegions => gz_scene::life::rows(editor).await.region_names(),
         ListKey::LightAnims => {
             let Some(bytes) = game_file(editor, "lanims.xr").await else { return Vec::new() };
             editor
@@ -573,6 +582,8 @@ mod tests {
         assert_eq!(ListKey::of_choose(&choice("story_id", None)), None);
         assert_eq!(ListKey::of_choose(&choice("respawn_items", None)), Some(ListKey::RespawnItems));
         assert_eq!(ListKey::of_choose(&choice("gameanim", None)), Some(ListKey::GameAnims));
+        assert_eq!(ListKey::of_choose(&choice("life_region", None)), Some(ListKey::LifeRegions));
+        assert_eq!(ListKey::of_choose(&choice("life_kind", None)), None);
         assert_eq!(
             ListKey::of_choose(&choice("skeletonanims", Some("monsters/dog/dog.OGF"))),
             Some(ListKey::SkeletonMotions("monsters\\dog\\dog".into()))

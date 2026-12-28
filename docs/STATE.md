@@ -32,6 +32,11 @@ What the suites hold, beyond what their names say:
   The editor's keys (Enter's indent, Tab and Shift+Tab, Ctrl+/, Ctrl+S, completion as a word is typed and Enter
   taking it) are typed into the kit's `code` in headless frames; a 120 KB Markdown text lays out under a twentieth
   of its blocks a frame.
+- **A story as its graph** (`test_text` G; `gz-ui-text`'s `story` tests in headless frames, `gz-characters`' tests of
+  `story::graph` and `story::edit`): a `.storyasset` opens as cards, a path and a line of the text choose a card, every
+  card and its form read in both languages, a problem stands at its line as the file is read again, a text that does
+  not read says so and comes back on the card it was; every card's form shown changes nothing, a field writes its own
+  value and no other line, Delete and its undo leave the author's comments.
 - **Play in a project without a scene** (`test_text` F, a dry run; `test_play_game --scene none`): the module built
   into Play's root, no level staged, a new game at the game's own start.
 - **The scene's own files** (`gz-scene`'s corpus test, `test_scene_tools`): the 35 base scenes of the library import,

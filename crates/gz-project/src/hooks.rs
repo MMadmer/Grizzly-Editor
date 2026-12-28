@@ -163,6 +163,7 @@ pub enum TemplateKind {
     Trader,
     Loot,
     Recipes,
+    Story,
     Model,
     Texture,
     Sound,
@@ -170,8 +171,8 @@ pub enum TemplateKind {
 }
 
 impl TemplateKind {
-    /// `quest`, `behaviour`, `character`, `pda`, `item`, `trader`, `loot`, `recipes`, `model`,
-    /// `texture`, `sound` or `sound_event`, any case.
+    /// `quest`, `behaviour`, `character`, `pda`, `item`, `trader`, `loot`, `recipes`, `story`,
+    /// `model`, `texture`, `sound` or `sound_event`, any case.
     #[must_use]
     pub fn parse(kind: &str) -> Option<Self> {
         [
@@ -183,6 +184,7 @@ impl TemplateKind {
             Self::Trader,
             Self::Loot,
             Self::Recipes,
+            Self::Story,
             Self::Model,
             Self::Texture,
             Self::Sound,
@@ -203,6 +205,7 @@ impl TemplateKind {
             Self::Trader => "trader",
             Self::Loot => "loot",
             Self::Recipes => "recipes",
+            Self::Story => "story",
             Self::Model => "model",
             Self::Texture => "texture",
             Self::Sound => "sound",
@@ -222,6 +225,7 @@ impl TemplateKind {
             Self::Trader => ("NewTrader", ".tradeasset"),
             Self::Loot => ("NewLoot", ".lootasset"),
             Self::Recipes => ("NewRecipes", ".recipeasset"),
+            Self::Story => ("NewStory", ".storyasset"),
             Self::Model => ("NewModel", ".meshasset"),
             Self::Texture => ("NewTexture", ".texasset"),
             Self::Sound => ("NewSound", ".sndasset"),
@@ -242,6 +246,7 @@ impl TemplateKind {
             Self::Trader => "trader",
             Self::Loot => "loot table",
             Self::Recipes => "recipes",
+            Self::Story => "story",
             Self::Model => "model",
             Self::Texture => "texture",
             Self::Sound => "sound",
@@ -261,6 +266,7 @@ impl TemplateKind {
             Self::Trader => "Too many unnamed traders here.",
             Self::Loot => "Too many unnamed loot tables here.",
             Self::Recipes => "Too many unnamed recipe files here.",
+            Self::Story => "Too many unnamed stories here.",
             Self::Model => "Too many unnamed models here.",
             Self::Texture => "Too many unnamed textures here.",
             Self::Sound => "Too many unnamed sounds here.",
@@ -402,6 +408,8 @@ mod tests {
         assert_eq!(TemplateKind::Quest.leaf(1), "NewQuest.nqasset");
         assert_eq!(TemplateKind::Pda.leaf(3), "NewPda3.pdaasset");
         assert_eq!(TemplateKind::Behaviour.leaf(2), "NewBehaviour2.behasset");
+        assert_eq!(TemplateKind::parse("Story"), Some(TemplateKind::Story));
+        assert_eq!(TemplateKind::Story.leaf(2), "NewStory2.storyasset");
     }
 
     #[test]

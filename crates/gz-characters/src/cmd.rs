@@ -12,7 +12,7 @@ use gz_build::{BuildCheck, BuildChecks, BuildWalk};
 use gz_editor::{Editor, ProjectSession};
 use gz_luadata::Seg;
 use gz_project::{AssetKind, AssetTemplates, ProjectHooks, TemplateKind};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::model::{self, Character, template, text_in};
 use crate::service::{Characters, Checker};
@@ -32,6 +32,7 @@ pub fn install(editor: &Editor) {
     let kinds = Kinds::of(editor);
     kinds.add(kind());
     kinds.covers_build_stage(STAGE);
+    crate::story::install(editor);
     ProjectHooks::of(editor).on_open(|ed, _session| {
         let ed = ed.clone();
         ed.exec.clone().spawn(async move {
@@ -69,6 +70,7 @@ pub fn sections(module: &str, characters: &[Character]) -> Vec<gz_game::OwnSecti
         if !c.visual.is_empty() {
             lines.push(("visual".to_owned(), c.visual.clone()));
         }
+        lines.extend(c.life.lines().into_iter().map(|(k, v)| (k.to_owned(), v)));
         let origin = c.file.replace('\\', "/");
         out.push(gz_game::OwnSection {
             name: gid.clone(),
@@ -114,6 +116,7 @@ pub fn character_json(c: &Character) -> Value {
         "supplies": c.supplies.len(),
         "trader": c.trade.is_trader(),
         "squad": c.squad,
+        "life": c.life.lines().into_iter().map(|(k, v)| (k.to_owned(), json!(v))).collect::<Map<_, _>>(),
     })
 }
 
@@ -131,6 +134,11 @@ fn field_of(code: &str) -> &'static [&'static str] {
         "E118" | "W121" => &["trade", "stock"],
         "E119" | "W120" | "W122" => &["trade"],
         "E111" | "E112" => &["base"],
+        "W124" => &["life_class"],
+        "W125" => &["life_calling"],
+        "W126" => &["life_traits"],
+        "W127" => &["life_home"],
+        "W128" => &["life_succession"],
         _ => &[],
     }
 }
