@@ -418,18 +418,23 @@ impl Form<'_> {
             if self.heading(ui, Icon::Person, Tx::raw(who.to_owned()), removable) {
                 self.put(path, Value::Nil, None);
             }
-            grid(ui, "somebody", |g| {
-                for (name, asked) in v.fields() {
-                    self.condition(g, words::ASKED, name, asked, 0, &at(path, name));
-                }
-            });
-            let free: Vec<Word> = words::ASKED.iter().filter(|(name, _)| !v.has(name)).copied().collect();
-            let names: Vec<&str> = free.iter().map(|(name, _)| *name).collect();
-            let items = picks(&listed(&free, &names));
-            if let Some(i) = self.add(ui, path, Tx::from("Add a Condition"), &items) {
-                self.put(&at(path, names[i]), self.first_value(names[i], Some(who)), None);
+            self.asked(ui, Some(who), v, path);
+        });
+    }
+
+    /// What is asked of a person, a row each, and what adds one more.
+    fn asked(&mut self, ui: &mut Ui, who: Option<&str>, v: &Value, path: &[Seg]) {
+        grid(ui, "somebody", |g| {
+            for (name, asked) in v.fields() {
+                self.condition(g, words::ASKED, name, asked, 0, &at(path, name));
             }
         });
+        let free: Vec<Word> = words::ASKED.iter().filter(|(name, _)| !v.has(name)).copied().collect();
+        let names: Vec<&str> = free.iter().map(|(name, _)| *name).collect();
+        let items = picks(&listed(&free, &names));
+        if let Some(i) = self.add(ui, path, Tx::from("Add a Condition"), &items) {
+            self.put(&at(path, names[i]), self.first_value(names[i], who), None);
+        }
     }
 
     /// A `when`: of the world and the matter, and of whom it asks. `people`: whom it may ask about.
@@ -682,6 +687,38 @@ impl Form<'_> {
         }
     }
 
+    /// The words of a line for whoever is such a one: who speaks so, what else is asked, the texts.
+    fn voices(&mut self, ui: &mut Ui, line: &Value, path: &[Seg]) {
+        let list = at(path, "voices");
+        let voices = line.get("voices").map(Value::arr).unwrap_or_default();
+        for (i, voice) in voices.iter().enumerate() {
+            let own = graph::child(&list, Seg::Index(i));
+            ui.push_id(i, |ui| {
+                let said = tr!("Voice {n}", n = i + 1);
+                if self.heading(ui, Icon::Community, said, true) {
+                    self.put(&own, Value::Nil, None);
+                }
+                let asked = |key: &str| voice.get(key).cloned().unwrap_or_default();
+                self.asked(ui, None, &asked("as"), &at(&own, "as"));
+                if voice.has("when") {
+                    let people = self.people.clone();
+                    self.when(ui, &asked("when"), &at(&own, "when"), &people);
+                }
+                self.texts(ui, voice, &own);
+            });
+        }
+        ui.add_space(2.0);
+        if Button::new("Add a Voice").icon(Icon::Plus).show(ui).clicked() {
+            let (mut asked, mut new) = (Table::new(), Table::new());
+            asked.put("rank", "novice");
+            new.put("as", asked);
+            for language in edit::languages(&self.seen.story) {
+                new.put(&language, "...");
+            }
+            self.put(&graph::child(&list, Seg::Index(voices.len())), new.into(), None);
+        }
+    }
+
     fn line(&mut self, ui: &mut Ui, card: &graph::Card, v: &Value) {
         let path = card.path.clone();
         self.actions(ui, card);
@@ -703,6 +740,9 @@ impl Form<'_> {
         Section::new("text.story_when", "Conditions").body(ui, |ui| {
             let people = self.people.clone();
             self.when(ui, &v.get("when").cloned().unwrap_or_default(), &at(&path, "when"), &people);
+        });
+        Section::new("text.story_voices", "Other Voices").default_open(v.has("voices")).body(ui, |ui| {
+            self.voices(ui, v, &path);
         });
         Section::new("text.story_does", "What It Changes").body(ui, |ui| {
             self.deeds(ui, v, &path);

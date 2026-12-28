@@ -124,6 +124,7 @@ Of a story, of a line and of a stir, 60 conditions at most: `hour = { 20, 4 }`, 
 | `after` | a span, or from and to | `{ "1m", "10m" }` | How long after the line before. |
 | `wait` | a span | - | How long the line waits until its `when` holds; then the story ends. |
 | `when` | conditions | always | When the line fits. |
+| `voices` | a list of voices, 32 at most | - | Other words of the line for whoever is such a one: `{ as = { faction = "bandit", rank = "novice" }, rus = "...", eng = "..." }`. `as` is asked of who says the line (the conditions of the cast), `when` of anybody and anything else (as of a line). The first voice that fits speaks; when none does, the texts of the line are said. What the line changes is the same in every voice. |
 | `does` | a list of deeds, 8 at most | - | What it changes: `{ "tie", "a", "b", 15 }`. |
 | `stirs` | a list of moves, 4 at most | - | What readers may do: `{ "hunt", chance = 25, most = 2, reach = "8h", when = { ... } }`. The two people of its `when` are `reader` and `writer`. |
 | `tells` | `true` | `false` | Whoever reads it knows of what the story is `on`. |

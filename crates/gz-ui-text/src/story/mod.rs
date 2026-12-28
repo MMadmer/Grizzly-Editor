@@ -428,6 +428,11 @@ fn line_rows(
             say(Icon::None, Font::Small, Ink::Muted, more.text(ctx), 1);
         }
     }
+    let voices = line.get("voices").map(|v| v.arr().len()).unwrap_or_default();
+    if voices > 0 {
+        let more = tr!("and {n} {n:other voice|other voices}", n = voices);
+        say(Icon::Community, Font::Small, Ink::Muted, more.text(ctx), 1);
+    }
     for (_, deed) in graph::items(line, &[], "does") {
         let (icon, what) = words::deed(deed);
         say(icon, Font::Small, Ink::Text, what.text(ctx), 2);

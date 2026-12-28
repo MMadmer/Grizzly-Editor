@@ -45,6 +45,7 @@ const LINES: usize = 255;
 const CONDITIONS: usize = 60;
 const VARIANTS: usize = 32;
 const DEEDS: usize = 8;
+const VOICES: usize = 32;
 const STIRS: usize = 4;
 
 /// One thing wrong, at the place in the file it is about: an empty path is the whole file.
@@ -674,6 +675,7 @@ impl<'a> Reader<'a> {
             "when" => r.counted(|r| r.when(v)),
             "does" => r.does(v),
             "stirs" => r.stirs(v),
+            "voices" => r.voices(v),
             "tells" => {
                 if r.truth(key, v) {
                     r.comes = true;
@@ -701,6 +703,49 @@ impl<'a> Reader<'a> {
             self.texts.push((self.path.clone(), languages));
         }
         who
+    }
+
+    /// `voices`: other words of the line for whoever is such a one.
+    fn voices(&mut self, v: &Value) {
+        match v.as_table() {
+            Some(t) if !t.arr.is_empty() && t.fields.is_empty() => {
+                if t.arr.len() > VOICES {
+                    self.say(TOO_MANY, format!("a line has {VOICES} voices at most"));
+                }
+                self.items(&t.arr, Self::voice);
+            }
+            _ => self.say(
+                SHAPE,
+                "'voices' is a list of { as = { ... }, rus = \"...\", eng = \"...\" }",
+            ),
+        }
+    }
+
+    fn voice(&mut self, v: &Value) {
+        let Some(t) = v.as_table().filter(|t| t.arr.is_empty()) else {
+            return self.say(SHAPE, "a voice is written { as = { ... }, rus = \"...\", eng = \"...\" }");
+        };
+        let mut languages = Vec::new();
+        self.counted(|r| {
+            r.fields(t, |r, key, v| match key {
+                "as" => r.person(v, false),
+                "when" => r.when(v),
+                _ if is_language(key) => {
+                    languages.push(key.to_owned());
+                    r.said(key, v);
+                }
+                _ => r.say(FIELD, format!("a voice has no '{key}': it has as, when and its texts")),
+            });
+        });
+        let asks = |key: &str| t.get(key).is_some_and(|v| !v.fields().is_empty());
+        if !asks("as") && !asks("when") {
+            self.say(SHAPE, "whose voice is it? 'as' says who speaks so, 'when' what else is asked");
+        }
+        if languages.is_empty() {
+            self.say(SHAPE, "nothing is said: rus = \"...\", eng = \"...\"");
+        } else {
+            self.texts.push((self.path.clone(), languages));
+        }
     }
 
     fn after(&mut self, v: &Value) {

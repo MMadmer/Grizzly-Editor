@@ -76,7 +76,9 @@ const ORDER: &[&str] = &[
     "cast",
     "when",
     "parts",
+    "as",
     LANGUAGE,
+    "voices",
     "does",
     "stirs",
     "tells",
@@ -101,7 +103,7 @@ fn rank(key: &str) -> Option<usize> {
 }
 
 /// The tables that are nothing when they are empty.
-const LOOSE: &[&str] = &["when", "does", "stirs", "parts", "no", "face", "thanks"];
+const LOOSE: &[&str] = &["when", "does", "stirs", "voices", "parts", "no", "face", "thanks"];
 
 /// Whether a table is the story or a line of it.
 fn ordered(table: &[Seg]) -> bool {

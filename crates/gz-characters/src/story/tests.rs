@@ -121,6 +121,10 @@ fn every_field_in_its_place_is_no_fault() {
                     { "join", "first", "second" }, { "leave", "first" }, { "dream", "first", "home" },
                     { "remember", "helped", "first", "second" },
                 },
+                voices = {
+                    { as = { faction = "bandit", tie = { second = { -100, -20 } } }, rus = "$first", eng = { "a", "b" } },
+                    { when = { second = { rank = "novice" }, hour = { 20, 4 } }, rus = "а", eng = "a" },
+                },
                 stirs = {
                     { "hunt", chance = 25, most = 2, reach = "8h", when = { reader = { calling = "hunter", part = "heard" } } },
                     { "pursue" },
@@ -235,6 +239,17 @@ fn a_word_nobody_has() {
     one("E135", (CALL, "", "ukr = \"$one, $nobody.first\""), "ukr");
     one("E135", (CALL, "", "ukr = { \"$two.whom\", \"5$ $one\" }"), "\"5$");
     assert_eq!(faults(&story(CALL, "", "ukr = \"$one.first, $helper $placeж\"")), [""; 0]);
+}
+
+#[test]
+fn a_voice_of_a_line() {
+    let line = |voice: &str| format!("voices = {{ {voice} }}");
+    one("E130", (CALL, "", &line("{ rus = \"б\", eng = \"b\" }")), "{ rus = \"б\"");
+    one("E130", (CALL, "", &line("{ as = { days = 5 } }")), "{ as = {");
+    one("E131", (CALL, "", &line("{ as = { days = 5 }, to = \"one\", eng = \"a\", rus = \"а\" }")), "to = \"one\", eng");
+    one("E132", (CALL, "", &line("{ as = { rank = \"boss\" }, eng = \"a\", rus = \"а\" }")), "rank");
+    one("E130", (CALL, "", "voices = { as = { days = 5 } }"), "voices");
+    one("E135", (CALL, "", &line("{ as = { days = 5 }, eng = \"$nobody\", rus = \"а\" }")), "eng = \"$nobody");
 }
 
 #[test]
@@ -562,6 +577,8 @@ fn the_page_names_every_field_and_every_code() {
         "wait",
         "does",
         "stirs",
+        "voices",
+        "as",
         "tells",
         "ends",
         "later",
