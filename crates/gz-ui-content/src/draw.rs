@@ -400,6 +400,7 @@ fn add_menu(ui: &mut Ui, blocked: Option<&'static str>, pick: &mut Option<usize>
             Some("recipes") => Icon::Recipe,
             Some("story") => Icon::Dialog,
             Some("sound_event") => Icon::SoundEvent,
+            Some("sound_mix") => Icon::SoundMix,
             _ => Icon::PdaInterface,
         };
         if menu_item(

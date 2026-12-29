@@ -1,13 +1,14 @@
 //! The references of the media kinds, made from the same tables the reader uses:
-//! `docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md` and `SOUND_EVENT.md` are this text, and
-//! `asset.reference kind=model|texture|sound|sndevent` answers it.
+//! `docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`, `SOUND_EVENT.md` and `SOUND_MIX.md` are this
+//! text, and `asset.reference kind=model|texture|sound|sndevent|sndmix` answers it.
 
 use gz_project::asset_kind::MediaKind;
 
 use crate::fields::{
-    ANIMATION, BONE, BUMP, DETAIL, EVENT, EVENT_LAYER, EVENT_MOMENT, EVENT_SHAPE, EVENT_VARY, Field, MODEL,
-    PART, SOUND, SURFACE, TEXTURE, Ty,
+    ANIMATION, BONE, BUMP, DETAIL, EVENT, EVENT_LAYER, EVENT_MOMENT, EVENT_SHAPE, EVENT_VARY, Field, MIX,
+    MIX_BUS, MIX_CHANGE, MIX_DUCK, MIX_LIMIT, MIX_STATE, MODEL, PART, SOUND, SURFACE, TEXTURE, Ty,
 };
+use crate::mix::GAME_STATES;
 
 fn esc(s: &str) -> String {
     s.replace('|', "\\|")
@@ -56,10 +57,13 @@ const CODES: &str = "\
 | `M117` | error | Two assets over one file (on both): a file has one asset, which says where it ships. |\n\
 | `M118` | warning | The `.thm` beside a texture's picture says to the game what the asset does not: the game reads the asset, and the `.thm` ships no more - remove it, or say it in the asset. |\n\
 | `M119` | warning | A shader of a level's geometry (lit by lightmaps or by its vertices) on a dynamic model: the game draws such a surface flat and pale - name a shader for models (`models\\model`). |\n\
-| `M120` | warning | A `bus` the game's mix does not have: unless a module adds it, the key does nothing. |\n\
+| `M120` | warning | A `bus` neither the game's mix nor a sound mix of the module has: unless another module adds it, the key does nothing. |\n\
 | `M121` | warning | A sound of a sound event nobody has: not a sound asset, not the game's. |\n\
 | `M122` | error | What the game leaves out of a sound event: a layer without a sound, a moment that names no sound or does not say when it is, a layer past the eighth, a fade or a curve that changes nothing. |\n\
-| `M123` | warning | A `rule` for a sound the game does not have: unless a module adds it, the key does nothing. |\n";
+| `M123` | warning | A `rule` for a sound the game does not have: unless a module adds it, the key does nothing. |\n\
+| `M124` | warning | A bus of a sound mix nobody has - neither the game's table nor a mix of the module -, or a `parent` that is not written before the bus: the game passes the first by, and the second belongs to the effects. |\n\
+| `M125` | error | A bus of a sound mix past the thirty-second or a state past the sixteenth, the game's own counted: the game leaves it out. |\n\
+| `M126` | warning | A row of a sound mix the game takes nothing from: a state that changes nothing, a change without `volume` and `highs`, a bus of the game the row says nothing of, `ducking` without `by` and `of`, a limit without `at_once`. |\n";
 
 /// The reference of a kind, as Markdown.
 #[must_use]
@@ -214,6 +218,59 @@ straight between its points, beyond them the outermost value.\n\n",
 | Anything else | a script: `xms.sound_event(name, object)` | those the event names | those the event names |\n",
             );
         }
+        MediaKind::SoundMix => {
+            out.push_str("# Sound mixes (`.sndmix`)\n\n");
+            out.push_str(generated);
+            out.push_str(
+                "A sound mix says what a module changes in the mix of all sounds and adds to it: how loud the buses are, \
+buses of its own, which buses step back while others are heard, how many sounds of a kind there are at once, and \
+the states the whole mix goes into - a dream, a drug, a drowned head. It has no source, and nothing refers to it: \
+it is published as it is, `sounds\\<name>.sndmix`, and the game that states `sound-states` among its abilities \
+lays it over its own table (`configs\\dead_air_x64_sound_mix.ltx`, which explains every word) as it starts. A row \
+of a name the table has changes only what the row says; any other is new. A module may have several mixes, and a \
+later module goes over an earlier one. A game without the ability passes the file by.\n\n\
+Every key but the header may be left out. A key the editor does not know is kept where it is through every save \
+and listed once as a note. The asset may lie anywhere in the project. `asset.check` names every problem at its \
+key (`M1xx`). The rules every kind keeps are `docs/ASSETS.md`. The editor's Mixer tab sets the same keys with \
+faders and plays a sound through them.\n\n",
+            );
+            out.push_str(
+                "```lua\nreturn {\n  sndmix = 1,\n  buses = {\n    cave = { parent = \"world\", volume = -3 },\n    radio = { volume = -2 },\n  },\n  ducking = {\n    thunder = { by = { \"weapons\" }, of = { \"ambience\" }, from = -40, full = -25, amount = 6 },\n  },\n  limits = {\n    debris = { at_once = 8 },\n  },\n  states = {\n    my_dream = {\n      enter = 1.5,\n      leave = 3,\n      others = { volume = 0.4, highs = 0.2 },\n      buses = { inner = { volume = 1, highs = 1 } },\n    },\n  },\n}\n```\n\n\
+## The keys\n\n",
+            );
+            table(&mut out, MIX);
+            out.push_str(
+                "\n## A row of `buses`\n\n\
+The roots `effects`, `music` and `menu` are always there: the player's volume of sounds, of music in the game, and \
+of the music of the menu and the loading screens. The game's own buses belong to `effects`: `voices`, `radio`, \
+`interface`, `weapons`, `body`, `inner` (what is in the player's head), `creatures`, `surfaces`, `ambience`, \
+`score` (music the scripts play as a sound), `vehicles`, `world`. What the game's table says of its own bus stands \
+where the row says nothing; the defaults below are those of a new one. A sound goes to a bus by the `bus` of its \
+asset, else by its rule.\n\n",
+            );
+            table(&mut out, MIX_BUS);
+            out.push_str("\n## A row of `ducking`\n\n");
+            table(&mut out, MIX_DUCK);
+            out.push_str("\n## A row of `limits`\n\n");
+            table(&mut out, MIX_LIMIT);
+            out.push_str("\n## A row of `states`\n\n");
+            table(&mut out, MIX_STATE);
+            out.push_str(
+                "\n### What it does to a bus\n\n\
+What is done to a bus is done to all that belong to it. `others` is for the buses right under `effects` that the \
+state does not name, those of modules too; `music` and `menu` are changed by name alone. Several states at once are \
+multiplied.\n\n",
+            );
+            table(&mut out, MIX_CHANGE);
+            out.push_str("\n## Who turns a state on\n\n| State | When |\n|---|---|\n");
+            for (name, when) in GAME_STATES {
+                out.push_str(&format!("| `{name}` | {when} |\n"));
+            }
+            out.push_str(
+                "| any other | A script: `level.set_sound_state(\"my_dream\", 1)` turns it on, 0 turns it off, and what is \
+between is a part of it. A third word names the owner, for several scripts that hold one state. |\n",
+            );
+        }
     }
     out.push('\n');
     out.push_str(CODES);
@@ -230,6 +287,7 @@ mod tests {
             MediaKind::Texture => "TEXTURE.md",
             MediaKind::Sound => "SOUND.md",
             MediaKind::SoundEvent => "SOUND_EVENT.md",
+            MediaKind::SoundMix => "SOUND_MIX.md",
         };
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/assets").join(name)
     }
@@ -258,6 +316,7 @@ mod tests {
             (MediaKind::Texture, vec![TEXTURE, BUMP, DETAIL]),
             (MediaKind::Sound, vec![SOUND]),
             (MediaKind::SoundEvent, vec![EVENT, EVENT_LAYER, EVENT_MOMENT, EVENT_VARY, EVENT_SHAPE]),
+            (MediaKind::SoundMix, vec![MIX, MIX_BUS, MIX_DUCK, MIX_LIMIT, MIX_STATE, MIX_CHANGE]),
         ] {
             let text = reference(kind);
             for list in lists {

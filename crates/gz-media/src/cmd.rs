@@ -1,4 +1,4 @@
-//! What the media area hangs on the editor: the three kinds of `gz-asset`, their `file.create`
+//! What the media area hangs on the editor: its kinds of `gz-asset`, their `file.create`
 //! templates, the provider of the scene's model assets, the index made when a project opens;
 //! and the commands `asset.import`, `asset.export`, `model.info`, `model.list`.
 
@@ -52,6 +52,12 @@ return {{\n  sndevent = 1,\n  layers = {{\n    {{ sound = \"{stem}_loop\", pitch
             stem = cx.stem
         )
         .into_bytes())
+    });
+    templates.provide(TemplateKind::SoundMix, |_| {
+        Ok(b"-- The mix of all sounds: how loud its buses are, and the states the whole of it goes into. The Mixer tab\n\
+-- sets the same keys. A script turns a state of the module's own on: level.set_sound_state(\"my_dream\", 1).\n\
+return {\n  sndmix = 1,\n  states = {\n    -- everything grows quiet and dull but what is in the player's head\n    my_dream = {\n      enter = 1.5, -- seconds\n      leave = 3,\n      others = { volume = 0.4, highs = 0.2 },\n      buses = { inner = { volume = 1, highs = 1 } },\n    },\n  },\n}\n"
+            .to_vec())
     });
     ProviderMakers::of(editor).add(Arc::new(|ed, root: &Path| {
         Some(provider(root.to_path_buf(), crate::GameModels::reader(ed, root)))

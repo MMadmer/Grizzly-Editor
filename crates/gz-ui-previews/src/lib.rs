@@ -25,15 +25,21 @@
 //!   into the file's own text as it is edited; Copyrighted and, under it, Plays Instead
 //!   ([`sound_pick`]), the one place the editor says whether a sound is copyrighted.
 //!
-//! [`install`] plugs the six tabs and the Libraries menu (Light Animations, Texture Library,
+//! - **The Mixer** ([`mix`], the `mix` tab): one sound mix - Always and its states at the left, a
+//!   strip per bus at the right with its volume and highs, the rest of a bus, the ducking and the
+//!   limits under More - saved as the sound preview saves; a sound of the module or of the game plays
+//!   through the selected strip ([`hear`]).
+//!
+//! [`install`] plugs the seven tabs and the Libraries menu (Light Animations, Texture Library,
 //! Sound Library, Reload Objects) into the shell; Check New Textures, Synchronize Textures,
 //! Synchronize Sounds, Rewrite Texture Descriptions... and Reload Textures are actions too, on
 //! the palette and under their tab's More ([`libtools`]). [`register`] adds `preview.model`,
-//! `preview.texture`, `preview.sound`, `library.view`, `shot.asset` and the `library.*` maintenance
-//! commands.
+//! `preview.texture`, `preview.sound`, `preview.mix`, `library.view`, `shot.asset` and the
+//! `library.*` maintenance commands.
 //!
 //! Widgets the kit lacks, local to this crate: [`local::local_heading`] (a preview's title and
-//! its facts), [`local::local_ends`] (a row's two end labels), [`local::local_frame`] and
+//! its facts), [`local::local_ends`] (a row's two end labels), [`local::local_fader`] (the Mixer's
+//! faders), [`local::local_frame`] and
 //! [`library::list::LibraryList`] (the libraries' list: search, leaf order, muted folders, only
 //! the rows in view laid out).
 //!
@@ -47,13 +53,17 @@
 
 pub mod audio;
 mod cmd;
+pub mod field;
 pub mod gpu;
 pub mod hands;
+pub mod hear;
 pub mod image_pass;
 pub mod library;
 pub mod libtools;
 pub mod loader;
 pub mod local;
+pub mod mix;
+pub mod mix_load;
 pub mod model;
 pub mod model_load;
 pub mod paths;
@@ -307,13 +317,14 @@ fn tab_actions() -> Vec<Action> {
     ]
 }
 
-/// Plugs the model, texture and sound previews, the three library tabs and the Libraries menu into the
-/// shell.
+/// Plugs the model, texture and sound previews, the Mixer, the three library tabs and the Libraries
+/// menu into the shell.
 pub fn install(b: &mut ShellBuilder) {
     b.translation(include_str!("ru.lua"));
     b.document("model", model::factory);
     b.document("texture", texture::factory);
     b.document("sound", sound::factory);
+    b.document("mix", mix::factory);
     b.document(lanim::KIND, lanim::factory);
     b.document(textures::KIND, textures::factory);
     b.document(sounds::KIND, sounds::factory);

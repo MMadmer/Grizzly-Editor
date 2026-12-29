@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use gz_asset::{KindOps, Migration};
 use gz_base::RelPath;
-use gz_luadata::{DiffRules, Limits, Value};
+use gz_luadata::{DiffRules, Limits, LuaDoc, Value};
 use gz_project::asset_kind::MediaKind;
 
 const MODEL_TOP: &[&str] = &[
@@ -103,6 +103,14 @@ const EVENT_LAYER: &[&str] = &["sound", "start", "fade", "gain", "pitch"];
 const EVENT_MOMENT: &[&str] = &["when", "sound", "sounds", "vary", "fade", "gain", "pitch"];
 const EVENT_VARY: &[&str] = &["pitch", "level"];
 
+const MIX_TOP: &[&str] = &["sndmix", "name", "buses", "ducking", "limits", "states"];
+const MIX_BUS: &[&str] =
+    &["parent", "volume", "slider", "room", "flat_room", "crossfade", "fade_out", "vary_pitch", "vary_level"];
+const MIX_DUCK: &[&str] = &["by", "of", "from", "full", "amount", "attack", "release"];
+const MIX_LIMIT: &[&str] = &["at_once", "types"];
+const MIX_STATE: &[&str] = &["enter", "leave", "others", "buses"];
+const MIX_CHANGE: &[&str] = &["volume", "highs"];
+
 /// The keys each level of a kind knows: any other is the author's, kept and noted.
 #[must_use]
 pub fn known(kind: MediaKind) -> &'static [(&'static str, &'static [&'static str])] {
@@ -122,6 +130,15 @@ pub fn known(kind: MediaKind) -> &'static [(&'static str, &'static [&'static str
             ("moments.*", EVENT_MOMENT),
             ("moments.*.vary", EVENT_VARY),
         ],
+        MediaKind::SoundMix => &[
+            ("", MIX_TOP),
+            ("buses.*", MIX_BUS),
+            ("ducking.*", MIX_DUCK),
+            ("limits.*", MIX_LIMIT),
+            ("states.*", MIX_STATE),
+            ("states.*.others", MIX_CHANGE),
+            ("states.*.buses.*", MIX_CHANGE),
+        ],
     }
 }
 
@@ -133,6 +150,7 @@ pub fn reference_doc(kind: MediaKind) -> &'static str {
         MediaKind::Texture => "docs/assets/TEXTURE.md",
         MediaKind::Sound => "docs/assets/SOUND.md",
         MediaKind::SoundEvent => "docs/assets/SOUND_EVENT.md",
+        MediaKind::SoundMix => "docs/assets/SOUND_MIX.md",
     }
 }
 
@@ -159,6 +177,17 @@ fn event_rules() -> DiffRules {
     DiffRules::new().order("", EVENT_TOP)
 }
 
+fn mix_rules() -> DiffRules {
+    DiffRules::new()
+        .order("", MIX_TOP)
+        .order("buses.*", MIX_BUS)
+        .order("ducking.*", MIX_DUCK)
+        .order("limits.*", MIX_LIMIT)
+        .order("states.*", MIX_STATE)
+        .order("states.*.others", MIX_CHANGE)
+        .order("states.*.buses.*", MIX_CHANGE)
+}
+
 /// The entry of a kind, with `steps` as its migrations and `version` as its current version
 /// (a test lifts both).
 #[must_use]
@@ -177,18 +206,21 @@ pub fn ops_with(kind: MediaKind, version: u32, steps: &'static [Migration]) -> K
         MediaKind::Texture => texture_rules,
         MediaKind::Sound => sound_rules,
         MediaKind::SoundEvent => event_rules,
+        MediaKind::SoundMix => mix_rules,
     };
     k.check = match kind {
         MediaKind::Model => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::Model)),
         MediaKind::Texture => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::Texture)),
         MediaKind::Sound => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::Sound)),
         MediaKind::SoundEvent => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::SoundEvent)),
+        MediaKind::SoundMix => |ed, f| Box::pin(crate::check::check(ed, f, MediaKind::SoundMix)),
     };
     k.reference = match kind {
         MediaKind::Model => |_| Box::pin(async { crate::doc::reference(MediaKind::Model) }),
         MediaKind::Texture => |_| Box::pin(async { crate::doc::reference(MediaKind::Texture) }),
         MediaKind::Sound => |_| Box::pin(async { crate::doc::reference(MediaKind::Sound) }),
         MediaKind::SoundEvent => |_| Box::pin(async { crate::doc::reference(MediaKind::SoundEvent) }),
+        MediaKind::SoundMix => |_| Box::pin(async { crate::doc::reference(MediaKind::SoundMix) }),
     };
     k
 }
@@ -202,9 +234,13 @@ pub fn ops(kind: MediaKind) -> KindOps {
 /// The value of a file of `kind` through the kind's read: a newer version refused by name, an
 /// older one migrated, a syntax error with its line. `rel` names the file in the sentences.
 pub fn load_with(ops: &Arc<KindOps>, rel: &str, text: &str) -> Result<Value, String> {
+    read_doc(ops, rel, text).map(|doc| doc.value())
+}
+
+fn read_doc(ops: &Arc<KindOps>, rel: &str, text: &str) -> Result<LuaDoc, String> {
     let path = RelPath::new(rel).map_err(|e| format!("{rel}: {e}"))?;
     match gz_asset::read_text(ops, path, PathBuf::new(), text, &[]) {
-        Ok(f) => Ok(f.doc.value()),
+        Ok(f) => Ok(f.doc),
         Err(e) => Err(match (e.problem.line, e.problem.column) {
             (Some(l), Some(c)) => format!("{rel}:{l}:{c}: {}", e.problem.message),
             _ => format!("{rel}: {}", e.problem.message),
@@ -212,7 +248,9 @@ pub fn load_with(ops: &Arc<KindOps>, rel: &str, text: &str) -> Result<Value, Str
     }
 }
 
-/// [`load_with`] with the kind's own entry.
+/// [`load_with`] with the kind's own entry; the rows of a sound mix are in the order of its file, as
+/// the game reads them.
 pub fn load(kind: MediaKind, rel: &str, text: &str) -> Result<Value, String> {
-    load_with(&Arc::new(ops(kind)), rel, text)
+    let doc = read_doc(&Arc::new(ops(kind)), rel, text)?;
+    Ok(if kind == MediaKind::SoundMix { crate::mix::in_file_order(&doc) } else { doc.value() })
 }

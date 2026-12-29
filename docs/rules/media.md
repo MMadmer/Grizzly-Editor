@@ -16,12 +16,18 @@
   (`M112`), a surface's game material the game lacks (`M107`). A surface that names no material is the game's
   `default`. A word the game reads is the game's word: a sound's `type` is one or a list of the game's own sound
   types, its `rule` and its `bus` are those of the game's `dead_air_x64_sound_rules.ltx` and
-  `dead_air_x64_sound_mix.ltx` (one neither the game nor its table has is a warning, `M123` and `M120`: a module
-  may add its own), and a form of a key the game takes (`bump = true`, `detail = false`) the editor takes too.
+  `dead_air_x64_sound_mix.ltx`, and the buses the module's own sound mixes add (one nobody has is a warning, `M123`
+  and `M120`: another module may add it), and a form of a key the game takes (`bump = true`, `detail = false`) the editor takes too.
 - **A sound event is a description alone** (`*.sndevent`, `sndevent = 1`; `gz-media`'s `event.rs`, `docs/assets/SOUND_EVENT.md`):
   layers (loops whose loudness and pitch follow a value the thing says) and moments, each naming a sound. It has no
   source and nothing of it is baked: the build ships its text as `sounds\<name>.sndevent`, and the Text tab opens
   it. What the game would leave out of it is an error (`M122`), a sound nobody has a warning (`M121`).
+- **A sound mix is a description alone too** (`*.sndmix`, `sndmix = 1`; `gz-media`'s `mix.rs`, `docs/assets/SOUND_MIX.md`):
+  buses, ducking, limits and states laid over the game's own table by their names, in the file's order - a bus belongs to
+  one written before it. It ships as `sounds\<name>.sndmix` for a game that states `sound-states`, and the Mixer edits its
+  text: a key is written when it is moved, Reset takes it out, and a table left empty goes with it, but for a state and a
+  bus of the module's own. A bus nobody has (`M124`) and a row that says nothing (`M126`) are warnings, the seventeenth
+  bus or state an error (`M125`).
 - **Nothing an asset or a model names leaves the project.** A glTF's buffers and pictures and an OBJ's library
   and maps are files beside the document: a name with a drive or a server in it is never opened
   (`gz_fmt_mesh::beside`). An asset's `source` that climbs out of the project is an error (`M113`).

@@ -49,10 +49,11 @@ KINDS = {
     "texture": "texture",
     "sound": "sound",
     "sound_event": "sound event",
+    "sound_mix": "sound mix",
 }
 # the glyph a tile of each media kind draws while it has no picture
 MEDIA_GLYPHS = {"model": "model_asset", "texture": "texture_asset", "sound": "sound_asset",
-                "sound_event": "sound_event"}
+                "sound_event": "sound_event", "sound_mix": "sound_mix"}
 # a crate of a metre, as OBJ text: the test writes it, nothing binary is checked in
 CRATE_OBJ = """o crate
 v 0 0 0

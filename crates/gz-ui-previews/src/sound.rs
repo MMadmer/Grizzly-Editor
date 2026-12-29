@@ -24,25 +24,20 @@ use gz_luadata::{Seg, Value};
 use gz_media::fields::{Field, SOUND, Ty};
 use gz_media::sound::{FreeSound, MARK_KEY, REPLACEMENT_KEY, SoundAsset};
 use gz_project::asset_kind::MediaKind;
-use gz_ui::grid::{Grid, format_number, parse_number, read_only, switch};
+use gz_ui::grid::{Grid, format_number, read_only, switch};
 use gz_ui::text::{self, Clip};
-use gz_ui::{
-    Combo, Font, Icon, Kind, PickItem, PickList, PropFlags, PropertyGrid, Tone, Toolbar, Tx, palette, state,
-    tr,
-};
+use gz_ui::{Font, Icon, Kind, PropFlags, PropertyGrid, Tone, Toolbar, Tx, palette, state, tr};
 use parking_lot::Mutex;
-use rustc_hash::FxHashMap;
 use serde_json::{Map, json};
 
 use crate::audio::Player;
+use crate::field::{self, Typing, shown, typed_value, words};
 use crate::local::{local_facts, local_heading};
 use crate::sound_pick;
 
 /// pt (docs/UI_DESIGN.md, section 6).
 pub const COLUMN_W: f32 = 760.0;
 const BAR_H: f32 = 4.0;
-/// A number's field.
-const NUMBER_W: f32 = 140.0;
 
 /// What the source of the sound is, read once per state of the file.
 #[derive(Clone, Debug, Default)]
@@ -73,6 +68,8 @@ pub struct Loaded {
     pub source_error: String,
     /// `asset.check`'s problems of the file.
     pub problems: Vec<Problem>,
+    /// The buses the module's sound mixes add to the game's.
+    pub buses: Vec<String>,
     /// Where each key is written: its first and last line.
     pub spans: Vec<(&'static str, u32, u32)>,
 }
@@ -135,8 +132,7 @@ pub struct SoundDoc {
     pub open_picker: bool,
     /// A view command that asks for no list: the one up goes.
     pub close_picker: bool,
-    /// A field being typed: its key and its text.
-    typing: FxHashMap<&'static str, String>,
+    typing: Typing,
     drawn_frame: Option<u64>,
 }
 
@@ -185,15 +181,17 @@ pub async fn load(editor: Arc<Editor>, rel: String) -> Loaded {
         .collect();
     let mut problems = file.notes_of(Severity::Note);
     let media = gz_media::Media::of(&editor).await.ok();
-    let (name, root) = match &media {
+    let (name, buses, root) = match &media {
         Some(m) => {
             let index = m.fresh_index().await;
             let name = index.at(&rel).map(|e| e.name.clone()).unwrap_or_else(|| {
                 gz_media::files::published_name(asset.name.as_deref(), &rel, &index.module)
             });
-            (name, m.root().to_path_buf())
+            let buses = index.mix_names("").buses.into_iter().map(|b| b.name);
+            let buses = buses.filter(|b| !gz_media::fields::BUSES.iter().any(|(w, _)| w == b)).collect();
+            (name, buses, m.root().to_path_buf())
         }
-        None => (String::new(), PathBuf::new()),
+        None => (String::new(), Vec::new(), PathBuf::new()),
     };
     if media.is_some() {
         problems.extend(gz_media::check::check(editor.clone(), Arc::new(file), MediaKind::Sound).await);
@@ -223,6 +221,7 @@ pub async fn load(editor: Arc<Editor>, rel: String) -> Loaded {
         facts,
         source_error,
         problems,
+        buses,
         spans,
     }
 }
@@ -238,7 +237,7 @@ pub fn touches(rel: &str, source: Option<&str>, changed: &str) -> bool {
 
 /// A counter that moves whenever the asset `rel` or its source changes on the disk; it follows
 /// the project's watcher until the counter is dropped.
-fn follow_asset(editor: &Arc<Editor>, rel: &str, source: Arc<Mutex<String>>) -> Arc<AtomicU64> {
+pub(crate) fn follow_asset(editor: &Arc<Editor>, rel: &str, source: Arc<Mutex<String>>) -> Arc<AtomicU64> {
     let counter = Arc::new(AtomicU64::new(0));
     let Ok((_, project)) = gz_project::Project::of(editor) else { return counter };
     let mut rx = project.tree.changes().subscribe(gz_project::Filter::All);
@@ -256,18 +255,6 @@ fn follow_asset(editor: &Arc<Editor>, rel: &str, source: Arc<Mutex<String>>) -> 
     counter
 }
 
-/// A value of the file as the window writes it in a field.
-#[must_use]
-pub fn shown(v: &Value) -> String {
-    match v {
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => format_number(*n, 4),
-        Value::String(s) => s.to_string(),
-        Value::Table(t) => t.arr.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
-        Value::Nil => String::new(),
-    }
-}
-
 /// A value of the file as the answer gives it.
 fn value_json(v: &Value) -> serde_json::Value {
     match v {
@@ -277,17 +264,6 @@ fn value_json(v: &Value) -> serde_json::Value {
         Value::Table(t) => json!(t.arr.iter().filter_map(Value::as_str).collect::<Vec<_>>()),
         Value::Nil => serde_json::Value::Null,
     }
-}
-
-/// The words of a word list, each once, in its order.
-fn words(list: &[(&'static str, u32)]) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = Vec::new();
-    for (w, _) in list {
-        if !out.contains(w) {
-            out.push(w);
-        }
-    }
-    out
 }
 
 /// `1:05`, `0:03.2` for a short one.
@@ -325,7 +301,7 @@ impl SoundDoc {
             free_asked: None,
             open_picker: false,
             close_picker: false,
-            typing: FxHashMap::default(),
+            typing: Typing::default(),
             drawn_frame: None,
         };
         doc.read();
@@ -590,7 +566,10 @@ impl SoundDoc {
                     typed_value(f, &n.to_string()).map_err(|()| format!("{key} takes a number"))?
                 }
                 serde_json::Value::String(s) => match f.ty {
-                    Ty::Words(list) | Ty::WordSet(list) if !words(list).contains(&s.as_str()) => {
+                    Ty::Words(list) | Ty::WordSet(list)
+                        if !words(list).contains(&s.as_str())
+                            && !(f.key == "bus" && l.buses.iter().any(|b| b.eq_ignore_ascii_case(s))) =>
+                    {
                         return Err(format!(
                             "{key} takes one of the game's words: {}",
                             words(list).join(", ")
@@ -820,30 +799,13 @@ pub fn hint_of(f: &Field, l: &Loaded) -> String {
     }
 }
 
-/// The value written for a typed text, or `None` to take the key out; `Err` for a text the key
-/// does not take.
-fn typed_value(f: &Field, text_: &str) -> Result<Option<Value>, ()> {
-    let t = text_.trim();
-    if t.is_empty() {
-        return Ok(None);
-    }
-    match f.ty {
-        Ty::Number { min, max } => parse_number(t).map(|v| Some(Value::from(v.clamp(min, max)))).ok_or(()),
-        Ty::Integer { min, max } => {
-            parse_number(t).map(|v| Some(Value::from((v.round() as i64).clamp(min, max) as f64))).ok_or(())
-        }
-        Ty::GameName => Ok(Some(Value::from(t.replace('/', "\\")))),
-        _ => Ok(Some(Value::from(t))),
-    }
-}
-
 // one row of the grid: every argument is what the grid draws from or writes into
 #[allow(clippy::too_many_arguments)]
 fn row(
     g: &mut Grid<'_>,
     f: &'static Field,
     l: &Loaded,
-    typing: &mut FxHashMap<&'static str, String>,
+    typing: &mut Typing,
     out: &mut Change,
     rows: Option<&[FreeSound]>,
     open: bool,
@@ -883,7 +845,7 @@ fn row(
                     let asked = ui
                         .scope(|ui| {
                             ui.set_width(field_w);
-                            sound_pick::picker(ui, f.key, &current, rows, open)
+                            sound_pick::picker(ui, f.key, &sound_pick::INSTEAD, &current, rows, open)
                         })
                         .inner;
                     if let Some(r) = asked.play.and_then(|i| rows.get(i)) {
@@ -920,56 +882,11 @@ fn row(
                         }
                     }
                 }
-                Ty::Words(list) | Ty::WordSet(list) => {
-                    let all = words(list);
-                    let items: Vec<PickItem> = all.iter().map(|w| PickItem::new(*w, Tx::raw(*w))).collect();
-                    let now = l.get(f.key).map(shown).unwrap_or_default();
-                    // a default that is no word of the list is a sentence of the editor's
-                    let shown_tx = match (now.is_empty(), all.contains(&hint.as_str())) {
-                        (true, false) => Tx::ui(hint.clone()),
-                        (true, true) => Tx::raw(hint.clone()),
-                        (false, _) => Tx::raw(now.clone()),
-                    };
-                    let picked = Combo::new(("gz-ui-previews.sound_words", f.key), shown_tx)
-                        .placeholder(now.is_empty())
-                        .show(
-                            ui,
-                            PickList::new(("gz-ui-previews.sound_words_list", f.key), &items).current(&now),
-                        );
-                    if let Some(w) = picked.and_then(|i| all.get(i)) {
-                        out.push((f.key, Some(Value::from(*w))));
-                    }
-                }
                 _ => {
-                    let id = egui::Id::unique(("gz-ui-previews.sound_field", f.key));
                     let now = l.get(f.key).map(shown).unwrap_or_default();
-                    let focused = ui.ctx().memory(|m| m.has_focus(id));
-                    let mut text_ =
-                        if focused { typing.get(f.key).cloned().unwrap_or(now.clone()) } else { now.clone() };
-                    let unit_w = if f.unit.is_empty() { 0.0 } else { 22.0 };
-                    // a number is short: its field is too, its unit right after it
-                    let room = (ui.available_width() - unit_w).max(40.0);
-                    let width = if matches!(f.ty, Ty::Number { .. } | Ty::Integer { .. }) {
-                        room.min(NUMBER_W)
-                    } else {
-                        room
-                    };
-                    let resp = gz_ui::form::hint_field(ui, id, &mut text_, Tx::raw(hint.clone()), width);
-                    if !f.unit.is_empty() {
-                        let p = palette(ui.ctx());
-                        text::label(ui, Tx::ui(f.unit), Font::Body, p.text_muted, Clip::End);
-                    }
-                    if resp.has_focus() {
-                        typing.insert(f.key, text_.clone());
-                    }
-                    if resp.lost_focus() {
-                        typing.remove(f.key);
-                        if text_.trim() != now
-                            && let Ok(v) = typed_value(f, &text_)
-                            && (v.is_some() || set)
-                        {
-                            out.push((f.key, v));
-                        }
+                    let more = if f.key == "bus" { l.buses.as_slice() } else { &[] };
+                    if let Some(v) = field::edit(ui, f.key, f, &now, &hint, more, typing) {
+                        out.push((f.key, v));
                     }
                 }
             }

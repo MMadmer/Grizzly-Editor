@@ -1,9 +1,10 @@
 //! The keys of the media kinds: one table per level of each file.
 //!
-//! The reader ([`crate::model`], [`crate::texture`], [`crate::sound`], [`crate::event`]), the check
-//! and the references (`docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`, `SOUND_EVENT.md`, made by
-//! [`crate::doc`]) all read these tables, so a key cannot mean one thing to the reader and another to its reference. A
-//! word list holds the value a word stands for in the game's own numbers.
+//! The reader ([`crate::model`], [`crate::texture`], [`crate::sound`], [`crate::event`],
+//! [`crate::mix`]), the check and the references (`docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`,
+//! `SOUND_EVENT.md`, `SOUND_MIX.md`, made by [`crate::doc`]) all read these tables, so a key cannot
+//! mean one thing to the reader and another to its reference. A word list holds the value a word stands
+//! for in the game's own numbers.
 
 /// What a key holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -225,6 +226,9 @@ pub const BUSES: &[(&str, u32)] = &[
     ("vehicles", 10),
     ("world", 11),
 ];
+
+/// The volumes of the player's options a bus of the mix may follow besides the one of its root.
+pub const SLIDERS: &[(&str, u32)] = &[("voices", 0), ("ambience", 1), ("interface", 2), ("radio", 3)];
 
 /// The rules the game hears its sounds by (the `[rule_<name>]` sections of its
 /// `configs\dead_air_x64_sound_rules.ltx`), in its order. A module may add one.
@@ -867,4 +871,217 @@ pub const EVENT_SHAPE: &[Field] = &[
     ),
     f("gain", Ty::Table("a number, a curve, or a list of curves"), "1", "How loud, 1 as recorded."),
     f("pitch", Ty::Table("a number, a curve, or a list of curves"), "1", "How fast, 1 as recorded."),
+];
+
+// ---- *.sndmix ----------------------------------------------------------------------------------
+
+/// A sound mix file.
+pub const MIX: &[Field] = &[
+    f(
+        "sndmix",
+        Ty::Header,
+        "",
+        "The header: the format version (1). A file of a newer version is refused by name.",
+    ),
+    f(
+        "name",
+        Ty::GameName,
+        "the path below `gamedata\\sounds` for an asset that lies there, else `<module id>\\<file name>`",
+        "The name the mix is published by. Nothing refers to a mix: the game lays every one of a module over its own.",
+    ),
+    f(
+        "buses",
+        Ty::Table("a table of buses by name"),
+        "",
+        "How loud the buses are, and buses of the module's own; 32 at most with the game's.",
+    ),
+    f("ducking", Ty::Table("a table of rows by name"), "", "Which buses step back while others are heard."),
+    f("limits", Ty::Table("a table of rows by name"), "", "How many sounds of a kind there are at once."),
+    f(
+        "states",
+        Ty::Table("a table of states by name, 16 at most"),
+        "",
+        "What the whole mix goes into for a while and comes out of again.",
+    ),
+];
+
+/// A row of `buses`.
+pub const MIX_BUS: &[Field] = &[
+    f(
+        "parent",
+        Ty::Text,
+        "\"effects\"",
+        "The bus it belongs to: what is done to that bus is done to this one too. One of the game's, or one of the module's own written before this one; the roots `effects`, `music` and `menu` belong to none.",
+    )
+    .titled("Belongs To")
+    .tip("What is done to that bus is done to this one too."),
+    f("volume", Ty::Number { min: -60.0, max: 12.0 }, "0", "How loud the bus is, decibels.")
+        .titled("Volume")
+        .unit("dB")
+        .on_surface(),
+    f(
+        "slider",
+        Ty::Words(SLIDERS),
+        "none",
+        "A volume of the player's own options the bus follows besides the one of its root.",
+    )
+    .titled("Player's Volume"),
+    f(
+        "room",
+        Ty::Number { min: 0.0, max: 1.0 },
+        "1",
+        "How much of the room there is on its sounds that have a place in the world.",
+    )
+    .titled("Room"),
+    f(
+        "flat_room",
+        Ty::Number { min: 0.0, max: 1.0 },
+        "0",
+        "How much of the room there is on its sounds that somebody plays without a place in the world; the bus `effects` starts with all of it.",
+    )
+    .titled("Room Without a Place"),
+    f(
+        "crossfade",
+        Ty::Number { min: 0.0, max: 10.0 },
+        "0",
+        "In how many seconds one sound of an owner takes over from another of his.",
+    )
+    .titled("Crossfade")
+    .unit("s"),
+    f(
+        "fade_out",
+        Ty::Number { min: 0.0, max: 10.0 },
+        "0",
+        "In how many seconds a sound that is stopped goes out.",
+    )
+    .titled("Fade Out")
+    .unit("s"),
+    f(
+        "vary_pitch",
+        Ty::Number { min: 0.0, max: 0.2 },
+        "0",
+        "Each playing is up to this share of its speed faster or slower.",
+    )
+    .titled("Pitch Varies By"),
+    f(
+        "vary_level",
+        Ty::Number { min: 0.0, max: 12.0 },
+        "0",
+        "Each playing is up to so many decibels quieter.",
+    )
+    .titled("Level Varies By")
+    .unit("dB"),
+];
+
+/// A row of `ducking`.
+pub const MIX_DUCK: &[Field] = &[
+    f("by", Ty::Table("a bus, or a list of them"), "", "While these buses are heard, the others step back.")
+        .titled("While Heard"),
+    f("of", Ty::Table("a bus, or a list of them"), "", "The buses that step back.").titled("Step Back"),
+    f(
+        "from",
+        Ty::Number { min: -100.0, max: 0.0 },
+        "-40",
+        "The loudness of the first ones at which it begins, LUFS.",
+    )
+    .titled("Begins At")
+    .unit("LUFS"),
+    f(
+        "full",
+        Ty::Number { min: -100.0, max: 0.0 },
+        "-20",
+        "The loudness at which it has gone all the way, LUFS: above `from`.",
+    )
+    .titled("All the Way At")
+    .tip("The loudness of the first ones at which it has gone all the way.")
+    .unit("LUFS"),
+    f("amount", Ty::Number { min: 0.0, max: 60.0 }, "0", "By how many decibels they step back.")
+        .titled("Amount")
+        .unit("dB"),
+    f(
+        "attack",
+        Ty::Number { min: 0.001, max: 10.0 },
+        "0.05",
+        "The seconds to about two thirds of the way back.",
+    )
+    .titled("Attack")
+    .unit("s"),
+    f(
+        "release",
+        Ty::Number { min: 0.001, max: 30.0 },
+        "0.5",
+        "The seconds to about two thirds of the way forward again.",
+    )
+    .titled("Release")
+    .unit("s"),
+];
+
+/// A row of `limits`.
+pub const MIX_LIMIT: &[Field] = &[
+    f(
+        "at_once",
+        Ty::Integer { min: 1, max: 10_000 },
+        "",
+        "How many of them there are at once: the loudest. A new row says it, or the game leaves the row out.",
+    )
+    .titled("At Once")
+    .tip("How many of them there are at once: the loudest."),
+    f(
+        "types",
+        Ty::WordSet(SOUND_TYPES),
+        "",
+        "Whose sounds it is: the types they play with, unless their rule names a limit itself.",
+    )
+    .titled("Sound Types"),
+];
+
+/// A row of `states`.
+pub const MIX_STATE: &[Field] = &[
+    f(
+        "enter",
+        Ty::Number { min: 0.0, max: 60.0 },
+        "0.3",
+        "The seconds from nothing of the state to the whole of it.",
+    )
+    .titled("Enter")
+    .unit("s")
+    .on_surface(),
+    f("leave", Ty::Number { min: 0.0, max: 60.0 }, "0.6", "The seconds back.")
+        .titled("Leave")
+        .tip("The seconds from the whole of the state to nothing of it.")
+        .unit("s")
+        .on_surface(),
+    f(
+        "others",
+        Ty::Table("a change: { volume = 0.4, highs = 0.2 }"),
+        "as they are",
+        "What it does to every bus right under `effects` that `buses` does not name.",
+    )
+    .titled("Everything Else"),
+    f(
+        "buses",
+        Ty::Table("a table of changes by the bus: { inner = { volume = 1, highs = 1 } }"),
+        "",
+        "What it does to a bus and to all that belong to it.",
+    ),
+];
+
+/// What a state does to a bus.
+pub const MIX_CHANGE: &[Field] = &[
+    f(
+        "volume",
+        Ty::Number { min: 0.0, max: 4.0 },
+        "1",
+        "How loud, as a share: 1 as it is, 0 not heard at all.",
+    )
+    .titled("Volume")
+    .on_surface(),
+    f(
+        "highs",
+        Ty::Number { min: 0.0, max: 1.0 },
+        "1",
+        "How much is left of the tones above 5 kHz: 1 all of them, 0.2 a stunned ear.",
+    )
+    .titled("Highs")
+    .on_surface(),
 ];

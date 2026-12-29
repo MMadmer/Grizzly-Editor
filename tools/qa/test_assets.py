@@ -99,12 +99,12 @@ def phase_a() -> None:
     bad = cmd("asset.reference", kind="nothing")
     check(bad.get("code") == "not_found" and "module manifest" in bad.get("error", ""),
           "A an unknown kind is not_found and names the manifest among the kinds", json.dumps(bad)[:200])
-    # seventeen kinds - the item, a trader's shelf, the loot table and the recipes, the story, the model, the texture,
-    # the sound and the sound event among them - and every one has a reference that answers
+    # eighteen kinds - the item, a trader's shelf, the loot table and the recipes, the story, the model, the texture,
+    # the sound, the sound event and the sound mix among them - and every one has a reference that answers
     names = [x.get("name") for x in k.get("kinds", [])]
-    check(len(names) == 17 and {"module manifest", "item", "trader", "loot table", "recipes", "story", "model",
-                                "texture", "sound", "sound event"} <= set(names),
-          "A asset.kinds lists seventeen kinds, the manifest, the item, the three tables, the story and the media "
+    check(len(names) == 18 and {"module manifest", "item", "trader", "loot table", "recipes", "story", "model",
+                                "texture", "sound", "sound event", "sound mix"} <= set(names),
+          "A asset.kinds lists eighteen kinds, the manifest, the item, the three tables, the story and the media "
           "kinds among them",
           names)
     for name in names:

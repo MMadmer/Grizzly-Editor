@@ -1,7 +1,8 @@
 //! Media assets: a model (`*.meshasset`), a texture (`*.texasset`) and a sound (`*.sndasset`) -
-//! text files beside a source of a common format - and a sound event (`*.sndevent`), a text file
-//! that says what sounds make together (`docs/ASSETS.md` section 6; the references
-//! `docs/assets/MODEL.md`, `TEXTURE.md`, `SOUND.md`, `SOUND_EVENT.md`).
+//! text files beside a source of a common format -, a sound event (`*.sndevent`), a text file that
+//! says what sounds make together, and a sound mix (`*.sndmix`), one that says how loud all sounds are
+//! and what they go into (`docs/ASSETS.md` section 6; the references `docs/assets/MODEL.md`,
+//! `TEXTURE.md`, `SOUND.md`, `SOUND_EVENT.md`, `SOUND_MIX.md`).
 //!
 //! The asset is what everything refers to; the source is its companion. The editor reads the
 //! asset for its own picture, its level compiler and its checks; the module build publishes the
@@ -12,7 +13,7 @@
 //!
 //! - [`fields`] - the key tables of the kinds and their word lists; [`doc`] makes the
 //!   references of them.
-//! - [`model`], [`texture`], [`sound`], [`event`] - each kind's file as a typed value. [`TextureAsset`]
+//! - [`model`], [`texture`], [`sound`], [`event`], [`mix`] - each kind's file as a typed value. [`TextureAsset`]
 //!   turns into a [`gz_fmt_tex::TextureParams`] and back without a loss.
 //! - [`parts`] - the geometry a model writes instead of a source.
 //! - [`resolve`] - an asset made into what the editor uses: a model into its
@@ -46,6 +47,7 @@ pub mod files;
 pub mod import;
 pub mod index;
 pub mod kind;
+pub mod mix;
 pub mod model;
 pub mod parts;
 pub mod publish;
@@ -61,6 +63,7 @@ mod tests;
 pub use cmd::{ImportParams, InfoParams, ListParams, ModelSource, install, register};
 pub use event::SoundEvent;
 pub use index::{Entry, Index, scan};
+pub use mix::SoundMix;
 pub use model::ModelAsset;
 pub use publish::{Payload, Published, Sink, publish};
 pub use service::{GameLists, GameModelSource, GameModels, Media, forget_game_models, provider};

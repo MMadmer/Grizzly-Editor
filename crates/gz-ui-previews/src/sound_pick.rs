@@ -1,8 +1,10 @@
-//! Plays Instead: the picker of a copyrighted sound's replacement (docs/UI_DESIGN.md, "Sound
-//! Preview"). The kit's combo field opens a list with the kit's search and ranking; every row
-//! plays its sound with the button at its start and picks it with a click on its name. The rows
-//! are the module's sound assets without the mark and the linked game's sounds its own list does
-//! not name (`gz_media::sound::free_sounds`): a copyrighted sound is never offered.
+//! The picker of a sound: Plays Instead of the Sound tab, a copyrighted sound's replacement, and
+//! what the Mixer plays (docs/UI_DESIGN.md, "Sound Preview" and "Mixer"). The kit's combo field
+//! opens a list with the kit's search and ranking; every row plays its sound with the button at its
+//! start and picks it with a click on its name. The rows are the caller's: for Plays Instead the
+//! module's sound assets without the mark and the linked game's sounds its own list does not name
+//! (`gz_media::sound::free_sounds`), so a copyrighted sound is never offered; for the Mixer every
+//! sound there is.
 //!
 //! The order for a query is worked out when the query changes, never per frame, and only the
 //! rows in view are laid out: a list of twenty thousand game sounds holds no frame.
@@ -20,8 +22,27 @@ const ROW_H: f32 = 26.0;
 const LIST_W: f32 = 440.0;
 const LIST_H: f32 = 320.0;
 
-/// What the list says before a replacement is picked, and its first row.
+/// What Plays Instead says before a replacement is picked, and its first row.
 pub const NOTHING: &str = "Nothing: it is left out";
+
+/// The words of a picker.
+pub struct Words {
+    /// What the field says before a sound is picked.
+    pub nothing: &'static str,
+    /// Whether nothing is a choice of its own: the list's first row.
+    pub clears: bool,
+    pub tip: &'static str,
+    /// What a list without rows says.
+    pub empty: &'static str,
+}
+
+/// Plays Instead.
+pub const INSTEAD: Words = Words {
+    nothing: NOTHING,
+    clears: true,
+    tip: "A sound that is not copyrighted itself: it plays while the streamer mode is on.",
+    empty: "No sound without the mark: add a sound asset that is not copyrighted.",
+};
 
 /// What the list keeps between frames.
 #[derive(Clone, Default)]
@@ -39,7 +60,7 @@ pub struct Asked {
     pub picked: Option<usize>,
     /// A row whose sound is to be played.
     pub play: Option<usize>,
-    /// Nothing was picked: the sound is left out in the streamer mode.
+    /// Nothing was picked: the list's first row.
     pub clear: bool,
 }
 
@@ -66,12 +87,17 @@ pub fn is_up(ctx: &Context, id_salt: &str) -> bool {
 
 /// The field and, while it is open, the list. `open` puts the list up from outside
 /// (`preview.sound show=streamer`).
-pub fn picker(ui: &mut Ui, id_salt: &str, current: &str, rows: &[FreeSound], open: bool) -> Asked {
+pub fn picker(
+    ui: &mut Ui,
+    id_salt: &str,
+    words: &Words,
+    current: &str,
+    rows: &[FreeSound],
+    open: bool,
+) -> Asked {
     let ctx = ui.ctx().clone();
-    let shown: Tx<'_> = if current.is_empty() { Tx::from(NOTHING) } else { Tx::raw(current) };
-    let field = combo(id_salt, shown)
-        .placeholder(current.is_empty())
-        .tip("A sound that is not copyrighted itself: it plays while the streamer mode is on.");
+    let shown: Tx<'_> = if current.is_empty() { Tx::from(words.nothing) } else { Tx::raw(current) };
+    let field = combo(id_salt, shown).placeholder(current.is_empty()).tip(words.tip);
     let popup_id = field.popup_id();
     let state_id = Id::unique(("gz-ui-previews.streamer_list", id_salt));
     let is_open = Popup::is_id_open(&ctx, popup_id);
@@ -89,14 +115,22 @@ pub fn picker(ui: &mut Ui, id_salt: &str, current: &str, rows: &[FreeSound], ope
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .gap(2.0)
         .frame(gz_ui::menu::popup_frame(&ctx))
-        .show(|ui| list(ui, &ctx, state_id, current, rows, &mut asked));
+        .show(|ui| list(ui, &ctx, state_id, words, current, rows, &mut asked));
     if shown.is_some() && (asked.picked.is_some() || asked.clear) {
         Popup::close_id(&ctx, popup_id);
     }
     asked
 }
 
-fn list(ui: &mut Ui, ctx: &Context, state_id: Id, current: &str, rows: &[FreeSound], asked: &mut Asked) {
+fn list(
+    ui: &mut Ui,
+    ctx: &Context,
+    state_id: Id,
+    words: &Words,
+    current: &str,
+    rows: &[FreeSound],
+    asked: &mut Asked,
+) {
     let p = palette(ctx);
     let width = LIST_W.max(ui.available_width());
     ui.set_width(width);
@@ -111,8 +145,8 @@ fn list(ui: &mut Ui, ctx: &Context, state_id: Id, current: &str, rows: &[FreeSou
         st.made_for = Some((st.query.clone(), rows.len()));
     }
     ui.add_space(4.0);
-    // the replacement taken away: the first row, while nothing is searched for
-    if st.query.trim().is_empty() {
+    // the sound taken away: the first row, while nothing is searched for
+    if words.clears && st.query.trim().is_empty() {
         let (at, resp) = ui.allocate_exact_size(Vec2::new(width, ROW_H), Sense::click());
         if current.is_empty() {
             ui.painter().rect_filled(at, CornerRadius::same(3), p.selection);
@@ -131,7 +165,7 @@ fn list(ui: &mut Ui, ctx: &Context, state_id: Id, current: &str, rows: &[FreeSou
             pos2(at.min.x + ROW_H + 26.0, at.center().y),
             Align2::LEFT_CENTER,
             p.text_secondary,
-            NOTHING,
+            words.nothing,
             None,
             Clip::End,
         );
@@ -140,11 +174,7 @@ fn list(ui: &mut Ui, ctx: &Context, state_id: Id, current: &str, rows: &[FreeSou
         }
     }
     if st.order.is_empty() {
-        let text = if rows.is_empty() {
-            Tx::from("No sound without the mark: add a sound asset that is not copyrighted.")
-        } else {
-            Tx::from("Nothing matches")
-        };
+        let text = Tx::from(if rows.is_empty() { words.empty } else { "Nothing matches" });
         text::status(ui, gz_ui::Tone::Muted, text);
     }
     let order = st.order.clone();

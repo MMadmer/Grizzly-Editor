@@ -159,6 +159,7 @@ once. MCP is for what files cannot do - looking at the editor, driving its UI, t
 | Texture | `*.texasset` | `tex` | the game, the editor | `docs/assets/TEXTURE.md` |
 | Sound | `*.sndasset` | `snd` | the game, the editor | `docs/assets/SOUND.md` |
 | Sound event | `*.sndevent` | `sndevent` | the game, the editor | `docs/assets/SOUND_EVENT.md` |
+| Sound mix | `*.sndmix` | `sndmix` | the game, the editor | `docs/assets/SOUND_MIX.md` |
 
 `gz-asset` is the one list of them (`AssetKind`: extension, header key, current version, migrations, validator,
 reference, template, icon). The content browser, `asset.*`, the watcher and the build read that list; a new kind
@@ -176,7 +177,10 @@ containers beside it (`.dds` and the bump pair, `.ogg`, `.ogf` and `.omf`; a sta
 level instead), cached in the project's `temp\media\`; the asset where it lies and its source never ship as they
 are - but a source that is the game's container already (below). **A sound event is a description alone**: loops
 that change with what the thing sounds and moments, each naming a sound - so it has no source, nothing of it is
-baked, and the build publishes its text as `sounds\<name>.sndevent`. No form edits it: it opens as text.
+baked, and the build publishes its text as `sounds\<name>.sndevent`. No form edits it: it opens as text. **A sound
+mix is a description alone too**: how loud the buses of the game's mix are, which step back for others, how many
+sounds of a kind play at once, and the states the whole mix goes into, over the game's own table; it ships as
+`sounds\<name>.sndmix`, and the Mixer edits its text.
 
 **A file already in the game's container is published as it is.** A `.dds` (with its `#` companion), an `.ogg`
 whose own parameters are the asset's - or that has none the game reads and an asset that states none -, a compiled

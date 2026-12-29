@@ -69,18 +69,18 @@ fn folder(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Model => "gamedata\\meshes",
         MediaKind::Texture => "gamedata\\textures",
-        MediaKind::Sound | MediaKind::SoundEvent => "gamedata\\sounds",
+        MediaKind::Sound | MediaKind::SoundEvent | MediaKind::SoundMix => "gamedata\\sounds",
     }
 }
 
 /// The extension of the data an asset is published with; `None` for a description alone: a
-/// texture of the game, whose picture is the game's, and a sound event.
+/// texture of the game, whose picture is the game's, a sound event and a sound mix.
 fn data_ext(e: &Entry) -> Option<&'static str> {
     match e.kind {
         MediaKind::Model => Some("ogf"),
         MediaKind::Texture => e.game.is_none().then_some("dds"),
         MediaKind::Sound => Some("ogg"),
-        MediaKind::SoundEvent => None,
+        MediaKind::SoundEvent | MediaKind::SoundMix => None,
     }
 }
 
@@ -286,7 +286,7 @@ fn bake(root: &Path, e: &Entry, game: &resolve::GameModel, hits: &mut usize) -> 
     let mut shipped = None;
     match e.kind {
         // the description alone
-        MediaKind::SoundEvent => {}
+        MediaKind::SoundEvent | MediaKind::SoundMix => {}
         MediaKind::Texture if e.game.is_some() => {}
         MediaKind::Texture => {
             let (asset, source, _) = resolve::texture_source(root, rel).map_err(|f| f.to_string())?;

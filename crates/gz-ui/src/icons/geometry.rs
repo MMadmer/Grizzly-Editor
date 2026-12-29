@@ -1430,6 +1430,15 @@ fn build(icon: Icon, b: &mut B<'_>) {
             b.l(&rises);
             b.quiet(true).l(&[u(0.04), u(0.94), u(0.96), u(0.94)]);
         }
+        // the mix of all sounds: three faders, each at a height of its own
+        Icon::SoundMix => {
+            for (x, y) in [(0.16, 0.64), (0.5, 0.28), (0.84, 0.5)] {
+                let (top, bottom) = (u(y - 0.08), u(y + 0.08));
+                b.l(&[u(x), u(0.04), u(x), top]);
+                b.l(&[u(x), bottom, u(x), u(0.96)]);
+                b.r(u(x - 0.12), top, u(x + 0.12), bottom, 0.5);
+            }
+        }
         // graph editor ------------------------------------------------------------
         Icon::Flow => {
             b.r(2.0, 2.0, 7.0, 7.0, 1.0);

@@ -12,7 +12,8 @@ use gz_fmt_sound::Pcm;
 use parking_lot::Mutex;
 
 enum Msg {
-    Play(Arc<Pcm>),
+    /// The sound and the source frame it starts from.
+    Play(Arc<Pcm>, u64),
     Stop,
 }
 
@@ -79,20 +80,28 @@ impl Player {
     }
 
     pub fn play(&self, pcm: Arc<Pcm>) {
+        self.play_at(pcm, 0);
+    }
+
+    /// Plays from a source frame: another copy of a sound goes on where the last one was.
+    pub fn play_at(&self, pcm: Arc<Pcm>, frame: u64) {
         self.playing.store(true, Ordering::Release);
-        self.frame.store(0, Ordering::Release);
+        self.frame.store(frame, Ordering::Release);
         *self.current.lock() = Some(pcm.clone());
-        let _ = self.tx.send(Msg::Play(pcm));
+        let _ = self.tx.send(Msg::Play(pcm, frame));
+    }
+
+    /// The source frame `pcm` is at while it is the sound that plays.
+    #[must_use]
+    pub fn frame_of(&self, pcm: &Arc<Pcm>) -> Option<u64> {
+        let plays = self.is_playing() && self.current.lock().as_ref().is_some_and(|c| Arc::ptr_eq(c, pcm));
+        plays.then(|| self.frame.load(Ordering::Acquire))
     }
 
     /// Where `pcm` is, in seconds, while it is the sound that plays.
     #[must_use]
     pub fn progress(&self, pcm: &Arc<Pcm>) -> Option<f64> {
-        if !self.is_playing() || !self.current.lock().as_ref().is_some_and(|c| Arc::ptr_eq(c, pcm)) {
-            return None;
-        }
-        let rate = f64::from(pcm.rate.max(1));
-        Some(self.frame.load(Ordering::Acquire) as f64 / rate)
+        self.frame_of(pcm).map(|frame| frame as f64 / f64::from(pcm.rate.max(1)))
     }
 
     pub fn stop(&self) {
@@ -206,7 +215,7 @@ fn run(
     let mut stream: Option<cpal::Stream> = None;
     while let Ok(msg) = rx.recv() {
         match msg {
-            Msg::Play(pcm) => {
+            Msg::Play(pcm, start) => {
                 if stream.is_none() {
                     match open(&voice, playing, wake, muted, frame) {
                         Ok(s) => {
@@ -223,7 +232,7 @@ fn run(
                 }
                 let mut v = voice.lock();
                 v.pcm = Some(pcm);
-                v.pos = 0;
+                v.pos = start << 16;
             }
             Msg::Stop => {
                 let mut v = voice.lock();

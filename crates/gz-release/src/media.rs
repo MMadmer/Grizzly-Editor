@@ -99,6 +99,17 @@ pub fn no_events_warning(version: Option<&str>) -> String {
     )
 }
 
+/// The sentence the build says when the linked game reads no sound mixes: the files ship, and its
+/// own mix stays as it is.
+#[must_use]
+pub fn no_states_warning(version: Option<&str>) -> String {
+    format!(
+        "The linked game{} does not state {}: it does not read the module's sound mixes, so its own mix stays as it is and no state of theirs is ever on.",
+        version.map(|v| format!(" ({v})")).unwrap_or_default(),
+        words::SOUND_STATES
+    )
+}
+
 /// Bakes and publishes every asset of `index` that ships; `game` is the linked game's folder,
 /// asked whether it reads the descriptions. Blocking: run it on the IO pool.
 #[must_use]
@@ -160,9 +171,12 @@ pub fn publication(
         if !out.files.is_empty() && lacks(words::ASSET_DESCRIPTIONS) {
             out.warnings.push(no_descriptions_warning(version().as_deref()));
         }
-        let mut shipped = index.entries.iter().filter(|e| e.ships());
-        if shipped.any(|e| e.kind == MediaKind::SoundEvent) && lacks(words::SOUND_EVENTS) {
+        let ships = |kind: MediaKind| index.of_kind(kind).any(gz_media::Entry::ships);
+        if ships(MediaKind::SoundEvent) && lacks(words::SOUND_EVENTS) {
             out.warnings.push(no_events_warning(version().as_deref()));
+        }
+        if ships(MediaKind::SoundMix) && lacks(words::SOUND_STATES) {
+            out.warnings.push(no_states_warning(version().as_deref()));
         }
     }
     out
@@ -391,6 +405,14 @@ mod tests {
         let p = publication(&d.0, &gz_media::scan(&d.0), Some(&game), &gz_media::resolve::no_game());
         assert_eq!(p.warnings, [no_descriptions_warning(None), no_events_warning(None)]);
         assert!(p.files.iter().any(|f| f.rel.as_str() == "gamedata/sounds/od/engine.sndevent"));
+        // and so is a sound mix
+        d.put("snd/deep.sndmix", "return { sndmix = 1, buses = { radio = { volume = -2 } } }\n");
+        let p = publication(&d.0, &gz_media::scan(&d.0), Some(&game), &gz_media::resolve::no_game());
+        assert_eq!(
+            p.warnings,
+            [no_descriptions_warning(None), no_events_warning(None), no_states_warning(None)]
+        );
+        assert!(p.files.iter().any(|f| f.rel.as_str() == "gamedata/sounds/od/deep.sndmix"));
     }
 
     /// A job context of a real job that stays open while the test holds the gate.

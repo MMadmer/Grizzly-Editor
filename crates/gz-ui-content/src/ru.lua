@@ -38,6 +38,8 @@ return {
   { "What people of the world write to each other over their PDAs (.storyasset).", "Что люди мира пишут друг другу по КПК (.storyasset)." },
   { "Sound Event", "Звуковое событие" },
   { "The sound of a thing that changes while it sounds: loops and moments (.sndevent).", "Звук вещи, который меняется, пока звучит: петли и моменты (.sndevent)." },
+  { "Sound Mix", "Микс звука" },
+  { "How loud the kinds of sounds are, and the states the whole mix goes into (.sndmix).", "Громкость родов звука и состояния, в которые переходит весь микс (.sndmix)." },
   { "PDA Interface", "Интерфейс КПК" },
   { "The module's own PDA screens: pages, buttons, menus, the live map (.pdaasset).", "Собственные экраны КПК модуля: страницы, кнопки, меню, живая карта (.pdaasset)." },
   { "quest", "квест" },
@@ -51,6 +53,7 @@ return {
   { "texture", "текстура" },
   { "sound", "звук" },
   { "sound event", "звуковое событие" },
+  { "sound mix", "микс звука" },
   { "project", "проект" },
   { "The game knows it as {name}.", "В игре называется {name}." },
 

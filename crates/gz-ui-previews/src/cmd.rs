@@ -1,4 +1,4 @@
-//! The commands of the previews: `preview.model`, `preview.texture`, `preview.sound`,
+//! The commands of the previews: `preview.model`, `preview.texture`, `preview.sound`, `preview.mix`,
 //! `library.view`, `library.set`, `library.play`, `library.import`, `library.rebuild` and
 //! `shot.asset`.
 //!
@@ -20,6 +20,7 @@ use crate::library::lanim::LanimDoc;
 use crate::library::sounds::SoundLibDoc;
 use crate::library::textures::TexLibDoc;
 use crate::library::{KINDS, LibraryDoc};
+use crate::mix::MixDoc;
 use crate::model::{ModelDoc, ModelPreload, Orbit};
 use crate::model_load::{ModelSource, load as load_model};
 use crate::paths::engine_name;
@@ -591,19 +592,7 @@ async fn preview_sound(editor: Arc<Editor>, p: SoundParams, _origin: Origin) -> 
         SoundAction::Play => {}
     }
     if let Some(name) = p.name.filter(|n| !n.trim().is_empty()) {
-        let link = gz_game::GameLink::of(&editor).map_err(|e| invalid(e.to_string()))?;
-        let files = link.files().await.map_err(|e| invalid(e.to_string()))?;
-        let rel = format!("sounds\\{}.ogg", gz_media::read::name_key(&name));
-        let pcm = editor
-            .exec
-            .io(move || {
-                files
-                    .read(&rel)
-                    .map_err(|e| e.to_string())
-                    .and_then(|b| gz_fmt_sound::decode_ogg(&b).map_err(|e| e.to_string()))
-            })
-            .await
-            .map_err(|e| invalid(format!("the linked game's sound {name} could not be read: {e}")))?;
+        let pcm = game_sound(&editor, &name).await.map_err(invalid)?;
         player.play(Arc::new(pcm));
         return Ok(json!({ "name": name, "playing": true }));
     }
@@ -627,6 +616,34 @@ async fn preview_sound(editor: Arc<Editor>, p: SoundParams, _origin: Origin) -> 
         m.insert("rate".into(), json!(rate));
     }
     Ok(facts)
+}
+
+/// A sound of the linked game, by its name, decoded for the player.
+async fn game_sound(editor: &Arc<Editor>, name: &str) -> Result<gz_fmt_sound::Pcm, String> {
+    let link = gz_game::GameLink::of(editor).map_err(|e| e.to_string())?;
+    let files = link.files().await.map_err(|e| e.to_string())?;
+    let rel = format!("sounds\\{}.ogg", gz_media::read::name_key(name));
+    editor
+        .exec
+        .io(move || {
+            files
+                .read(&rel)
+                .map_err(|e| e.to_string())
+                .and_then(|b| gz_fmt_sound::decode_ogg(&b).map_err(|e| e.to_string()))
+        })
+        .await
+        .map_err(|e| format!("the linked game's sound {name} could not be read: {e}"))
+}
+
+/// A sound a list offers, decoded for the player: the module's from its source, the game's from the
+/// linked game.
+pub(crate) async fn decode_listed(
+    editor: &Arc<Editor>,
+    sound: &gz_media::sound::FreeSound,
+) -> Result<gz_fmt_sound::Pcm, String> {
+    let Some(asset) = sound.asset.clone() else { return game_sound(editor, &sound.name).await };
+    let root = editor.project_root().ok_or("no project is open")?;
+    editor.exec.io(move || decode_sound(&root, &asset)).await.map(|(pcm, _)| pcm)
 }
 
 /// A WAV's samples as the player takes them: 16-bit, interleaved.
@@ -685,6 +702,160 @@ fn decode_sound(root: &std::path::Path, rel: &str) -> Result<(gz_fmt_sound::Pcm,
         out.insert("asset".into(), facts);
     }
     Ok((pcm, Value::Object(out)))
+}
+
+// ---- preview.mix -------------------------------------------------------------------------------
+
+/// What `preview.mix` does with the sound the Mixer listens to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum MixAction {
+    /// Plays the picked sound through the selected strip, from its start.
+    Play,
+    /// Stops it.
+    Stop,
+    /// Answers what the tab shows, and changes nothing.
+    State,
+}
+
+/// A list of the Mixer put up to be looked at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum MixShow {
+    /// The sounds to listen to: its rows are answered as `sounds`.
+    Sound,
+    /// The states the mix can still say something of.
+    States,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct MixParams {
+    /// The sound mix of the project (`sounds/mix.sndmix`) the Mixer opens on; left out: the one it
+    /// shows.
+    #[serde(default)]
+    path: Option<String>,
+    /// The state whose strips are shown, or `always` for the buses' own volumes.
+    #[serde(default)]
+    state: Option<String>,
+    /// The strip selected: a bus, or `others` for Everything Else of a state.
+    #[serde(default)]
+    bus: Option<String>,
+    /// The sound to listen to: the game name of a sound of the module or of the linked game, or the
+    /// path of a sound asset.
+    #[serde(default)]
+    sound: Option<String>,
+    /// Left out: nothing is played and nothing is stopped.
+    #[serde(default)]
+    action: Option<MixAction>,
+    /// Puts a list of the tab up.
+    #[serde(default)]
+    show: Option<MixShow>,
+}
+
+/// What the Mixer answers: `tab`, `active`, its state, and the sounds to pick from when asked.
+async fn mix_answer(editor: &Arc<Editor>, sounds: bool) -> Reply {
+    let (active, state, rows) = on_ui(editor, move |shell, _| {
+        let active = shell.active() == "mix";
+        let d = doc::<MixDoc>(shell, "mix");
+        let state = d.as_ref().map(|d| d.state_json());
+        let rows = d.filter(|_| sounds).map(|d| d.sounds_json(PICKER_ROWS));
+        Ok((active, state, rows))
+    })
+    .await?;
+    let mut head = Map::new();
+    head.insert("tab".into(), json!("mix"));
+    head.insert("active".into(), json!(active));
+    let mut tail = state.unwrap_or_else(|| Map::from_iter([("open".to_owned(), json!(false))]));
+    tail.insert("player_error".into(), json!(crate::audio::Player::of(editor).error()));
+    if let Some(r) = rows {
+        tail.insert("sounds".into(), r);
+    }
+    Ok(merge(head, tail))
+}
+
+/// Waits until the open Mixer has read its file and made the copy of the sound that plays (and, for
+/// `sounds`, read the sounds to pick from), then for the frames that show it.
+async fn mix_settled(editor: &Arc<Editor>, sounds: bool) -> Result<(), CmdError> {
+    let deadline = tokio::time::Instant::now() + LOAD_WAIT;
+    loop {
+        owe_frames(editor, 1).await;
+        let ready = on_ui(editor, move |shell, ctx| {
+            ctx.request_repaint();
+            Ok(doc::<MixDoc>(shell, "mix").is_none_or(|d| d.settled(sounds)))
+        })
+        .await?;
+        if ready || tokio::time::Instant::now() > deadline || !editor.frames.has_window() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    owe_frames(editor, 3).await;
+    Ok(())
+}
+
+async fn preview_mix(editor: Arc<Editor>, p: MixParams, _origin: Origin) -> Reply {
+    // a view command puts up what it asks for: a list the last one left up goes
+    on_ui(&editor, |shell, ctx| {
+        if let Some(d) = doc::<MixDoc>(shell, "mix") {
+            d.close_lists = true;
+            ctx.request_repaint();
+        }
+        Ok(())
+    })
+    .await?;
+    let filled = |text: Option<String>| text.filter(|x| !x.trim().is_empty());
+    if let Some(path) = filled(p.path).map(|x| x.replace('/', "\\")) {
+        if gz_project::asset_kind::MediaKind::of_file(&path)
+            != Some(gz_project::asset_kind::MediaKind::SoundMix)
+        {
+            return Err(invalid("path takes a sound mix of the project (.sndmix)"));
+        }
+        let p2 = path.clone();
+        let showing = on_ui(&editor, move |shell, ctx| {
+            let same = doc::<MixDoc>(shell, "mix").is_some_and(|d| d.rel().eq_ignore_ascii_case(&p2));
+            if same {
+                shell.activate(ctx, "mix");
+            }
+            Ok(same)
+        })
+        .await?;
+        if !showing {
+            open_tab(&editor, "mix", Some(&path), None).await?;
+        }
+    }
+    let (state, bus, sound) = (filled(p.state), filled(p.bus), filled(p.sound));
+    let (action, show) = (p.action.filter(|a| *a != MixAction::State), p.show);
+    let sounds = sound.is_some() || show == Some(MixShow::Sound);
+    let asks = state.is_some() || bus.is_some() || sounds || action.is_some() || show.is_some();
+    mix_settled(&editor, sounds).await?;
+    if asks {
+        on_ui(&editor, move |shell, ctx| {
+            let Some(d) = doc::<MixDoc>(shell, "mix") else {
+                return Err(invalid("no Mixer tab is open: preview.mix path=<a sound mix> opens it"));
+            };
+            d.select(state.as_deref(), bus.as_deref()).map_err(invalid)?;
+            if let Some(name) = &sound {
+                d.pick_sound(name).map_err(invalid)?;
+            }
+            match action {
+                Some(MixAction::Play) => d.play().map_err(invalid)?,
+                Some(MixAction::Stop) => d.stop(),
+                _ => {}
+            }
+            d.open_sounds = show == Some(MixShow::Sound);
+            d.open_states = show == Some(MixShow::States);
+            // only a tab that is drawn makes the copy that plays and puts its lists up
+            if show.is_some() || action == Some(MixAction::Play) {
+                shell.activate(ctx, "mix");
+            }
+            ctx.request_repaint();
+            Ok(())
+        })
+        .await?;
+        mix_settled(&editor, sounds).await?;
+    }
+    mix_answer(&editor, show == Some(MixShow::Sound)).await
 }
 
 // ---- the libraries -----------------------------------------------------------------------------
@@ -1506,6 +1677,14 @@ pub fn register(reg: &mut Registry) {
         preview_sound,
     );
     reg.cmd(
+        Spec::view(
+            "preview.mix",
+            "Opens a sound mix in the Mixer, picks a state and a strip, and plays a sound through it; it answers what the tab shows.",
+        )
+        .example("path=sounds/mix.sndmix state=stunned bus=weapons sound=ambient\\wind action=play"),
+        preview_mix,
+    );
+    reg.cmd(
         Spec::view("library.view", "Opens a library tab, picks its entry or answers what it shows.")
             .example("kind=texture_library action=select item=wood_table"),
         library,
@@ -1574,6 +1753,13 @@ mod tests {
         .unwrap();
         assert_eq!((s.open, s.show), (true, Some(SoundShow::Streamer)));
         assert!(serde_json::from_value::<SoundParams>(json!({ "nme": "x" })).is_err());
+        let x: MixParams = serde_json::from_value(
+            json!({ "path": "sounds/mix.sndmix", "state": "psi", "action": "play", "show": "states" }),
+        )
+        .unwrap();
+        assert_eq!((x.state.as_deref(), x.action), (Some("psi"), Some(MixAction::Play)));
+        assert_eq!((x.show, x.bus), (Some(MixShow::States), None));
+        assert!(serde_json::from_value::<MixParams>(json!({ "volume": 1 })).is_err());
         let w = gz_fmt_sound::Wav { rate: 8000, channels: vec![vec![0.0, 1.0], vec![-1.0, 0.5]] };
         let pcm = pcm_of_wav(&w);
         assert_eq!(

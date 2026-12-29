@@ -51,7 +51,7 @@ pub const DIALOGS: [(&str, &str); 9] = [
 ];
 
 /// The kinds of major tab.
-pub const DOCUMENT_KINDS: [&str; 19] = [
+pub const DOCUMENT_KINDS: [&str; 20] = [
     "level",
     "quest",
     "beh",
@@ -59,6 +59,7 @@ pub const DOCUMENT_KINDS: [&str; 19] = [
     "model",
     "texture",
     "sound",
+    "mix",
     "characters",
     "items",
     "economy",
@@ -75,7 +76,7 @@ pub const DOCUMENT_KINDS: [&str; 19] = [
 
 /// Kit dialogs a row, a document or a question raises; none opens over `ui.dialog`, each closes
 /// with it, as Esc.
-pub const KIT_DIALOGS: [&str; 31] = [
+pub const KIT_DIALOGS: [&str; 32] = [
     "dlg.disable_game_updates",
     "dlg.choose",
     "dlg.edit_text",
@@ -102,6 +103,7 @@ pub const KIT_DIALOGS: [&str; 31] = [
     "dlg.delete_character",
     "dlg.delete_item",
     "dlg.delete_table",
+    "dlg.delete_mix_row",
     "dlg.empty_world",
     "dlg.edit_release",
     "dlg.catalog_withdraw",
@@ -140,7 +142,7 @@ pub const POPUPS: [&str; 15] = [
 /// `<command> show=<value>`), which opens the tab, the page and the fold that hold the list. A
 /// kit pick list is no menu, so `ui.list` does not name it: `ui.audit` lists its rows and
 /// `shot.window` shows it.
-pub const VIEW_POPUPS: [&str; 24] = [
+pub const VIEW_POPUPS: [&str; 26] = [
     "world.view show=add_level",
     "world.view show=add_area_level",
     "mod.view show=add_requires",
@@ -164,6 +166,8 @@ pub const VIEW_POPUPS: [&str; 24] = [
     "library.view kind=texture_library show=bump",
     "library.view kind=texture_library show=normal",
     "preview.sound show=streamer",
+    "preview.mix show=sound",
+    "preview.mix show=states",
     "text.view show=symbols",
 ];
 

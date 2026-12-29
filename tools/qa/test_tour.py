@@ -150,6 +150,10 @@ def open_tab(kind: str, project: str) -> dict:
                 w.setframerate(22050)
                 w.writeframes(b"\0\0" * 4410)
         return cmd("preview.sound", open=True, path=rel)
+    if kind == "mix":
+        # a sound mix of the project from the template: the Mixer on the buses' own volumes
+        made = cmd("file.create", kind="sound_mix", path="qa_tour_mix")
+        return cmd("preview.mix", path=made.get("path", ""))
     if kind == "text":
         # a Markdown file of the project in the Text tab: its text beside its preview
         rel = "qa_tour_text.md"

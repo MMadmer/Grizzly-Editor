@@ -63,7 +63,7 @@ pub fn files_of(e: &Entry, there: impl Fn(&RelPath) -> bool) -> Result<Vec<Out>,
             MediaKind::Texture => {
                 vec![Out { name: format!("{leaf}.dds"), from: From::GameTexture(game.clone()) }]
             }
-            MediaKind::Sound | MediaKind::SoundEvent => {
+            MediaKind::Sound | MediaKind::SoundEvent | MediaKind::SoundMix => {
                 return Err(format!("{}: a sound of the game has no file of the project", e.path));
             }
         });
@@ -73,6 +73,9 @@ pub fn files_of(e: &Entry, there: impl Fn(&RelPath) -> bool) -> Result<Vec<Out>,
     }
     if e.kind == MediaKind::SoundEvent {
         return Err(format!("{}: a sound event has no file - export the sounds it names", e.path));
+    }
+    if e.kind == MediaKind::SoundMix {
+        return Err(format!("{}: a sound mix has no file - it is the asset's text", e.path));
     }
     Err(format!("{}: the asset names no file", e.path))
 }

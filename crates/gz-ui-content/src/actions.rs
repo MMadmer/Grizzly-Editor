@@ -125,7 +125,7 @@ pub(crate) fn what_opens(cat: &Catalog, path: &str) -> Result<Open, String> {
     }
     match ext.as_str() {
         // a model asset in the model viewer, a texture asset in the texture preview, as the game
-        // and the level compiler will have them; a sound asset in the Sound tab
+        // and the level compiler will have them; a sound asset in the Sound tab, a sound mix in the Mixer
         ".meshasset" => {
             return Ok(Open::Doc(OpenRequest {
                 arg: Some("project".to_owned()),
@@ -139,6 +139,7 @@ pub(crate) fn what_opens(cat: &Catalog, path: &str) -> Result<Open, String> {
             }));
         }
         ".sndasset" => return Ok(Open::Doc(OpenRequest::file("sound", path))),
+        ".sndmix" => return Ok(Open::Doc(OpenRequest::file("mix", path))),
         // a sound event and a story are written as text: no form says them shorter
         ".sndevent" | ".storyasset" => return Ok(Open::Doc(OpenRequest::file("text", path))),
         ".pdaasset" => return Ok(Open::Doc(OpenRequest::file("pda", path))),
@@ -1567,7 +1568,7 @@ pub(crate) const IMPORT: &str = "import";
 
 /// The Add menu's items: the label, the tip, the `file.create` kind (`None`: a folder; [`IMPORT`]:
 /// the file dialog).
-pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 12] = [
+pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 13] = [
     ("New Folder", "A folder in the folder shown.", None),
     (
         "Import...",
@@ -1586,6 +1587,11 @@ pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 12] = [
         "Sound Event",
         "The sound of a thing that changes while it sounds: loops and moments (.sndevent).",
         Some("sound_event"),
+    ),
+    (
+        "Sound Mix",
+        "How loud the kinds of sounds are, and the states the whole mix goes into (.sndmix).",
+        Some("sound_mix"),
     ),
     (
         "PDA Interface",
@@ -1853,6 +1859,7 @@ mod tests {
             "textures\\brick.texasset",
             "sounds\\hum.sndasset",
             "sounds\\uaz.sndevent",
+            "sounds\\deep.sndmix",
             "air\\lost.storyasset",
         ] {
             project.add(crate::catalog::FileItem {
@@ -1880,11 +1887,17 @@ mod tests {
         );
         assert!(placeable(&project, "sounds\\uaz.sndevent").is_none());
         assert_eq!(
+            what_opens(&project, "sounds\\deep.sndmix"),
+            Ok(Open::Doc(OpenRequest::file("mix", "sounds\\deep.sndmix")))
+        );
+        assert!(placeable(&project, "sounds\\deep.sndmix").is_none());
+        assert_eq!(
             what_opens(&project, "air\\lost.storyasset"),
             Ok(Open::Doc(OpenRequest::file("text", "air\\lost.storyasset")))
         );
         assert!(placeable(&project, "air\\lost.storyasset").is_none());
         assert!(exports("sounds\\hum.sndasset") && !exports("sounds\\uaz.sndevent"));
+        assert!(!exports("sounds\\deep.sndmix"));
         // a model asset is placed by its project path, its extension kept
         assert_eq!(
             placeable(&project, "models\\wall.meshasset"),

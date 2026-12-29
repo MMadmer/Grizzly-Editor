@@ -23,6 +23,7 @@ pub fn own_icon(kind: AssetKind) -> Icon {
         AssetKind::Texture => Icon::TextureAsset,
         AssetKind::Sound => Icon::SoundAsset,
         AssetKind::SoundEvent => Icon::SoundEvent,
+        AssetKind::SoundMix => Icon::SoundMix,
         // the project file is the project: the Start page's and the caption's, never a tile
         AssetKind::Project => Icon::Home,
     }
@@ -146,6 +147,7 @@ mod tests {
         assert_eq!(own_icon(AssetKind::Texture).name(), "texture_asset");
         assert_eq!(own_icon(AssetKind::Sound).name(), "sound_asset");
         assert_eq!(own_icon(AssetKind::SoundEvent).name(), "sound_event");
+        assert_eq!(own_icon(AssetKind::SoundMix).name(), "sound_mix");
         assert_eq!(own_icon(AssetKind::Story).name(), "dialog");
         assert_eq!(own_name(AssetKind::Texture), "texture");
         // a source file keeps its file type's glyph: it is no asset of its own

@@ -10,6 +10,7 @@ use gz_project::asset_kind::MediaKind;
 use crate::event::SoundEvent;
 use crate::files;
 use crate::kind;
+use crate::mix::{MixNames, SoundMix};
 use crate::model::ModelAsset;
 use crate::read::name_key;
 use crate::sound::SoundAsset;
@@ -38,6 +39,8 @@ pub struct Entry {
     pub game: Option<String>,
     /// A game texture's `#` companion (`<stem>#.dds` beside its `.dds` source), published with it.
     pub companion: Option<RelPath>,
+    /// The names a sound mix adds to the game's: what the module's other files may use.
+    pub mix: MixNames,
     /// Left out of the build by `[exclude]`.
     pub excluded: bool,
     /// Why the file does not read.
@@ -45,8 +48,8 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// Whether the build publishes it: a texture, a sound, a sound event, a dynamic model - read, not
-    /// excluded.
+    /// Whether the build publishes it: a texture, a sound, a sound event, a sound mix, a dynamic
+    /// model - read, not excluded.
     #[must_use]
     pub fn ships(&self) -> bool {
         !self.excluded && self.error.is_none() && (self.kind != MediaKind::Model || self.dynamic)
@@ -137,6 +140,26 @@ impl Index {
         self.entries.iter().filter(move |e| e.kind == kind)
     }
 
+    /// What the module's sound mixes add to the game's, the one at `except` and the excluded ones
+    /// left out.
+    #[must_use]
+    pub fn mix_names(&self, except: &str) -> MixNames {
+        let except = except.replace('\\', "/").to_lowercase();
+        let mut out = MixNames::default();
+        for e in self.of_kind(MediaKind::SoundMix) {
+            if !e.excluded && e.path.as_str().to_lowercase() != except {
+                out.extend(&e.mix);
+            }
+        }
+        out
+    }
+
+    /// Whether a sound mix of the module has a bus of this name.
+    #[must_use]
+    pub fn has_bus(&self, bus: &str) -> bool {
+        self.of_kind(MediaKind::SoundMix).any(|e| !e.excluded && e.mix.has_bus(bus))
+    }
+
     /// The assets that take their data from a file.
     #[must_use]
     pub fn users_of(&self, rel: &str) -> Vec<&Entry> {
@@ -213,6 +236,7 @@ pub fn entry(root: &Path, rel: &RelPath, module: &str, excluded: bool) -> Entry 
         parts: false,
         game: None,
         companion: None,
+        mix: MixNames::default(),
         excluded,
         error: None,
     };
@@ -257,6 +281,11 @@ pub fn entry(root: &Path, rel: &RelPath, module: &str, excluded: bool) -> Entry 
             (s.name, s.source)
         }
         MediaKind::SoundEvent => (SoundEvent::from_value(&value).0.name, None),
+        MediaKind::SoundMix => {
+            let m = SoundMix::from_value(&value).0;
+            e.mix = m.names();
+            (m.name, None)
+        }
     };
     e.name = files::published_name(name.as_deref(), rel.as_str(), module);
     e.key = name_key(&e.name);

@@ -901,6 +901,7 @@ mod tests {
             parts: false,
             game: None,
             companion: None,
+            mix: Default::default(),
             excluded: false,
             error: None,
         }

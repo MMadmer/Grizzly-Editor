@@ -43,8 +43,10 @@ pub const OVERLAYS: &[Overlay] = &[
     Overlay::Sections("configs\\dead_air_x64_pda3d_items.ltx"),
     Overlay::Sections("configs\\dead_air_x64_animations.ltx"),
     Overlay::Sections("configs\\dead_air_x64_life.ltx"),
+    Overlay::Sections("configs\\dead_air_x64_gore.ltx"),
     Overlay::Keys("configs\\dead_air_x64_aim_zoom.ltx"),
     Overlay::Keys("configs\\dead_air_x64_lamps.ltx"),
+    Overlay::Keys("configs\\dead_air_x64_carried.ltx"),
 ];
 
 /// Where the bytes of game files come from: the linked game's index, or a folder on disk (the

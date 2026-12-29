@@ -39,6 +39,10 @@ What it proves:
      sound itself), the two keys in the file; the switch off removes both; a copyrighted replacement written by hand
      is its row's problem; the file changed outside is followed; ui.audit clean at 1707x912 / 1.5 and 1280x720 / 1.0,
      English and Russian, dark and light; perf.stalls empty
+  B  the Mixer: a sound mix opened on the buses' own volumes; what every strip gets in a state, and from where; a sound
+     picked and played through a strip at that strip's volume; the two lists a view command puts up; a bus nobody
+     has is a problem at its key; the file changed outside is followed; nothing is written by looking; ui.audit
+     clean at both sizes in English and Russian; perf.stalls empty
 
     python tools/qa/test_previews.py --project <project> [--shots <folder>] [--sizes]
 """
@@ -1056,7 +1060,120 @@ def run_sound(project: str, shots: str | None) -> None:
     qa.stalls()
 
 
-PHASES = "CTMLSKA"
+MIX = """-- the author's note
+return {
+  sndmix = 1,
+  buses = {
+    qa_cave = { parent = "world", volume = -6 },
+  },
+  states = {
+    qa_dream = {
+      enter = 1.5,
+      others = { volume = 0.4, highs = 0.2 },
+      buses = { inner = { volume = 1 }, qa_attic = { volume = 0 } },
+    },
+    psi = { others = { highs = 0.5 } },
+  },
+}
+"""
+
+
+def run_mix(project: str, shots: str | None) -> None:
+    """B  the Mixer over a sound mix written as text: what it shows is what the game makes of the file."""
+    mod = module_id(project)
+    folder = os.path.join(project, "sounds", "qa_mix")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "qa_hum.wav"), "wb") as f:
+        f.write(tone())
+    write_text(os.path.join(folder, "qa_hum.sndasset"), "return {\n  snd = 1,\n}\n")
+    path = os.path.join(folder, "qa_mix.sndmix")
+    write_text(path, MIX)
+    rel, hum = "sounds/qa_mix/qa_mix.sndmix", mod + "\\qa_hum"
+
+    def strips(answer: dict) -> dict:
+        return {s["bus"]: s for s in answer.get("strips", [])}
+
+    m = cmd("preview.mix", path=rel)
+    rows = strips(m)
+    check(m.get("ok") and m.get("tab") == "mix" and m.get("active") and m.get("open") and m.get("state") == "always",
+          "B a sound mix opens the Mixer on the buses' own volumes", qa.short(m))
+    check([(s["name"], s["by_itself"]) for s in m.get("states", [])] == [("qa_dream", False), ("psi", True)],
+          "B its states in the file's order, the game's own told apart", qa.short(m.get("states")))
+    cave = rows.get("qa_cave", {})
+    check(cave.get("own") and cave.get("parent") == "world" and cave.get("volume", {}).get("set") == -6 and "highs" not in cave
+          and "weapons" in rows and not rows["weapons"].get("own"),
+          "B Always: a strip per bus in decibels, the module's own under its parent", qa.short(cave))
+    order = [s["bus"] for s in m.get("strips", [])]
+    check(order.index("qa_cave") > order.index("world") > order.index("effects"), "B the strips are the buses' tree", order)
+    shot(shots, "mixer_always")
+    audit("B the Mixer, Always")
+
+    m = cmd("preview.mix", state="qa_dream", bus="weapons")
+    rows = strips(m)
+    state = m.get("state", {})
+    check(state.get("enter") == 1.5 and state.get("leave") == 0.6 and "level.set_sound_state" in state.get("turned_on", ""),
+          "B a state: its seconds, the default of the one left out, the call that turns it on", qa.short(state))
+    weapons, inner = rows.get("weapons", {}), rows.get("inner", {})
+    check(weapons.get("volume") == {"gets": 0.4, "set": None, "from": "others"} and weapons.get("highs", {}).get("gets") == 0.2,
+          "B a bus the state does not name gets what everything else does", qa.short(weapons))
+    check(inner.get("volume", {}).get("set") == 1 and inner.get("highs", {}).get("gets") == 1,
+          "B a bus it names is not one of the others", qa.short(inner))
+    check(m.get("selected") == "weapons" and rows.get("others", {}).get("volume", {}).get("set") == 0.4,
+          "B the strip asked for is selected, Everything Else is the first one", qa.short(m.get("selected")))
+    lost = [p for p in m.get("problems", []) if p.get("code") == "M124"]
+    check(len(lost) == 1 and lost[0].get("key", "").startswith("states.qa_dream.buses.qa_attic") and lost[0].get("line") == 11,
+          "B a bus nobody has is a problem at its key", qa.short(m.get("problems")))
+    shot(shots, "mixer_state")
+    audit("B the Mixer, a state")
+
+    # the sound goes through the strip: the bus's own volume and what the state makes of it
+    m = cmd("preview.mix", sound=hum, action="play")
+    heard = m.get("heard", {})
+    check(m.get("ok") and heard.get("sound") == hum and heard.get("volume") == 0.4 and heard.get("highs") == 0.2
+          and (heard.get("playing") or m.get("player_error") or not m.get("reading")),
+          "B a sound plays through the selected strip", qa.short(heard))
+    check(cmd("preview.mix", action="stop").get("heard", {}).get("playing") is False, "B and stops")
+    bad = cmd("preview.mix", bus="qa_attic")
+    check(not bad.get("ok") and "no bus" in bad.get("error", ""), "B a bus nobody has is no strip", qa.short(bad))
+    bad = cmd("preview.mix", sound="qa_nobodys")
+    check(not bad.get("ok") and "has a sound" in bad.get("error", ""), "B a sound nobody has is refused", qa.short(bad))
+
+    m = cmd("preview.mix", show="sound")
+    names = [r.get("name") for r in (m.get("sounds") or {}).get("rows", [])]
+    check(m.get("ok") and hum in names, "B show=sound puts the list of sounds up, the module's among them", qa.short(names[:8]))
+    shot(shots, "mixer_sounds")
+    check(cmd("preview.mix", show="states").get("ok"), "B show=states puts the states of the game up")
+    shot(shots, "mixer_states")
+    cmd("preview.mix", action="state")
+    check(read_text(path) == MIX, "B nothing is written by looking and listening")
+
+    write_text(path, MIX.replace("volume = 0.4", "volume = 0.6"))
+    got = qa.until(lambda: strips(cmd("preview.mix", action="state")).get("weapons", {}).get("volume", {}).get("gets") == 0.6, 10)
+    check(bool(got), "B the file changed outside is followed")
+
+    for lang in ("en", "ru"):
+        cmd("app.prefs", action="set", key="language", value=lang)
+        for width, height, scale in SOUND_SIZES:
+            cmd("ui.scale", value=scale)
+            cmd("app.window", action="resize", width=width, height=height)
+            for state in ("always", "qa_dream", "psi"):
+                tag = "B %s %dx%d %s" % (lang, width, height, state)
+                cmd("preview.mix", state=state)
+                a = cmd("ui.audit", id="mix")
+                gone = [t for t in a.get("truncated") or [] if not t.get("shown") and (t.get("rect") or [0, 0, 0])[2] > 0]
+                check(a.get("ok") and not gone and not a.get("escaped"), tag + ": nothing is cut to nothing, nothing escapes",
+                      qa.short({"vanished": gone[:3], "escaped": (a.get("escaped") or [])[:3]}))
+                if lang == "ru":
+                    missing = [t.get("label") for t in a.get("untranslated") or []]
+                    check(not missing, tag + ": every text of the editor's own reads in Russian", qa.short(missing[:12]))
+            shot(shots, "mixer_%s_%d" % (lang, width))
+    cmd("app.prefs", action="set", key="language", value="en")
+    cmd("ui.scale", value=1.5)
+    cmd("app.window", action="resize", width=1707, height=912)
+    qa.stalls()
+
+
+PHASES = "CTMLSKAB"
 
 
 def run(ctx: qa.Run) -> None:
@@ -1067,7 +1184,7 @@ def run(ctx: qa.Run) -> None:
     session = os.path.join(project, "temp", "session.ltx")
     if os.path.isfile(session):
         os.remove(session)
-    only = ctx.only.upper().replace(",", "") or "CTMLKA"
+    only = ctx.only.upper().replace(",", "") or "CTMLKAB"
     # K runs in an editor of its own: its data root is a library the test makes
     phases = only.replace("K", "")
     if phases or sizes:
@@ -1075,7 +1192,8 @@ def run(ctx: qa.Run) -> None:
         try:
             steps = {"C": lambda: run_content(project, shots), "T": lambda: run_texture(project, shots),
                      "M": lambda: run_model(shots), "L": lambda: run_libraries(shots),
-                     "S": lambda: run_sizes(project, shots), "A": lambda: run_sound(project, shots)}
+                     "S": lambda: run_sizes(project, shots), "A": lambda: run_sound(project, shots),
+                     "B": lambda: run_mix(project, shots)}
             # S, every tab at two sizes, runs when --sizes or --only asks for it
             qa.run_phases(steps, phases if sizes is False else phases + "S")
         finally:
@@ -1088,7 +1206,7 @@ def main() -> int:
     def more(ap) -> None:
         ap.add_argument("--sizes", action="store_true", help="also look at every tab at 1707x912 / 1.5 and 1280x720 / 1.0")
 
-    return qa.suite("PREVIEWS", run, doc=__doc__, add_args=more, ignore=(".git",), phases="CTMLSKA")
+    return qa.suite("PREVIEWS", run, doc=__doc__, add_args=more, ignore=(".git",), phases="CTMLSKAB")
 
 
 if __name__ == "__main__":

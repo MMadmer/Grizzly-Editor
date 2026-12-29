@@ -17,7 +17,7 @@ use crate::rules;
 pub const FILE: &str = "AGENTS.md";
 
 /// The kinds the page counts: extension, what the author calls several.
-const KINDS: [(&str, &str); 16] = [
+const KINDS: [(&str, &str); 17] = [
     (".nqasset", "Quests"),
     (".behasset", "Behaviour graphs"),
     (".npcasset", "Characters"),
@@ -34,6 +34,7 @@ const KINDS: [(&str, &str); 16] = [
     (".texasset", "Textures"),
     (".sndasset", "Sounds"),
     (".sndevent", "Sound events"),
+    (".sndmix", "Sound mixes"),
 ];
 
 /// What the page says about the project's files: per kind, how many and in which folders.
@@ -199,8 +200,9 @@ pub fn text(root: &Path, file_name: &str, id: &str) -> String {
         "`.texasset` and `.sndasset` beside their sources (`source = \"game:<model>.ogf\"` dresses a model of the game);",
     );
     line(
-        "a sound event (`.sndevent`: loops and moments, `reference 'sound event'`) names sounds and has no source. Never",
+        "a sound event (`.sndevent`: loops and moments, `reference 'sound event'`) names sounds and has no source, and",
     );
+    line("neither has a sound mix (`.sndmix`: the volumes of all sounds and the states they go into). Never");
     line(
         "write a coordinate from memory: `shot.map` (a map from above), `scene.query` (the ground, heights, rays,",
     );
@@ -249,7 +251,7 @@ mod tests {
         }
         let text = text(root, "Night.grizzly", "7c1e6c1e-5c0f-4f6e-9f43-2d5b1c9a0e11");
         let lines = text.lines().count();
-        assert!((20..=52).contains(&lines), "{lines} lines:\n{text}");
+        assert!((20..=54).contains(&lines), "{lines} lines:\n{text}");
         assert!(text.contains(".tradeasset") && text.contains("reference trader"), "{text}");
         assert!(text.starts_with("# Night Watch\n"), "{text}");
         assert!(text.contains("module `night`"), "{text}");

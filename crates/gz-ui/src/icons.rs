@@ -167,6 +167,7 @@ pub enum Icon {
     TextureAsset,
     SoundAsset,
     SoundEvent,
+    SoundMix,
     Flow,
     Wait,
     Condition,
@@ -370,6 +371,7 @@ impl Icon {
         Icon::TextureAsset,
         Icon::SoundAsset,
         Icon::SoundEvent,
+        Icon::SoundMix,
         Icon::Flow,
         Icon::Wait,
         Icon::Condition,
@@ -575,6 +577,7 @@ impl Icon {
             Icon::TextureAsset => "texture_asset",
             Icon::SoundAsset => "sound_asset",
             Icon::SoundEvent => "sound_event",
+            Icon::SoundMix => "sound_mix",
             Icon::Flow => "flow",
             Icon::Wait => "wait",
             Icon::Condition => "condition",
@@ -745,7 +748,7 @@ mod tests {
             assert!(seen.insert(icon.name()), "{} twice", icon.name());
             assert_eq!(Icon::from_name(icon.name()), Some(icon));
         }
-        assert_eq!(Icon::ALL.len(), 198);
+        assert_eq!(Icon::ALL.len(), 199);
         assert!(!Icon::ALL.contains(&Icon::None));
         assert_eq!(Icon::from_name("no_such_icon"), None);
     }

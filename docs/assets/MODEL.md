@@ -146,7 +146,10 @@ Every face of a part looks outward and every edge is hard; the texture is laid b
 | `M117` | error | Two assets over one file (on both): a file has one asset, which says where it ships. |
 | `M118` | warning | The `.thm` beside a texture's picture says to the game what the asset does not: the game reads the asset, and the `.thm` ships no more - remove it, or say it in the asset. |
 | `M119` | warning | A shader of a level's geometry (lit by lightmaps or by its vertices) on a dynamic model: the game draws such a surface flat and pale - name a shader for models (`models\model`). |
-| `M120` | warning | A `bus` the game's mix does not have: unless a module adds it, the key does nothing. |
+| `M120` | warning | A `bus` neither the game's mix nor a sound mix of the module has: unless another module adds it, the key does nothing. |
 | `M121` | warning | A sound of a sound event nobody has: not a sound asset, not the game's. |
 | `M122` | error | What the game leaves out of a sound event: a layer without a sound, a moment that names no sound or does not say when it is, a layer past the eighth, a fade or a curve that changes nothing. |
 | `M123` | warning | A `rule` for a sound the game does not have: unless a module adds it, the key does nothing. |
+| `M124` | warning | A bus of a sound mix nobody has - neither the game's table nor a mix of the module -, or a `parent` that is not written before the bus: the game passes the first by, and the second belongs to the effects. |
+| `M125` | error | A bus of a sound mix past the thirty-second or a state past the sixteenth, the game's own counted: the game leaves it out. |
+| `M126` | warning | A row of a sound mix the game takes nothing from: a state that changes nothing, a change without `volume` and `highs`, a bus of the game the row says nothing of, `ducking` without `by` and `of`, a limit without `at_once`. |

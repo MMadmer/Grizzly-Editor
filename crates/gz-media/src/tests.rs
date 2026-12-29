@@ -163,6 +163,18 @@ fn the_kinds_know_the_keys_of_their_tables() {
             ("moments.*.vary", fields::keys(fields::EVENT_VARY).as_slice()),
         ]
     );
+    assert_eq!(
+        kind::known(MediaKind::SoundMix),
+        [
+            ("", fields::keys(fields::MIX).as_slice()),
+            ("buses.*", fields::keys(fields::MIX_BUS).as_slice()),
+            ("ducking.*", fields::keys(fields::MIX_DUCK).as_slice()),
+            ("limits.*", fields::keys(fields::MIX_LIMIT).as_slice()),
+            ("states.*", fields::keys(fields::MIX_STATE).as_slice()),
+            ("states.*.others", fields::keys(fields::MIX_CHANGE).as_slice()),
+            ("states.*.buses.*", fields::keys(fields::MIX_CHANGE).as_slice()),
+        ]
+    );
 }
 
 // ---- the texture -----------------------------------------------------------------------------
@@ -537,6 +549,7 @@ fn game(textures: bool) -> GameLists {
         dynamic_materials: Default::default(),
         rights: Vec::new(),
         buses: Vec::new(),
+        mix: Default::default(),
         rules: Vec::new(),
         files: None,
     }
@@ -1007,8 +1020,8 @@ fn a_sound_names_its_bus_and_one_the_mix_lacks_is_said() {
     assert!(crate::sound::parse_buses("[other]\nbuses = a\n").is_empty());
     let lists = GameLists { buses, ..GameLists::default() };
     let none = GameLists::default();
-    // the game's own words and its two roots without a game, a bus of the linked game's table with it
-    for bus in ["vehicles", "Voices", "effects", "music"] {
+    // the game's own words and its roots without a game, a bus of the linked game's table with it
+    for bus in ["vehicles", "Voices", "effects", "music", "menu"] {
         assert!(crate::sound::has_bus(&none, bus), "{bus}");
     }
     assert!(crate::sound::has_bus(&lists, "drones") && !crate::sound::has_bus(&none, "drones"));
@@ -1141,6 +1154,238 @@ fn a_sound_event_ships_as_its_text_and_names_sounds_somebody_has() {
     assert_eq!(of(&GameLists::default()), std::slice::from_ref(&bus));
     let linked = GameLists { linked: true, ..GameLists::default() };
     assert_eq!(of(&linked), [bus, ("M121", Severity::Warning, "layers[1].sound".to_owned())]);
+}
+
+/// The game's own example (its MODDING.md, "The mix of a module").
+const MIX: &str = r#"return {
+  sndmix = 1,
+  -- the rooms below the ground
+  buses = {
+    cave  = { parent = "world", volume = -3 }, -- decibels
+    radio = { volume = -2 },
+  },
+  ducking = {
+    thunder = { by = { "weapons" }, of = { "ambience" }, from = -40, full = -25, amount = 6 },
+  },
+  limits = { debris = { at_once = 8 } },
+  states = {
+    my_dream = {
+      enter = 1.5, leave = 3,
+      others = { volume = 0.4, highs = 0.2 },
+      buses = { inner = { volume = 1, highs = 1 } },
+    },
+  },
+}
+"#;
+
+/// A mix as its file reads, the rows in the file's order.
+fn mix_of(text: &str) -> (crate::SoundMix, Vec<Issue>) {
+    crate::SoundMix::from_value(&crate::mix::in_file_order(&LuaDoc::parse(text).unwrap()))
+}
+
+#[test]
+fn a_sound_mix_says_its_problems_where_they_are() {
+    use crate::mix::{BaseMix, MixNames, OwnBus};
+    let (mix, issues) = mix_of(MIX);
+    assert!(issues.is_empty(), "{issues:?}");
+    assert!(mix.laid_over(&BaseMix::default(), &MixNames::default()).is_empty());
+    assert_eq!(mix.bus("Cave").unwrap().parent.as_deref(), Some("world"));
+    let dream = mix.state("my_dream").unwrap();
+    assert_eq!((dream.enter, dream.leave), (Some(1.5), Some(3.0)));
+    assert_eq!(dream.change("inner").unwrap().highs, Some(1.0));
+
+    // each problem at its row and key: `where`, the code
+    let over = |base: &BaseMix, others: &MixNames, body: &str| -> Vec<(String, &'static str)> {
+        let (mix, mut issues) = mix_of(&format!("return {{ sndmix = 1, {body} }}"));
+        issues.extend(mix.laid_over(base, others));
+        issues.iter().map(|i| (gz_luadata::path::show(&i.path), i.code)).collect()
+    };
+    let said_with = |body: &str, others: &MixNames| over(&BaseMix::default(), others, body);
+    let said = |body: &str| said_with(body, &MixNames::default());
+    let at = |path: &str, code: &'static str| vec![(path.to_owned(), code)];
+    // a value outside what its key takes
+    assert_eq!(said("buses = { radio = { volume = 13 } }"), at("buses.radio.volume", "M109"));
+    assert_eq!(said("buses = { radio = { slider = \"loud\" } }"), at("buses.radio.slider", "M109"));
+    assert_eq!(said("buses = 3"), at("buses", "M109"));
+    assert_eq!(said("limits = { debris = { at_once = 0 } }"), at("limits.debris.at_once", "M109"));
+    assert_eq!(
+        said("states = { a = { others = { volume = 5, highs = 1 } } }"),
+        at("states.a.others.volume", "M109")
+    );
+    // a bus and a parent nobody has; a parent the game reads after its child
+    assert_eq!(said("buses = { a = { parent = \"attic\" } }"), at("buses.a.parent", "M124"));
+    let small = BaseMix::parse("[mix]\nbuses = voices, world ; two\n[bus_world]\nvolume = -3\n");
+    let ordered = |body: &str| over(&small, &MixNames::default(), body);
+    assert_eq!(ordered("buses = { a = { parent = \"b\" }, b = {} }"), at("buses.a.parent", "M124"));
+    assert!(ordered("buses = { b = {}, a = { parent = \"b\" } }").is_empty());
+    assert_eq!(
+        said("states = { a = { buses = { attic = { volume = 0 } } } }"),
+        at("states.a.buses.attic", "M124")
+    );
+    assert_eq!(
+        said("ducking = { a = { by = { \"weapons\", \"attic\" }, of = \"radio\" } }"),
+        at("ducking.a.by[1]", "M124")
+    );
+    // another mix of the module has it
+    let attic = MixNames { buses: vec![OwnBus { name: "attic".into(), parent: None }], states: Vec::new() };
+    assert!(said_with("states = { a = { buses = { attic = { volume = 0 } } } }", &attic).is_empty());
+    // the game has fifteen of its thirty-two buses itself
+    let own = |count: usize| (0..count).map(|i| format!("b{i} = {{}}, ")).collect::<String>();
+    assert!(said(&format!("buses = {{ {} }}", own(17))).is_empty());
+    assert_eq!(said(&format!("buses = {{ {} }}", own(18))), at("buses.b17", "M125"));
+    assert_eq!(said_with(&format!("buses = {{ {} }}", own(17)), &attic), at("buses.b16", "M125"));
+    let seventeen: String = (0..17).map(|i| format!("s{i} = {{ others = {{ volume = 0 }} }}, ")).collect();
+    assert_eq!(said(&format!("states = {{ {seventeen} }}")), at("states.s16", "M125"));
+    // rows the game takes nothing from
+    assert_eq!(said("buses = { radio = {} }"), at("buses.radio", "M126"));
+    assert_eq!(said("states = { a = { enter = 1 } }"), at("states.a", "M126"));
+    assert_eq!(said("states = { a = { buses = { radio = {} } } }"), at("states.a.buses.radio", "M126"));
+    assert_eq!(said("states = { a = 1 }"), at("states.a", "M126"));
+    assert_eq!(said("ducking = { a = { by = \"weapons\" } }"), at("ducking.a", "M126"));
+    assert!(said("ducking = { speech = { amount = 2 } }").is_empty());
+    assert_eq!(said("limits = { a = { types = \"monster_step\" } }"), at("limits.a", "M126"));
+    assert!(said("limits = { steps = { types = { \"monster_step\" } } }").is_empty());
+}
+
+#[test]
+fn a_bus_gets_what_is_said_of_it_and_of_all_it_belongs_to() {
+    use crate::mix::{BaseMix, Buses, From, MixNames};
+    let base = BaseMix::default();
+    assert_eq!(base.buses.len(), 15);
+    assert_eq!(
+        base.buses.iter().skip(3).map(|b| b.name.as_str()).collect::<Vec<_>>(),
+        fields::BUSES.iter().map(|(w, _)| *w).collect::<Vec<_>>()
+    );
+    assert_eq!(base.row("ducking", "talk").and_then(|r| r.say("amount")), Some("5"));
+
+    let (mix, _) = mix_of(
+        "return { sndmix = 1, buses = { world = { volume = -6 }, cave = { parent = \"world\" } }, states = {\n\
+         a = { others = { volume = 0.5, highs = 0.2 }, buses = { inner = { volume = 1 } } },\n\
+         b = { buses = { world = { volume = 0.5 }, cave = { volume = 0.5, highs = 0.5 } } },\n\
+         c = { others = { volume = 0 }, buses = { effects = { highs = 0.1 }, world = { volume = 1 } } } } }",
+    );
+    let all = Buses::new(&base, &MixNames::default(), &mix);
+    let bus = |name: &str| all.find(name).unwrap();
+    let (world, cave) = (bus("world"), bus("cave"));
+    assert!(all.0[cave].own && all.0[cave].parent == Some(world) && !all.0[world].own);
+    // a child under its parent, the roots at the top
+    let tree = all.tree();
+    let depth = |i: usize| tree.iter().find(|(b, _)| *b == i).unwrap().1;
+    assert_eq!((depth(bus("effects")), depth(world), depth(cave), depth(bus("music"))), (0, 1, 2, 0));
+    assert_eq!(tree.len(), 16);
+    assert!(
+        tree.iter().position(|(b, _)| *b == cave)
+            == tree.iter().position(|(b, _)| *b == world).map(|i| i + 1)
+    );
+
+    let level = |own: Option<f64>, here: f64, gets: f64, from: From| crate::mix::Level { own, here, gets, from };
+    assert_eq!(all.always(&mix, world), level(Some(-6.0), -6.0, -6.0, From::Own));
+    assert_eq!(all.always(&mix, cave), level(None, 0.0, -6.0, From::Parent(world)));
+    assert_eq!(all.always(&mix, bus("radio")), level(None, 0.0, 0.0, From::Nothing));
+
+    // what the game's own table says of a bus
+    let small = BaseMix::parse("[mix]\nbuses = world\n[bus_world]\nvolume = -3\n");
+    let bare = crate::SoundMix::default();
+    let few = Buses::new(&small, &MixNames::default(), &bare);
+    assert_eq!(few.always(&bare, 3), level(None, -3.0, -3.0, From::Game));
+
+    // others: every bus right under the effects the state does not name; a child has it through its parent
+    let a = mix.state("a").unwrap();
+    assert_eq!(all.in_state(a, world), (level(None, 0.5, 0.5, From::Others), level(None, 0.2, 0.2, From::Others)));
+    assert_eq!(all.in_state(a, cave).0, level(None, 1.0, 0.5, From::Parent(world)));
+    // a bus the state names keeps the highs it does not speak of
+    assert_eq!(
+        all.in_state(a, bus("inner")),
+        (level(Some(1.0), 1.0, 1.0, From::Own), level(None, 1.0, 1.0, From::Nothing))
+    );
+    assert_eq!(all.in_state(a, bus("music")).0, level(None, 1.0, 1.0, From::Nothing));
+    // its own and its parent's together
+    let b = mix.state("b").unwrap();
+    assert_eq!(all.in_state(b, cave), (level(Some(0.5), 0.5, 0.25, From::Own), level(Some(0.5), 0.5, 0.5, From::Own)));
+    assert_eq!(all.in_state(b, bus("radio")).0, level(None, 1.0, 1.0, From::Nothing));
+    // a root is named like any other
+    let c = mix.state("c").unwrap();
+    assert_eq!(all.in_state(c, world), (level(Some(1.0), 1.0, 1.0, From::Own), level(None, 1.0, 0.1, From::Parent(0))));
+    assert_eq!(all.in_state(c, bus("radio")).0, level(None, 0.0, 0.0, From::Others));
+}
+
+/// The text of a mix's file after a change of its value, as the Mixer tab writes it.
+fn edit(text: &str, change: &dyn Fn(&mut gz_luadata::Value)) -> String {
+    let ops = Arc::new(kind::ops(MediaKind::SoundMix));
+    let rel = RelPath::new("mix/a.sndmix").unwrap();
+    let mut file = gz_asset::read_text(&ops, rel, PathBuf::new(), text, &[]).unwrap();
+    let old = crate::mix::in_file_order(&file.doc);
+    let mut new = old.clone();
+    change(&mut new);
+    file.apply(&old, &new).unwrap();
+    file.doc.text().to_owned()
+}
+
+#[test]
+fn a_change_of_a_mix_touches_its_line_and_an_emptied_table_goes() {
+    use crate::mix::set;
+    use gz_luadata::Value;
+    // one value: one line, the comments kept
+    let volume = |x: f64| Some(Value::from(x));
+    assert_eq!(
+        edit(MIX, &|v| set(v, &["buses", "cave", "volume"], volume(-6.0), true)),
+        MIX.replace("volume = -3 }, -- decibels", "volume = -6 }, -- decibels")
+    );
+    // a new row goes after those that are there, so its parent stands before it
+    let more = edit(MIX, &|v| {
+        set(v, &["buses", "attic"], Some(Value::table()), true);
+        set(v, &["buses", "attic", "parent"], Some(Value::from("cave")), true);
+    });
+    let (mix, issues) = mix_of(&more);
+    assert!(issues.is_empty() && more.contains("-- the rooms below the ground"), "{more}");
+    assert_eq!(mix.buses.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["cave", "radio", "attic"]);
+    // the last key of a row of the game's takes the row, and the last row the table
+    let one = "return {\n  sndmix = 1,\n  -- quieter\n  buses = { radio = { volume = -2 } },\n}\n";
+    let none = edit(one, &|v| set(v, &["buses", "radio", "volume"], None, false));
+    assert!(!none.contains("buses") && !none.contains("radio") && none.contains("sndmix = 1"), "{none}");
+    // a bus of the module's own and a state are something while they say nothing
+    let own = edit(MIX, &|v| {
+        set(v, &["buses", "cave", "parent"], None, true);
+        set(v, &["buses", "cave", "volume"], None, true);
+        for key in ["volume", "highs"] {
+            set(v, &["states", "my_dream", "others", key], None, true);
+            set(v, &["states", "my_dream", "buses", "inner", key], None, true);
+        }
+    });
+    let (mix, issues) = mix_of(&own);
+    assert!(mix.bus("cave").is_some_and(|b| b.parent.is_none() && b.volume.is_none()), "{own}");
+    let dream = mix.state("my_dream").unwrap();
+    assert!(dream.others.is_none() && dream.buses.is_empty() && dream.enter == Some(1.5), "{own}");
+    assert_eq!(codes(&issues), ["M126"]);
+    // a key that is not there is not taken out, and makes nothing
+    assert_eq!(edit(MIX, &|v| set(v, &["states", "other", "enter"], None, true)), MIX);
+}
+
+#[test]
+fn a_sound_mix_ships_as_its_text_and_its_buses_are_the_modules() {
+    let d = Dir::new("mix");
+    d.put("mod.ltx", "[module]\nid = od\n");
+    d.put("mix/deep.sndmix", MIX);
+    d.put("s/drip.wav", wav());
+    d.put("s/drip.sndasset", "return { snd = 1, bus = \"Cave\" }\n");
+    let index = index::scan(&d.0);
+    let e = index.at("mix/deep.sndmix").unwrap();
+    assert!(e.ships() && e.source.is_none() && e.error.is_none());
+    assert_eq!(crate::publish::paths_of(e), ["gamedata\\sounds\\od\\deep.sndmix"]);
+    assert!(crate::export::files_of(e, |_| false).unwrap_err().contains("a sound mix has no file"));
+    let shipped = published(&d, &resolve::no_game());
+    let text =
+        shipped.iter().find(|(n, _)| n == "gamedata\\sounds\\od\\deep.sndmix").map(|(_, b)| b.as_slice());
+    assert_eq!(text, Some(MIX.as_bytes()));
+    // the bus the mix adds is one a sound of the module may name
+    let game = GameLists::default();
+    assert!(index.has_bus("cave") && index.mix_names("").states == ["my_dream"]);
+    assert!(index.mix_names("mix\\deep.sndmix").buses.is_empty());
+    assert!(issues_of(&d, "s/drip.sndasset", MediaKind::Sound, &index, &game).is_empty());
+    assert!(issues_of(&d, "mix/deep.sndmix", MediaKind::SoundMix, &index, &game).is_empty());
+    std::fs::remove_file(d.0.join("mix\\deep.sndmix")).unwrap();
+    let without = index::scan(&d.0);
+    assert_eq!(codes(&issues_of(&d, "s/drip.sndasset", MediaKind::Sound, &without, &game)), ["M120"]);
 }
 
 #[test]

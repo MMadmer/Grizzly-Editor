@@ -86,8 +86,8 @@
     `gamedata\spawns\editor.spawn`, the spawn Play starts the game on (a game with the module reads its spawn layer);
   - **the scenes and what lies in their folders** (`gz-levelbuild`'s `sources.rs`: the `.scene` file, its data files, its
     painted layers, its height maps): what a level is built from, read by no game and refused by the catalog;
-  - **media assets and their sources** where they lie (`*.meshasset`, `*.texasset`, `*.sndasset`, `*.sndevent` and the files
-    they name): the build publishes what they bake to instead, with the asset's text, under the game's place for the
+  - **media assets and their sources** where they lie (`*.meshasset`, `*.texasset`, `*.sndasset`, `*.sndevent`, `*.sndmix`
+    and the files they name): the build publishes what they bake to instead, with the asset's text, under the game's place for the
     asset's `name` (above, "Media assets");
   - **raw files no asset wraps** and no owner names (above, "Media assets"): left out, said in `left_out`;
   - **mod.ltx `[exclude]`** - the author's call (`gz-mod`'s `exclude.rs`, `exclude_match`): a

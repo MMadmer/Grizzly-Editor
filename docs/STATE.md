@@ -256,6 +256,11 @@ What the suites hold, beyond what their names say:
   tables; a sound event's layers, moments, fades and curves read as the game reads them, what the game would leave
   out said at its row, the text published among the sounds. How a sound follows its rule and what an event sounds
   like is the game's own suite.
+- **A module's sound mix and the Mixer** (`gz-media`'s and `gz-ui-previews`' tests, `test_previews` B): a mix read as the
+  game reads it over its own table, what every bus gets in a state and from where, the buses a mix adds taken by a
+  sound's `bus`, a move that changes one line of the file and a table that goes out when it is left empty, the shelf at
+  low and high tones, a sound played through a strip. That the game sounds the same is the game's own suite: the
+  preview plays neither the ducking, nor the limits, nor the room.
 - **One raw file, one asset** (`gz-project`'s `is_raw` tests, `gz-build`'s walk test, `gz-media`'s tests of
   `taken`, `unwrapped`, `kept_as_files`, M117 and M118, `asset.export`'s `files_of`; `test_build_contents` D,
   `test_level_design` H, `test_build_job`, `test_mod_publish`, `test_bridge`): a picture no asset wraps is no

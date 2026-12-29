@@ -64,6 +64,10 @@ fn a_kind_goes_by_its_name_its_extension_and_its_header_key() {
         assert!(event.named(word), "{word}");
     }
     assert!(!event.named("sound") && !KindOps::of(gz_project::AssetKind::Sound).named("sound_event"));
+    let mix = KindOps::of(gz_project::AssetKind::SoundMix);
+    for word in ["sound mix", "Sound Mix", "sound_mix", ".sndmix", "sndmix"] {
+        assert!(mix.named(word) && !event.named(word), "{word}");
+    }
 }
 
 fn read(text: &str) -> Result<crate::AssetFile, crate::ReadFailure> {

@@ -135,9 +135,6 @@ impl SoundAsset {
 /// The one table of the game's mix (the game's `docs/dead-air/SOUND.md`, "The mix").
 pub const MIX_FILE: &str = "configs\\dead_air_x64_sound_mix.ltx";
 
-/// The two buses that are always there: the player's volume of sounds and of music.
-const ROOT_BUSES: [&str; 2] = ["effects", "music"];
-
 /// The buses a mix table lists (`buses` of its `[mix]`), lower case, in its order.
 #[must_use]
 pub fn parse_buses(text: &str) -> Vec<String> {
@@ -162,7 +159,7 @@ pub fn parse_buses(text: &str) -> Vec<String> {
 pub fn has_bus(game: &crate::service::GameLists, bus: &str) -> bool {
     let bus = bus.trim();
     fields::value_of(fields::BUSES, bus).is_some()
-        || ROOT_BUSES.iter().any(|b| b.eq_ignore_ascii_case(bus))
+        || crate::mix::ROOTS.iter().any(|b| b.eq_ignore_ascii_case(bus))
         || game.buses.iter().any(|b| b.eq_ignore_ascii_case(bus))
 }
 
@@ -366,15 +363,35 @@ pub fn free_sounds(
     index: &crate::index::Index,
     game: &crate::service::GameLists,
 ) -> Vec<FreeSound> {
+    sounds(
+        index,
+        game,
+        |e| crate::resolve::sound(root, e.path.as_str()).is_ok_and(|(a, _, _)| !a.is_copyrighted()),
+        |key| !listed(&game.rights, key),
+    )
+}
+
+/// Every sound there is to listen to, copyrighted or not, in the order of [`free_sounds`].
+#[must_use]
+pub fn all_sounds(index: &crate::index::Index, game: &crate::service::GameLists) -> Vec<FreeSound> {
+    sounds(index, game, |_| true, |_| true)
+}
+
+/// The module's sound assets `own` takes, then the linked game's sounds `theirs` takes.
+fn sounds(
+    index: &crate::index::Index,
+    game: &crate::service::GameLists,
+    own: impl Fn(&crate::index::Entry) -> bool,
+    theirs: impl Fn(&str) -> bool,
+) -> Vec<FreeSound> {
     use gz_project::asset_kind::MediaKind;
     let mut out: Vec<FreeSound> = Vec::new();
     let mut seen = rustc_hash::FxHashSet::default();
-    let mut own: Vec<&crate::index::Entry> =
+    let mut assets: Vec<&crate::index::Entry> =
         index.of_kind(MediaKind::Sound).filter(|e| !e.excluded && e.error.is_none()).collect();
-    own.sort_by_key(|e| e.name.to_lowercase());
-    for e in own {
-        let free = crate::resolve::sound(root, e.path.as_str()).is_ok_and(|(a, _, _)| !a.is_copyrighted());
-        if free && seen.insert(e.key.clone()) {
+    assets.sort_by_key(|e| e.name.to_lowercase());
+    for e in assets {
+        if own(e) && seen.insert(e.key.clone()) {
             out.push(FreeSound { name: e.name.clone(), asset: Some(e.path.as_str().to_owned()) });
         }
     }
@@ -390,7 +407,7 @@ pub fn free_sounds(
         names.sort();
         for n in names {
             let key = read::name_key(&n);
-            if !listed(&game.rights, &key) && seen.insert(key) {
+            if theirs(&key) && seen.insert(key) {
                 out.push(FreeSound { name: n, asset: None });
             }
         }

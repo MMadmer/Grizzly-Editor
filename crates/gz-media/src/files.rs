@@ -13,8 +13,8 @@ pub fn source_extensions(kind: MediaKind) -> &'static [&'static str] {
         MediaKind::Model => &["glb", "gltf", "obj", "object", "ogf"],
         MediaKind::Texture => &["png", "jpg", "jpeg", "tga", "bmp", "dds"],
         MediaKind::Sound => &["wav", "ogg"],
-        // made of sounds that have assets of their own
-        MediaKind::SoundEvent => &[],
+        // made of sounds that have assets of their own; how the buses of all sounds are mixed
+        MediaKind::SoundEvent | MediaKind::SoundMix => &[],
     }
 }
 
@@ -82,7 +82,7 @@ pub fn game_folder(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Model => "meshes",
         MediaKind::Texture => "textures",
-        MediaKind::Sound | MediaKind::SoundEvent => "sounds",
+        MediaKind::Sound | MediaKind::SoundEvent | MediaKind::SoundMix => "sounds",
     }
 }
 

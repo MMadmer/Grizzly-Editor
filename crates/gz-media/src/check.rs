@@ -20,10 +20,13 @@
 //! | `M117` | two assets over one file (on both) |
 //! | `M118` | the `.thm` beside a texture's picture says to the game what the asset does not (warning) |
 //! | `M119` | a shader of a level's geometry on a dynamic model (warning) |
-//! | `M120` | a bus the game's mix does not have (warning) |
+//! | `M120` | a bus neither the game's mix nor a sound mix of the module has (warning) |
 //! | `M121` | a sound of a sound event nobody has (warning) |
 //! | `M122` | what the game leaves out of a sound event: a row that says too little, a layer past the eighth |
 //! | `M123` | a rule for a sound the game does not have (warning) |
+//! | `M124` | a bus of a sound mix nobody has, or a parent not written before it (warning) |
+//! | `M125` | a bus of a sound mix past the thirty-second or a state past the sixteenth |
+//! | `M126` | a row of a sound mix the game takes nothing from (warning) |
 
 use std::path::Path;
 use std::sync::Arc;
@@ -36,6 +39,7 @@ use gz_project::asset_kind::MediaKind;
 
 use crate::event::SoundEvent;
 use crate::index::Index;
+use crate::mix::SoundMix;
 use crate::model::ModelAsset;
 use crate::read::{Issue, name_key};
 use crate::resolve;
@@ -111,6 +115,7 @@ pub fn issues(
         MediaKind::Texture => TextureAsset::from_value(value).1,
         MediaKind::Sound => SoundAsset::from_value(value).1,
         MediaKind::SoundEvent => SoundEvent::from_value(value).1,
+        MediaKind::SoundMix => SoundMix::from_value(value).1,
     };
     // one name, two assets: on both
     if let Some(me) = index.at(rel).filter(|e| !e.excluded) {
@@ -384,13 +389,13 @@ pub fn issues(
                     out.push(Issue::new(resolve::UNREADABLE, Severity::Error, at, format!("{name}: {e}")));
                 }
                 out.extend(rule_issue(game, asset.rule.as_deref()));
-                out.extend(bus_issue(game, asset.bus.as_deref()));
+                out.extend(bus_issue(index, game, asset.bus.as_deref()));
                 out.extend(streamer_issues(root, index, game, &asset));
             }
         },
         MediaKind::SoundEvent => {
             let event = SoundEvent::from_value(value).0;
-            out.extend(bus_issue(game, event.bus.as_deref()));
+            out.extend(bus_issue(index, game, event.bus.as_deref()));
             for (path, name) in event.sounds {
                 if crate::sound::mark(root, index, game, &name) == crate::sound::Mark::Missing {
                     out.push(warn(
@@ -402,6 +407,9 @@ pub fn issues(
                     ));
                 }
             }
+        }
+        MediaKind::SoundMix => {
+            out.extend(SoundMix::from_value(value).0.laid_over(&game.mix, &index.mix_names(rel)));
         }
     }
     out
@@ -501,11 +509,11 @@ fn texture_facts(
     Ok(TextureFacts { asset: t.asset, as_is: false })
 }
 
-/// The problem of a `bus` the mix does not have (`M120`), at the key. A warning: a module may bring
-/// a bus of its own, and the game goes on without one it does not find.
-fn bus_issue(game: &GameLists, bus: Option<&str>) -> Option<Issue> {
+/// The problem of a `bus` neither the game's mix nor a sound mix of the module has (`M120`), at the
+/// key. A warning: another module may bring it, and the game goes on without one it does not find.
+fn bus_issue(index: &Index, game: &GameLists, bus: Option<&str>) -> Option<Issue> {
     let bus = bus?;
-    (!crate::sound::has_bus(game, bus)).then(|| {
+    (!crate::sound::has_bus(game, bus) && !index.has_bus(bus)).then(|| {
         let known: Vec<&str> = crate::fields::BUSES.iter().map(|(w, _)| *w).collect();
         Issue::new(
             NO_BUS,
@@ -576,7 +584,10 @@ pub async fn check(ed: Arc<Editor>, file: Arc<AssetFile>, kind: MediaKind) -> Ve
     let game = media.game_lists(&ed).await;
     let root = media.root().to_path_buf();
     let rel = file.path.as_str().to_owned();
-    let value = file.doc.value();
+    let value = match kind {
+        MediaKind::SoundMix => crate::mix::in_file_order(&file.doc),
+        _ => file.doc.value(),
+    };
     let models = crate::GameModels::reader(&ed, &root);
     let found = ed.exec.io(move || issues(&root, &rel, kind, &value, &index, &game, &models)).await;
     let mut seen: Vec<(String, Vec<Seg>, String)> = Vec::new();
