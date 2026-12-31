@@ -84,7 +84,8 @@ and the editor already edits it without losing a byte it does not change.
    quest and an order name it plainly and reach the module's own first), a global variable, a playlist, a
    screen. The checks are warnings, never refusals - a module built before them keeps working, and its author
    clears them in the project: `I434` a section an item makes, `N001` a section of a config or a patch, `N002` a
-   string id, `N003` a dialog, specific character, profile, info portion or article id (of an XML file, or what a
+   string id (but a string of a family whose ids the game composes, `ls_tip_<number>` and the lines of the living
+   world), `N003` a dialog, specific character, profile, info portion or article id (of an XML file, or what a
    `patch\*.xmlp` puts into one), `N004` new files (a warning per folder),
    `S227` a story id, `S229` the name of a level of the module's own, `W064` an info portion, `mod.mode_name` a
    mode, `W409` a console command. `N004` is said with the manifest (`asset.check` of `mod.ltx`) and by a build,

@@ -28,6 +28,17 @@ pub const FILE: &str = "N004";
 pub const STAGE_TEXT: &str = "Checking the names the module's files write";
 pub const STAGE_FILES: &str = "Checking the names of the module's files";
 
+/// The families of strings whose ids the game composes itself: a tip of the loading screen by its
+/// number, a line of the living world by what happened, who says it and the number of its wording.
+/// A module that adds to one can name its string no other way.
+const FAMILIES: [&str; 3] = ["ls_tip_", "st_da_x64_life_", "st_dead_air_x64_life_"];
+
+fn of_family(id: &str) -> bool {
+    FAMILIES
+        .iter()
+        .any(|f| id.len() > f.len() && id.get(..f.len()).is_some_and(|head| head.eq_ignore_ascii_case(f)))
+}
+
 /// What the game has, as the checks ask it. Each answer is the linked game's, never the project's:
 /// a name the module itself made is new.
 pub trait GameNames: Send + Sync {
@@ -346,7 +357,7 @@ fn ids_in(
     let part = text.get(from..to).unwrap_or("");
     if virt.starts_with("configs\\text\\") {
         for (id, start, len, _) in ids_of(part, &["string"]) {
-            if is_own(&id, module) || game.string(&id) || game.other_module(&id) {
+            if is_own(&id, module) || game.string(&id) || of_family(&id) || game.other_module(&id) {
                 continue;
             }
             let p = Problem::warning(
@@ -703,6 +714,9 @@ mod tests {
         let p = xml_names("od", "configs\\text\\eng\\st_od.xml", st, &Game);
         assert_eq!(codes(&p), [("N002", Some(4))]);
         assert_eq!(p[0].column, Some(15));
+        // a family of the game's: it composes the ids, so an addition is named as they are
+        let st = "<string_table>\n<string id=\"ls_tip_201\"/>\n<string id=\"st_dead_air_x64_life_air_wounded_army_2\"/>\n<string id=\"ls_tips\"/>\n</string_table>\n";
+        assert_eq!(codes(&xml_names("od", "configs\\text\\eng\\st_od.xml", st, &Game)), [("N002", Some(4))]);
         let dialogs = "<game_dialogs>\n<dialog id=\"talk_1\">\n</dialog>\n<dialog id=\"od_talk\"/>\n<specific_character id=\"trader_x\" team=\"a\">\n</game_dialogs>\n";
         let p = xml_names("od", "configs\\gameplay\\dialogs_od.xml", dialogs, &Game);
         assert_eq!(codes(&p), [("N003", Some(2)), ("N003", Some(5))]);
