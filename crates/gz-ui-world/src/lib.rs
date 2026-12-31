@@ -66,6 +66,7 @@ pub mod lists;
 pub mod local;
 pub mod picker;
 pub mod portraits;
+mod texts;
 mod view_cmd;
 pub mod world;
 
@@ -233,7 +234,7 @@ mod i18n_tests {
             ("I417", "'qa_bread' has no use scene in configs\\items\\items\\animations_settings.ltx: there is nothing to start from".into()),
             ("I418", "'inv_name' names the string id 'st_qa', which neither the game nor the project has".into()),
             ("I419", "'anm_idle' names the motion 'idle_qa', which the item's HUD model does not have".into()),
-            ("I420", "the eng text of 'name' has characters the game's code page (cp1251) lacks: the player reads '?' there".into()),
+            ("I420", "the eng text of 'name' has characters windows-1251 lacks: the player reads '?' there".into()),
             ("I420", "'qa_key' has characters the game's code page (cp1251) lacks: the game reads '?' there".into()),
             ("I421", "the icon picture lies outside the project: ../qa.png".into()),
             ("I421", "the icon picture is not there: qa.png (beside the asset)".into()),
@@ -278,6 +279,13 @@ mod i18n_tests {
             ("I432", "'loot' is no key of an item, and the game does not read it: who carries an item is the loot table's to say: a loot table (.lootasset) with a drop of the item".into()),
             ("I432", "'craft' is no key of an item, and the game does not read it: what makes an item is a recipe's to say: a recipes file (.recipeasset) with a recipe that makes the item".into()),
             ("I432", "'lists' is no key of an item, and the game does not read it: a line of another config is not an item's to say: a use scene's own keys are scene.set, anything else is a patch (.ltxp)".into()),
+            ("I412", "'holds_count' is \"0\": it takes a whole number of items, from 1".into()),
+            ("I412", "'holds_weight' is \"x\": it takes a weight in kilograms above 0, or is left out where there is no limit".into()),
+            ("I412", "'holds_size' is \"2\": it takes the cells of the largest item, its width and its height: 2, 3".into()),
+            ("I412", "'holds_worn' is \"x\": it takes true or false".into()),
+            ("I435", "'holds' names the container itself, which never lies in itself".into()),
+            ("I435", "'holds' names 'qa_nothing': that is no kind of items, no item and no word an item gives itself with 'stored_as'".into()),
+            ("I435", "'holds_count' does nothing: the item has no 'holds', and without it it is no container".into()),
             ("I433", "[wpn_qa] is the item of items/qa.itemasset: what changes it is written there, in its own file".into()),
             // a trader, a loot table, recipes: what the Economy tab shows of their check
             ("I400", "a trader file returns one table".into()),

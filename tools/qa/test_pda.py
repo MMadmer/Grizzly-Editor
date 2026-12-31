@@ -137,7 +137,7 @@ def run_tab(project: str, fixture: str, shots: str | None) -> None:
           and p.get("zoom") == "fit", "H open: the pda tab is up with Source, Details on Problems, fit", json.dumps(p)[:300])
     # an opener answers the frames it owed, not the state before them (docs/UI_DESIGN.md, section 7)
     check(200 <= panes.get("details_width", 0) <= 480 and 100 <= panes.get("source_height", 0) <= 400
-          and p.get("device_gap", -1) >= 15.0 and p.get("screen_edges"), "H the opener's answer is the frame it opened: panes, gap, edges",
+          and p.get("device_gap", -1) >= 15.0 and "screen_edges" in p, "H the opener's answer is the frame it opened: panes, gap, edges",
           json.dumps({k: p.get(k) for k in ("panes", "device_gap", "screen_edges")}))
     shot(shots, "pda_tab_both")
     p = cmd("pda.preview", action="state")
@@ -166,10 +166,9 @@ def run_tab(project: str, fixture: str, shots: str | None) -> None:
         p = cmd("pda.preview", action="aspect", aspect=aspect)
         check(15.0 <= p.get("device_gap", -1) <= 64.0, "H " + aspect + " fit keeps the device clear of the canvas' edges",
               str(p.get("device_gap")))
-        # the device's art runs past the game's screen: the edges that crop it are drawn - its bottom on every aspect
+        # the device of 1.7.0 lies inside the game's screen, which crops no side of it
         edges = p.get("screen_edges", [])
-        check("bottom" in edges and (aspect == "16:9" or len(edges) == 4), "H " + aspect + " the screen's edge is drawn where it crops the device",
-              json.dumps(edges))
+        check(not edges, "H " + aspect + " no edge of the screen is drawn across the device", json.dumps(edges))
         shot(shots, "pda_tab_fit_" + aspect.replace(":", "x"))
     cmd("pda.preview", action="aspect", aspect="4:3")
 

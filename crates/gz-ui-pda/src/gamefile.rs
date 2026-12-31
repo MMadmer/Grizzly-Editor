@@ -305,6 +305,20 @@ pub struct XmlNode {
     pub texture: String,
     /// The texture tag's `a`; 255 when it has none or there is no texture tag.
     pub alpha: u32,
+    /// The look of the interface's theme that draws it: its `shape`, the `style` of its `<shape>`.
+    pub look: String,
+}
+
+impl XmlNode {
+    /// What draws the node takes the place of what did: a look or a texture. A node that names
+    /// neither leaves it.
+    fn dress(self, texture: &mut String, look: &mut String) {
+        if !self.look.is_empty() {
+            (*look, *texture) = (self.look, String::new());
+        } else if !self.texture.is_empty() {
+            (*look, *texture) = (String::new(), self.texture);
+        }
+    }
 }
 
 /// The node `<name ...>` of an XML text (comments already stripped): its rectangle and texture.
@@ -329,11 +343,19 @@ pub fn xml_node(text: &str, name: &str, tex_name: Option<&str>) -> Option<XmlNod
     let y = atof(&tag_attr(tag, "y"));
     let rect = FRect::new(x, y, x + atof(&tag_attr(tag, "width")), y + atof(&tag_attr(tag, "height")));
     let tex_open = format!("<{}", tex_name.unwrap_or("texture"));
-    let close_tag = find_from(text, &format!("</{name}"), gt);
+    // a tag closed in itself holds nothing
+    let end = if tag.ends_with('/') { Some(gt) } else { find_from(text, &format!("</{name}"), gt) };
+    let inside = |pat: &str| find_from(text, pat, gt).filter(|&t| end.is_none_or(|c| t < c));
+    let mut look = tag_attr(tag, "shape");
+    if look.is_empty()
+        && let Some(s) = inside("<shape")
+        && let Some(sgt) = find_from(text, ">", s)
+    {
+        look = tag_attr(text.get(s..sgt).unwrap_or(""), "style");
+    }
     let mut texture = String::new();
     let mut alpha = 255;
-    if let Some(t) = find_from(text, &tex_open, gt)
-        && close_tag.is_none_or(|c| t < c)
+    if let Some(t) = inside(&tex_open)
         && let Some(tgt) = find_from(text, ">", t)
         && let Some(tend) = find_from(text, "<", tgt + 1)
     {
@@ -341,11 +363,37 @@ pub fn xml_node(text: &str, name: &str, tex_name: Option<&str>) -> Option<XmlNod
         let a = tag_attr(text.get(t..tgt).unwrap_or(""), "a");
         alpha = if a.is_empty() { 255 } else { u32::try_from(atoi(&a)).unwrap_or(0) };
     }
-    Some(XmlNode { rect, texture, alpha })
+    Some(XmlNode { rect, texture, alpha, look })
 }
 
-/// One aspect of the device: the PDA's art, its screen (where the noise lies and the layout is
-/// drawn) and the close button, in the game's 1024 x 768 units.
+/// The tabs of the device: the `<button>`s of its `<tab>`, each by its id.
+fn device_tabs(text: &str) -> Vec<DeviceTab> {
+    let Some(strip) = xml_node(text, "tab", None) else { return Vec::new() };
+    let Some(open) = text.find("<tab ") else { return Vec::new() };
+    let end = find_from(text, "</tab>", open).unwrap_or(text.len());
+    let mut out = Vec::new();
+    let mut from = open;
+    while let Some(at) = find_from(text, "<button ", from).filter(|&at| at < end) {
+        let gt = find_from(text, ">", at).unwrap_or(end);
+        let tag = text.get(at..gt).unwrap_or("");
+        let of = |name: &str| atof(&tag_attr(tag, name));
+        let (x, y) = (strip.rect.x1 + of("x"), strip.rect.y1 + of("y"));
+        let rect = FRect::new(x, y, x + of("width"), y + of("height"));
+        out.push(DeviceTab { id: tag_attr(tag, "id"), rect });
+        from = gt;
+    }
+    out
+}
+
+/// A tab of the device: the section of the game it opens, and where it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeviceTab {
+    pub id: String,
+    pub rect: FRect,
+}
+
+/// One aspect of the device: the PDA's art, its screen (where the noise lies) and the close
+/// button, in the game's 1024 x 768 units, each drawn by a texture or by a look of the theme.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeviceSide {
     pub bg: FRect,
@@ -354,8 +402,18 @@ pub struct DeviceSide {
     pub bg_tex: String,
     pub noise_tex: String,
     pub close_tex: String,
+    pub bg_look: String,
+    pub noise_look: String,
+    pub close_look: String,
     pub noise_alpha: u32,
+    /// Where a layout behind a tab of its own lies.
+    pub page: Option<FRect>,
+    pub tabs: Vec<DeviceTab>,
 }
+
+/// How much wider than high the glass of a layout that takes all of it may be, in the units of a
+/// 4:3 screen: the game centres the canvas in a wider one.
+const GLASS_WIDTH: f32 = 1.52;
 
 /// The device on both aspects: `[0]` is 4:3 (`pda.xml`), `[1]` 16:9 (`pda_16.xml`).
 #[derive(Clone, Debug, PartialEq)]
@@ -373,7 +431,12 @@ impl Default for Device {
             bg_tex: "ui_inGame2_pda_texture".to_owned(),
             noise_tex: "ui_pda2_noice".to_owned(),
             close_tex: "ui_inGame2_pda_offline_e".to_owned(),
+            bg_look: String::new(),
+            noise_look: String::new(),
+            close_look: String::new(),
             noise_alpha: 70,
+            page: None,
+            tabs: Vec::new(),
         };
         Self {
             sides: [
@@ -399,23 +462,38 @@ impl Device {
         let xml = strip_comments(raw);
         if let Some(n) = xml_node(&xml, "background_static", None) {
             side.bg = n.rect;
-            if !n.texture.is_empty() {
-                side.bg_tex = n.texture;
-            }
+            n.dress(&mut side.bg_tex, &mut side.bg_look);
         }
         if let Some(n) = xml_node(&xml, "noice_static", None) {
             side.noise = n.rect;
-            if !n.texture.is_empty() {
-                side.noise_tex = n.texture;
-            }
             side.noise_alpha = n.alpha;
+            n.dress(&mut side.noise_tex, &mut side.noise_look);
         }
         if let Some(n) = xml_node(&xml, "close_button", Some("texture_e")) {
             side.close = n.rect;
-            if !n.texture.is_empty() {
-                side.close_tex = n.texture;
-            }
+            n.dress(&mut side.close_tex, &mut side.close_look);
         }
+        // the page of a module is placed from the corner of the glass
+        side.page = xml_node(&xml, "module_page", None).map(|n| {
+            let (r, at) = (n.rect, side.bg);
+            FRect::new(at.x1 + r.x1, at.y1 + r.y1, at.x1 + r.x2, at.y1 + r.y2)
+        });
+        side.tabs = device_tabs(&xml);
+    }
+
+    /// Where a layout lies: over the whole glass, or - `tab`: it is one page of the PDA, behind a
+    /// tab of its own - under the tabs.
+    #[must_use]
+    pub fn screen(&self, wide: bool, tab: bool) -> FRect {
+        let d = self.side(wide);
+        let glass = d.noise;
+        if tab {
+            let below = d.tabs.iter().map(|t| t.rect.y2).fold(glass.y1, f32::max);
+            return d.page.unwrap_or(FRect { y1: below, ..glass });
+        }
+        let most = glass.height() * GLASS_WIDTH * if wide { 0.75 } else { 1.0 };
+        let cut = ((glass.width() - most) * 0.5).max(0.0);
+        FRect { x1: glass.x1 + cut, x2: glass.x2 - cut, ..glass }
     }
 
     #[must_use]

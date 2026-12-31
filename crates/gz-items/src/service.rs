@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use gz_base::text::CodePage;
 use gz_base::{RelPath, Rev, RevCounter};
 use gz_editor::{CmdError, Editor, Executors};
+use gz_game::language::Pages;
 use gz_game::{Bundled, GameLink, Provenance};
 use gz_ltx::{Ltx, config_key};
 use gz_mod::ManifestService;
@@ -372,27 +374,26 @@ impl Items {
             Ok(m) => Some(m.index().await),
             Err(_) => None,
         };
+        let pages = gz_game::Languages::pages(editor).await;
         let rev = snapshot
             .as_ref()
             .map_or(Rev::ZERO, |(_, r)| *r)
             .mix(roster.stamp)
+            .mix(pages.rev())
             .mix(media.as_ref().map_or(Rev::ZERO, |m| m.stamp));
         if let Some(l) = self.lookups.peek_at(&(), rev) {
             return l;
         }
         let Some((files, _)) = snapshot else {
-            let unlinked = GameLookups { root: self.root.clone(), ..GameLookups::default() };
+            let unlinked = GameLookups { root: self.root.clone(), pages, ..GameLookups::default() };
             return self.lookups.fresh(&(), rev, move || unlinked).await;
         };
         // the tables are shared; the set of their ids is made once, by the query below
         let mut tables = Vec::new();
         if let Some(link) = &link {
             let lang = link.language().await.unwrap_or_else(|_| "rus".into());
-            let mut langs = vec!["rus".to_owned(), "eng".to_owned()];
-            if !langs.contains(&lang) {
-                langs.push(lang);
-            }
-            for l in langs {
+            let own = gz_game::Languages::of_texts(editor);
+            for l in gz_game::language::with_others(own.into_iter().chain([lang])) {
                 if let Ok(t) = link.strings(&l).await {
                     tables.push(t);
                 }
@@ -435,6 +436,7 @@ impl Items {
                     communities,
                     ranks,
                     module_atlas,
+                    pages,
                     motions: OnceMap::default(),
                     sizes: OnceMap::default(),
                 }
@@ -774,6 +776,8 @@ pub struct GameLookups {
     ranks: Vec<String>,
     /// The module's own atlas, when its items make one.
     module_atlas: Option<String>,
+    /// What the texts of a language are in the game.
+    pages: Pages,
     motions: OnceMap<Option<Vec<String>>>,
     sizes: OnceMap<Option<(u32, u32)>>,
 }
@@ -869,6 +873,10 @@ impl crate::names::GameNames for GameNamesOf {
 
     fn part(&self, name: &str) -> bool {
         crate::parts::part_known(&self.catalog.catalog, name)
+    }
+
+    fn container_word(&self, word: &str) -> bool {
+        crate::containers::word_known(&self.composition.ltx, word)
     }
 }
 
@@ -966,5 +974,9 @@ impl Lookups for GameLookups {
 
     fn picture(&self, path: &Path) -> Result<(u32, u32), String> {
         crate::atlas::picture_size(path)
+    }
+
+    fn page(&self, language: &str) -> CodePage {
+        self.pages.page(language)
     }
 }

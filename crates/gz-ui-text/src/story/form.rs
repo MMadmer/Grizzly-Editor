@@ -500,9 +500,10 @@ impl Form<'_> {
     /// What is said in every language: a field for each wording.
     fn texts(&mut self, ui: &mut Ui, v: &Value, path: &[Seg]) {
         let mut all = edit::languages(&self.seen.story);
-        for (name, _) in v.fields() {
-            if edit::is_language(name) && !all.contains(&name.to_string()) {
-                all.push(name.to_string());
+        let said = v.fields().iter().map(|(name, _)| name.to_string());
+        for name in self.known.languages.iter().cloned().chain(said) {
+            if edit::is_language(&name) && !all.contains(&name) {
+                all.push(name);
             }
         }
         for language in all {

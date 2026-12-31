@@ -52,7 +52,8 @@ notes to the next author and never shown. The dialog draws headings, list items 
 indented), quotes and paragraphs, with emphasis and a link's address set aside; any other line is shown as text. So a
 later release may write its notes in any shape, and every editor since this one shows them.
 
-The text of a release, the way this repository writes it (any other shape still reads):
+The text of a release is written before the release, in `docs/releases/<version>.md`, and goes into it as it stands
+there. The way this repository writes it (any other shape still reads):
 
 ```markdown
 # English
@@ -132,7 +133,7 @@ An editor without `update-manifest.txt` beside its programs is a development bui
   declared size, no encrypted entry, nothing packed other than stored or deflated. Otherwise, or when the server
   answers a ranged request with `200`, or when the delta is 90 % of the archive or more, the client takes the whole
   archive (resumed by range where the server allows) and unpacks the same files out of it.
-- A found update is a chip in the status bar ("Update 0.7.1") and, at startup, one toast. Never a modal. The chip
+- A found update is a chip in the status bar ("Update 0.8.0") and, at startup, one toast. Never a modal. The chip
   opens the Update dialog: installed version, new version, download size, the notes, **Download and Install** /
   **Later**. Later dismisses the toast until the next start; the chip stays.
 
@@ -179,7 +180,7 @@ it. Windows lets a running program's file be renamed, which is all this needs.
    before the process ends; a failure there is said by the next start, and the installation is then what it was.
    `update.apply` runs the transaction inside the command, so a failure is its answer and the editor runs on.
 6. The first start of the new version (`-updated`, or a journal marked complete) deletes `.update\`, off the UI
-   thread, and shows one toast: "Updated to 0.7.1" with **What's New** (the notes).
+   thread, and shows one toast: "Updated to 0.8.0" with **What's New** (the notes).
 
 A folder the editor cannot write (probed when the check finds an update) gets no download: the dialog says so and
 offers the release page.

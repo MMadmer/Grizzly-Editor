@@ -2,7 +2,7 @@
 # by Inno Setup into Grizzly-Editor-<version>-Setup.exe beside the archive. `Build.ps1 -Package` runs it after
 # tools/rust/package.py; the archive is the portable edition and the installer installs exactly its files.
 #
-#   pwsh -NoProfile -File tools\rust\installer.ps1 -Version 0.7.0 -Archive Bin\x64\Package\Grizzly-Editor-0.7.0.zip -Out Bin\x64\Package
+#   pwsh -NoProfile -File tools\rust\installer.ps1 -Version 0.8.0 -Archive Bin\x64\Package\Grizzly-Editor-0.8.0.zip -Out Bin\x64\Package
 #
 # The compiler is Inno Setup 6.7.3, the official installer pinned by its SHA-256 and its signature, installed once
 # into Intermediate\inno for the current user. The stage goes when the installer is made.

@@ -4,7 +4,8 @@ What is proven and how, what no run has proven, and the decisions the contracts 
 the documents `CLAUDE.md` lists; this file is the editor's memory beside them. A decision that becomes a rule moves
 into its contract and leaves this file.
 
-Version 0.7.0. Nothing of it is published: no release of the editor exists, and none is made without the author.
+Version 0.8.0, not published: the last public release is 0.7.0 (GitHub `MMadmer/Grizzly-Editor`), and a release is made
+on the author's word alone. What 0.8.0 says of itself is `docs/releases/0.8.0.md`.
 
 ## 1. Proven
 
@@ -32,6 +33,12 @@ What the suites hold, beyond what their names say:
   The editor's keys (Enter's indent, Tab and Shift+Tab, Ctrl+/, Ctrl+S, completion as a word is typed and Enter
   taking it) are typed into the kit's `code` in headless frames; a 120 KB Markdown text lays out under a twentieth
   of its blocks a frame.
+- **Languages** (`test_text` H; `gz-game`'s `language` tests, `gz-fmt-xml`'s and `gz-text`'s of the encodings): Russian and
+  English first, `language.add` makes the folder, its description and the module's own tables in UTF-8 and never writes
+  over a file; a wrong line, a base nobody has and a letter the page lacks stand at their lines; a game older than 1.7.0
+  is told apart. The texts of items, characters, quests and stories are checked by the page of their language.
+- **Containers** (`test_items` K; `gz-items`' `containers` and `validate` tests): a word nobody knows, a limit that is
+  none and a key without `holds` are named in an item, a config and a patch; the form's Container group writes the keys.
 - **A story as its graph** (`test_text` G; `gz-ui-text`'s `story` tests in headless frames, `gz-characters`' tests of
   `story::graph` and `story::edit`): a `.storyasset` opens as cards, a path and a line of the text choose a card, every
   card and its form read in both languages, a problem stands at its line as the file is read again, a text that does
@@ -352,6 +359,9 @@ What the suites hold, beyond what their names say:
   English too, which need no entry); a sentence a domain crate puts together that
   no template matches stays English, and `ui.audit` names it where it is shown.
 
+- What 1.7.0 of the game brought, in a running game: a language a module made here brings, picked in the options; a
+  container made in the item form, filled and emptied; a PDA layout's looks beside the preview's picture of them. The
+  contracts are the game's (its LOCALIZATION.md, CONTAINERS.md, INTERFACE.md) and its own tests hold that side.
 - A real double click on a `.grizzly` file in Explorer: no test writes the user's file associations (the start
   writes them only for the author's own editor); the association itself is tested under a key of its own.
 - Every question a person answers: QA editors run `-nodlg`, which logs the answer, so a dialog's buttons are
@@ -361,8 +371,8 @@ What the suites hold, beyond what their names say:
 - A drag with the real mouse - from Explorer onto the Start page, a project folder or the Texture Library, a tile
   into the viewport or onto a layer of a screen: the suites land drops through `viewport.gesture` and the kit's
   zones (`simulate_drop`), never through the system's drag.
-- The editor's update against GitHub: by rule it only ever meets the mock - until the first published release
-  updates itself to the next one.
+- The editor's update against GitHub: by rule it only ever meets the mock - until an installed 0.7.0 updates itself
+  to the next public release.
 - Setup's questions answered by a person (the folder page, a downgrade, closing a running editor): the suite runs
   it silently.
 - The card's lighter on any card but this machine's (an NVIDIA RTX 3070 Laptop, on Vulkan): an AMD or Intel
@@ -516,6 +526,10 @@ What the suites hold, beyond what their names say:
   file's `library` list is a union kept at each save, pruned by Collect.
 - `GRIZZLY_GAME_SEARCH` is the QA seam of the game finder: `home` (only what this home knew), `installed:<folder>`
   (stands in for the installer's entry).
+- A language needs no list in the editor: rus and eng stand first in every form because every text of a module has
+  them, the rest are the project's folders and what a text has already, so a text in a language the module has no
+  folder for is never hidden. Adding one is a dialog and a command, not an asset kind: `language.ltx` is the game's
+  file, edited in the Text tab. The release card keeps its Russian and English pair, which is the catalog's contract.
 - Two saves of one file asked for close together (the settings, the open tabs) each write through a temporary file
   of their own, and the file ends as the last text asked for (`gz_editor::fsx::InOrder`).
 
@@ -706,6 +720,9 @@ What the suites hold, beyond what their names say:
 - The module's own config sections are indexed (`gz-mod`'s `sections.rs`), so an item, a squad or a spawn section
   the module itself brings is no "unknown" warning in a character, a quest or the start kit.
 - The model in the Characters tab is the model viewer's document embedded, not a copy of it.
+- A look of a PDA layout is drawn by its fill, border and corners alone: the material, the glow and the motion of the
+  game's interface are its shaders', and a second set of them here would lie sooner or later. The names are the
+  theme's of the linked game and of the module, so a theme of the module's own is known (`W325`).
 - The pause menu follows the main menu key by key until it says its own: `screens.set action=policy
   surface=pause` with the word `menu` takes the key away again, so a module of before reads as it did.
 - A screen set on a level with no `show` given shows on the main menu, the only surface the game stands one on; a
@@ -717,6 +734,9 @@ What the suites hold, beyond what their names say:
 
 ### Items, saves and classic mods
 
+- A container is no kind of its own: it is an item with `holds`, and the form shows the catalogue's group like any
+  other. What a container cannot take (another container by `all`, more than four one in another) is the game's to
+  refuse when a thing is put in; the editor checks words and limits, which it can know from the text alone.
 - An item's composition is the game's code ported, and where the two differed the editor's check lied; each
   difference found - the order of a module's files, what a merge makes a section's own, heirs by name - is now
   one rule with a test on the editor's side and a line of the game's document.
@@ -758,8 +778,9 @@ What the suites hold, beyond what their names say:
   and what a trader pays and asks for it. Both are lines of the game's shared price lists, patched in the open
   (`.ltxp`); a typed place for them would need the game to resolve a trader's price sections when its config is
   read, which the patch machinery does not do today.
-- The Economy tab's item picker offers the module's own items beside the game's (the roster's new items); the
-  Characters tab's picker still lists the game's and the module's config sections only.
+- Every pick list of items (a kit, a stock, a recipe, the mode's start kit) offers the module's own items after the
+  game's (the roster's new items, `gz-ui-world`'s `lists.rs`), and so does the Items tab's chooser where a key or a
+  base names an item; New Item and Change a Game Item list the game's.
 
 ### The updater
 

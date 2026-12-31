@@ -1278,7 +1278,8 @@ fn a_bus_gets_what_is_said_of_it_and_of_all_it_belongs_to() {
             == tree.iter().position(|(b, _)| *b == world).map(|i| i + 1)
     );
 
-    let level = |own: Option<f64>, here: f64, gets: f64, from: From| crate::mix::Level { own, here, gets, from };
+    let level =
+        |own: Option<f64>, here: f64, gets: f64, from: From| crate::mix::Level { own, here, gets, from };
     assert_eq!(all.always(&mix, world), level(Some(-6.0), -6.0, -6.0, From::Own));
     assert_eq!(all.always(&mix, cave), level(None, 0.0, -6.0, From::Parent(world)));
     assert_eq!(all.always(&mix, bus("radio")), level(None, 0.0, 0.0, From::Nothing));
@@ -1291,7 +1292,10 @@ fn a_bus_gets_what_is_said_of_it_and_of_all_it_belongs_to() {
 
     // others: every bus right under the effects the state does not name; a child has it through its parent
     let a = mix.state("a").unwrap();
-    assert_eq!(all.in_state(a, world), (level(None, 0.5, 0.5, From::Others), level(None, 0.2, 0.2, From::Others)));
+    assert_eq!(
+        all.in_state(a, world),
+        (level(None, 0.5, 0.5, From::Others), level(None, 0.2, 0.2, From::Others))
+    );
     assert_eq!(all.in_state(a, cave).0, level(None, 1.0, 0.5, From::Parent(world)));
     // a bus the state names keeps the highs it does not speak of
     assert_eq!(
@@ -1301,11 +1305,17 @@ fn a_bus_gets_what_is_said_of_it_and_of_all_it_belongs_to() {
     assert_eq!(all.in_state(a, bus("music")).0, level(None, 1.0, 1.0, From::Nothing));
     // its own and its parent's together
     let b = mix.state("b").unwrap();
-    assert_eq!(all.in_state(b, cave), (level(Some(0.5), 0.5, 0.25, From::Own), level(Some(0.5), 0.5, 0.5, From::Own)));
+    assert_eq!(
+        all.in_state(b, cave),
+        (level(Some(0.5), 0.5, 0.25, From::Own), level(Some(0.5), 0.5, 0.5, From::Own))
+    );
     assert_eq!(all.in_state(b, bus("radio")).0, level(None, 1.0, 1.0, From::Nothing));
     // a root is named like any other
     let c = mix.state("c").unwrap();
-    assert_eq!(all.in_state(c, world), (level(Some(1.0), 1.0, 1.0, From::Own), level(None, 1.0, 0.1, From::Parent(0))));
+    assert_eq!(
+        all.in_state(c, world),
+        (level(Some(1.0), 1.0, 1.0, From::Own), level(None, 1.0, 0.1, From::Parent(0)))
+    );
     assert_eq!(all.in_state(c, bus("radio")).0, level(None, 0.0, 0.0, From::Others));
 }
 

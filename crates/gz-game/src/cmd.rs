@@ -25,7 +25,9 @@ pub fn install(editor: &Arc<Editor>) {
         spawn_roster(&ed).await.iter().map(|s| s.section.to_string()).collect()
     });
     // the project file is a kind of asset: asset.check and asset.reference know it
-    gz_asset::Kinds::of(editor).add(crate::project_kind::kind());
+    let kinds = gz_asset::Kinds::of(editor);
+    kinds.add(crate::project_kind::kind());
+    kinds.add_text_check("languages", &["ltx", "xml"], crate::language::text_check);
     let ed = editor.clone();
     editor.exec.spawn(async move {
         let machine = Machine::of(&ed);
@@ -64,6 +66,7 @@ pub fn register(reg: &mut Registry) {
         .example("type=item_section query=medkit limit=10"),
         game_lookup,
     );
+    crate::language_cmd::register(reg);
 }
 
 fn refuse(message: impl Into<String>) -> CmdError {

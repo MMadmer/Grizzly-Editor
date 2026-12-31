@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use gz_base::text::CodePage;
 use gz_base::{Rev, Severity};
 use gz_ltx::{Dialect, Ltx, ParsedFile, parse_file};
 use gz_luadata::{LuaDoc, Value};
@@ -127,6 +128,9 @@ impl Lookups for Game {
     }
     fn picture(&self, path: &Path) -> Result<(u32, u32), String> {
         crate::atlas::picture_size(path)
+    }
+    fn page(&self, language: &str) -> CodePage {
+        gz_game::Language::of_folder(language).page
     }
 }
 
@@ -433,6 +437,38 @@ fn a_part_and_a_seat_of_an_item_that_are_not_there_are_said() {
             ("I412", "sections[0].set.object_parts".to_owned()),
         ]
     );
+}
+
+#[test]
+fn a_container_is_said_what_the_game_does_not_take() {
+    let r = roster(&[
+        (
+            "a.itemasset",
+            "return { item = 1, section = \"od_a\", base = \"wpn_ak74\", set = { holds = { \"artefact\", \"od_jar\", \"glow\", \"od_a\" }, holds_count = 0, holds_size = { 2, 3 }, holds_look = \"od_none\" } }",
+        ),
+        (
+            "b.itemasset",
+            "return { item = 1, section = \"od_b\", base = \"wpn_ak74\", set = { holds_count = 2, stored_as = \"od_jar\" } }",
+        ),
+    ]);
+    let of = |file: &str| -> Vec<(&str, String)> {
+        let i = r.find(file).unwrap();
+        issues_of(&r, i, &Catalog::parse(CATALOG), &NoGame, Path::new("D:\\nowhere"))
+            .iter()
+            .filter(|x| x.message.contains("'holds"))
+            .map(|x| (x.code, gz_luadata::path::show(&x.path)))
+            .collect()
+    };
+    assert_eq!(
+        of("a.itemasset"),
+        [
+            ("I435", "set.holds".to_owned()),
+            ("I435", "set.holds".to_owned()),
+            ("I412", "set.holds_count".to_owned()),
+            ("I417", "set.holds_look".to_owned()),
+        ]
+    );
+    assert_eq!(of("b.itemasset"), [("I435", "set.holds_count".to_owned())]);
 }
 
 #[test]

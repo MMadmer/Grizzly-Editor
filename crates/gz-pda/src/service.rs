@@ -1,8 +1,9 @@
 //! What the PDA area keeps while a project is open: the game's reader, the layouts it read (a
-//! `Query` keyed by the text, the reader's revision and the inputs), the textures W320 asks
-//! about - and the project-side operations every surface shares: the layouts of the project,
+//! `Query` keyed by the text, the reader's revision and the inputs), the textures W320 and the
+//! looks W325 ask about - and the project-side operations every surface shares: the layouts of the project,
 //! `[pda] layout`, the build's question.
 
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +24,7 @@ use crate::layout::Layout;
 use crate::read::{
     BUNDLED_READER, GAME_READER, ReadError, Reader, base_name, evaluate, is_pda_path, template,
 };
+use crate::theme::Theme;
 
 /// The bundled texture description of Refined's PDA sheet, for a game without it.
 const BUNDLED_SHEET: &str = "configs\\pda\\ui_xms_pda.xml";
@@ -85,6 +87,34 @@ fn load_reader(files: Option<&GameFiles>, bundled: &Path) -> Result<Arc<Reader>,
     }
 }
 
+/// `ui_theme.xml` and every `ui_theme_<name>.xml`, by the file's name in small letters.
+fn is_theme_file(name: &str) -> bool {
+    name == "ui_theme.xml" || (name.starts_with("ui_theme_") && name.ends_with(".xml"))
+}
+
+/// The theme's files in the order the game reads them - the names say it - with the project's in
+/// place of the game's of the same name. Blocking.
+fn read_theme(game: &GameFiles, project: &Path) -> Theme {
+    let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for file in game.find("configs\\ui", "xml") {
+        if is_theme_file(file.name())
+            && let Ok(bytes) = game.read(file.path)
+        {
+            files.insert(file.name().to_owned(), bytes);
+        }
+    }
+    for entry in std::fs::read_dir(project).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if is_theme_file(&name)
+            && let Ok(bytes) = std::fs::read(entry.path())
+        {
+            files.insert(name, bytes);
+        }
+    }
+    let texts: Vec<String> = files.values().map(|b| gz_fmt_xml::decode(b).into_owned()).collect();
+    Theme::read(&texts)
+}
+
 /// A file of the project as the editor's Lua reader reads it: at most 16 MB, a UTF-8 BOM cut.
 pub fn read_text(path: &Path) -> Result<String, String> {
     let meta = std::fs::metadata(path).map_err(|_| "cannot open file".to_owned())?;
@@ -126,6 +156,7 @@ pub struct PdaService {
     reader: Query<(), Result<Arc<Reader>, String>>,
     layouts: Query<(SmolStr, SmolStr), Result<Arc<Layout>, ReadError>>,
     textures: Query<(), Arc<KnownTextures>>,
+    theme: Query<(), Arc<Theme>>,
 }
 
 impl PdaService {
@@ -144,6 +175,7 @@ impl PdaService {
             reader: Query::new(editor.exec.clone()),
             layouts: Query::new(editor.exec.clone()),
             textures: Query::new(editor.exec.clone()),
+            theme: Query::new(editor.exec.clone()),
         })
     }
 
@@ -151,6 +183,7 @@ impl PdaService {
     pub fn drop_reader(&self) {
         self.reader.clear();
         self.textures.clear();
+        self.theme.clear();
     }
 
     /// The game's reader: the linked game's copy, the bundled one without it.
@@ -193,13 +226,15 @@ impl PdaService {
                 });
             }
         };
+        let languages = gz_game::Languages::order(editor, lang).await;
         let key = (SmolStr::new(chunk), SmolStr::new(lang));
-        let rev = Rev(reader.script.rev()).mix(Rev(text_hash(&text)));
+        let rev =
+            Rev(reader.script.rev()).mix(Rev(text_hash(&text))).mix(Rev(text_hash(&languages.join(" "))));
         let host = self.host.clone();
-        let (c, l) = (chunk.to_owned(), lang.to_owned());
+        let c = chunk.to_owned();
         let value = self
             .layouts
-            .fresh(&key, rev, move || evaluate(&host, &reader, &text, &c, &l).map(Arc::new))
+            .fresh(&key, rev, move || evaluate(&host, &reader, &text, &c, &languages).map(Arc::new))
             .await;
         value.as_ref().clone()
     }
@@ -272,6 +307,34 @@ impl PdaService {
             }
         }
         self.exec.io(move || seen.into_iter().filter(|t| !known.knows(t)).collect()).await
+    }
+
+    /// The theme of the interface as the module's player has it: the linked game's files and the
+    /// project's. `None` without a game or with one that has no theme.
+    pub async fn theme(&self, editor: &Editor, session: &ProjectSession) -> Option<Arc<Theme>> {
+        let (files, game_rev) = GameLink::of(editor).ok()?.snapshot().await.ok()?;
+        let project = session.services.get::<Project>()?;
+        let rev = game_rev.mix(project.tree.rev());
+        let own = session.root.join("gamedata").join("configs").join("ui");
+        let read = self.theme.fresh(&(), rev, move || Arc::new(read_theme(&files, &own))).await;
+        Some(read.as_ref().clone()).filter(|t| !t.is_empty())
+    }
+
+    /// The looks a layout names that the theme does not have (W325); nothing without a theme.
+    pub async fn missing_looks(
+        &self,
+        editor: &Editor,
+        session: &ProjectSession,
+        layout: &Layout,
+    ) -> Vec<String> {
+        let Some(theme) = self.theme(editor, session).await else { return Vec::new() };
+        let mut out: Vec<String> = Vec::new();
+        for it in &layout.items {
+            if !it.look.is_empty() && theme.look(&it.look).is_none() && !out.contains(&it.look) {
+                out.push(it.look.clone());
+            }
+        }
+        out
     }
 
     /// The `.pdaasset` files of the project the build ships, project-relative with `\`, sorted.
@@ -401,6 +464,9 @@ pub async fn validate_for_build(editor: &Arc<Editor>, session: &Arc<ProjectSessi
             false,
             format!("{rel} W320: texture '{t}' is neither in the linked game nor in the project"),
         ));
+    }
+    for look in service.missing_looks(editor, session, &layout).await {
+        out.push(line(false, format!("{rel} W325: there is no look '{look}' in the interface's theme")));
     }
     out
 }

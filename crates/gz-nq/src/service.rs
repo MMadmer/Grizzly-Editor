@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 use gz_base::{Origin, Problem, RelPath, Rev, RevCounter};
 use gz_editor::{CmdError, DirtyDoc, DirtySource, Editor, Executors, Log, ProjectSession};
+use gz_game::language::Pages;
 use gz_game::{Bundled, GameLink};
 use gz_mod::ManifestService;
 use gz_project::{AssetKind, EntryKind, FileTree, Filter, Project};
@@ -194,6 +195,8 @@ pub struct ValidateEnv {
     pub index: Arc<IndexSnapshot>,
     /// The sections the module itself brings.
     pub own_sections: Arc<gz_mod::SectionSet>,
+    /// What the texts of a language are in the game.
+    pub pages: Pages,
     /// The fingerprint of all of it.
     pub rev: Rev,
 }
@@ -216,6 +219,7 @@ impl ValidateEnv {
             module: &self.module,
             playlists: &self.playlists,
             own_sections: Some(&self.own_sections),
+            pages: Some(&self.pages),
         };
         validate::run(g, &self.catalog, &ctx)
     }
@@ -755,6 +759,7 @@ impl NqService {
         let level = self.scene_lookup().and_then(|s| s.level());
         let index = self.index(editor, overlay).await;
         let own_sections = gz_mod::own_sections(editor).await;
+        let pages = gz_game::Languages::pages(editor).await;
         let rev = Rev(u64::from(catalog.generation))
             .mix(Rev(own_sections.generation()))
             .mix(self.project.game_rev())
@@ -763,6 +768,7 @@ impl NqService {
             .mix(crev)
             .mix(grev)
             .mix(prev)
+            .mix(pages.rev())
             .mix(Rev(index.fingerprint));
         Arc::new(ValidateEnv {
             catalog,
@@ -775,6 +781,7 @@ impl NqService {
             level,
             index,
             own_sections,
+            pages,
             rev,
         })
     }

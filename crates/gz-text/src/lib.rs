@@ -1,8 +1,8 @@
 //! The project's text files that are no assets (docs/ARCHITECTURE.md section 5, "A text file that
 //! is no asset"; docs/UI_DESIGN.md "Text"): scripts, configs and patches, XML, Markdown, JSON.
 //!
-//! - [`file`] - a file's bytes as text and back: its encoding (UTF-8 with or without a BOM, or
-//!   Windows-1251) and its line endings kept, a line nobody touched keeping its own ending
+//! - [`file`] - a file's bytes as text and back: its encoding (UTF-8 with or without a BOM,
+//!   Windows-1251, -1250 or -1252) and its line endings kept, a line nobody touched keeping its own ending
 //!   ([`TextFile`], [`decode`], [`TextFile::encode`]); what is text at all ([`is_text_name`],
 //!   [`sniff`], [`MAX_BYTES`]).
 //! - [`merge`] - lines: the difference of two texts and the three-way merge a tab with unsaved

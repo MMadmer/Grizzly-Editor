@@ -78,6 +78,8 @@ pub struct DocData {
     pub pickers: Option<Arc<Pickers>>,
     pub caps: Option<Arc<ItemCaps>>,
     pub characters: Arc<[CharacterBrief]>,
+    /// The languages the texts of the module are in.
+    pub languages: Arc<[String]>,
     /// The module's globals, `name = default` as written.
     pub globals: Vec<(String, String)>,
     pub globals_rev: Rev,
@@ -230,6 +232,7 @@ async fn fetch(ed: &Arc<Editor>, doc: &Arc<DocHandle>) -> Option<DocData> {
         pickers: Some(pickers),
         caps,
         characters,
+        languages: gz_game::Languages::of_texts(ed).into(),
         globals,
         globals_rev,
         module,

@@ -3,7 +3,8 @@
 
   K  the kind: file.create kind=item, asset.kinds and asset.reference kind=item know it, asset.check passes a good
      file and names the problem of each one an author is likely to make (no base, both a base and an edit, an unknown
-     base, a value of the wrong type, a value no config can carry, an icon picture that is not there)
+     base, a value of the wrong type, a value no config can carry, an icon picture that is not there, a word of a
+     container nobody knows)
   L  items.list and items.info answer every item: file, kind, section, family, what each key resolves to
   T  the tab through items.view: it opens, lists the items under New and Changes, selects one; the form of a change of
      a weapon and of a new consumable carries the catalog's groups and rows (key, title, type, value, where it comes
@@ -68,6 +69,7 @@ BAD = {
     "unknown base": ("return { item = 1, base = \"qa_nothing_at_all\" }\n", "I408"),
     "wrong type": ("return { item = 1, edit = \"bread\", set = { inv_weight = \"heavy\" } }\n", "I412"),
     "value no config can carry": ("return { item = 1, edit = \"bread\", set = { cost = { a = 1 } } }\n", "I427"),
+    "container's word": ("return { item = 1, base = \"bread\", set = { holds = { \"food\", \"qa_nothing\" } } }\n", "I435"),
     "missing picture": ("return { item = 1, edit = \"bread\", icon = \"icons/qa_nowhere.png\" }\n", "I421"),
 }
 SIZES = ((1707, 912, 1.5), (1280, 720, 1.0))

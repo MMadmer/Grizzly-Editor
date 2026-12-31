@@ -16,6 +16,9 @@ What it proves:
   E  script.lookup finds a declaration of the project's scripts and completes a prefix
   G  a story opens as its graph: a card for the beginning and every line, a line of the text and a path choose a
      card, the graph follows the file, a text that does not read says so, the check's problems stand at their lines
+  H  the languages: language.list has Russian and English first; language.add makes a folder with its description and
+     the module's own tables in UTF-8, a second time writes nothing; a base nobody has and a letter the page of the
+     language lacks are problems at their lines; Add Language offers what is not there yet
   F  Play in a project without a scene builds the module into Play's root and starts a new game (dry run)
 
 The suite makes its own project in its temp folder - a module that changes the game and has no scene, with the files
@@ -300,6 +303,44 @@ def phase_g(project: str, shots: str | None) -> None:
           qa.short(view().get("graph")))
 
 
+def phase_h(project: str, shots: str | None) -> None:
+    said = cmd("language.list")
+    names = [one.get("language") for one in said.get("languages", [])]
+    check(names[:2] == ["rus", "eng"] and said.get("total") == len(names), "H language.list has Russian and English first",
+          qa.short(said))
+    if not said.get("supported"):
+        old = cmd("language.add", language="pol")
+        check(old.get("code") == "refused" and "1.7.0" in str(old.get("error")),
+              "H a game older than 1.7.0 takes no language of a module, and language.add says so", qa.short(old))
+        return
+    # a folder no game has, so that the language is the module's alone
+    texts = "gamedata/configs/text/"
+    table = '<?xml version="1.0" encoding="windows-1251"?>\n<string_table>\n<string id="qa_a"><text>Сталкер</text></string>\n</string_table>\n'
+    write_bytes(project, texts + "rus/st_qa.xml", table.encode("cp1251"))
+    made = cmd("language.add", language="qalang", name="Qa", code="pl", code_page="1250", base="rus", copy=True)
+    files = sorted(made.get("files", []))
+    check(files == [texts + "qalang/language.ltx", texts + "qalang/st_qa.xml"],
+          "H language.add writes the description and the module's own table", qa.short(made))
+    copied = read_bytes(project, texts + "qalang/st_qa.xml").decode("utf-8")
+    check('encoding="utf-8"' in copied and "Сталкер" in copied, "H the table is a copy in UTF-8", copied[:200])
+    again = cmd("language.add", language="qalang", base="rus", copy=True)
+    check(again.get("code") == "refused" and "nothing to write" in str(again.get("error")),
+          "H what is there already is the author's and stays", qa.short(again))
+    lacks = cmd("asset.check", path=texts + "qalang/st_qa.xml")
+    found = [p.get("line") for p in lacks.get("problems", []) if p.get("code") == "T042"]
+    check(found == [3], "H a letter the page of the language lacks is a problem at its line", qa.short(lacks))
+    write_bytes(project, texts + "qalang/language.ltx", b"[language]\r\nname = Qa\r\nbase = nobody\r\n")
+    wrong = qa.until(lambda: [p for p in cmd("asset.check", path=texts + "qalang/language.ltx").get("problems", [])
+                              if p.get("code") == "T041"], 20)
+    check(wrong and wrong[0].get("line") == 3, "H a base nobody has is a problem at its line", qa.short(wrong or {}))
+    opened = cmd("ui.dialog", action="open", id="add_language")
+    listed = qa.until(lambda: "add_language" in [d.get("id") for d in cmd("ui.list").get("dialogs", [])], 10)
+    check(opened.get("ok") and listed, "H Add Language opens", qa.short(opened))
+    if shots:
+        qa.shot(shots, "text_add_language")
+    cmd("ui.dialog", action="close", id="add_language")
+
+
 def run(ctx: qa.Run) -> None:
     shots = ctx.shots
     project = os.path.join(ctx.work, "QaText")
@@ -318,7 +359,7 @@ def run(ctx: qa.Run) -> None:
         if game:
             link = cmd("game.link", path=game, scope="project")
             check(link.get("ok") and link.get("valid"), "the copy is linked to the author's game", qa.short(link))
-        qa.run_phases({"A": phase_a, "B": phase_b, "C": phase_c, "D": phase_d, "E": phase_e, "F": phase_f, "G": phase_g},
+        qa.run_phases({"A": phase_a, "B": phase_b, "C": phase_c, "D": phase_d, "E": phase_e, "F": phase_f, "G": phase_g, "H": phase_h},
                       ctx.only, {}, project, shots)
         qa.stalls()
     finally:

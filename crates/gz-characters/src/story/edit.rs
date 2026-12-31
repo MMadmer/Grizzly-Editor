@@ -239,7 +239,7 @@ pub fn first_of(cast: &[String]) -> Option<&String> {
 /// Whether a key of a line is a language.
 #[must_use]
 pub fn is_language(key: &str) -> bool {
-    // (`who`, `off` and `met` have three letters too)
+    // (`to`, `who`, `off` and `met` are as short)
     super::validate::is_language(key) && !ORDER.contains(&key)
 }
 

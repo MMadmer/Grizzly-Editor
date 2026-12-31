@@ -7,6 +7,14 @@
 const SIGNATURE: [u8; 4] = 0xFEEF_04BDu32.to_le_bytes();
 const STRUCT_VERSION: u32 = 0x0001_0000;
 
+/// Whether a version (`1.7.0`) is `least` or a later one; a part that is no number is 0.
+#[must_use]
+pub fn at_least(version: &str, least: (u32, u32, u32)) -> bool {
+    let mut parts = version.trim().split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let mut next = || parts.next().unwrap_or(0);
+    (next(), next(), next()) >= least
+}
+
 fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
     let b = bytes.get(at..at + 4)?;
     Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
@@ -233,6 +241,12 @@ mod tests {
 
     fn utf16(s: &str) -> Vec<u8> {
         s.encode_utf16().flat_map(u16::to_le_bytes).collect()
+    }
+
+    #[test]
+    fn versions_compare_by_their_numbers() {
+        assert!(at_least("1.7.0", (1, 7, 0)) && at_least("1.10", (1, 7, 0)) && at_least("2.0.0", (1, 7, 0)));
+        assert!(!at_least("1.6.8", (1, 7, 0)) && !at_least("", (1, 7, 0)));
     }
 
     #[test]

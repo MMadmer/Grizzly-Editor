@@ -118,7 +118,7 @@ Of a story, of a line and of a stir, 60 conditions at most: `hour = { 20, 4 }`, 
 
 | Field | Takes | Left out | Means |
 |---|---|---|---|
-| `rus`, `eng`, ... | a text, or a list of 32 at most | the text of another language | What is said, by the three letters of the language; of a list one is drawn. |
+| `rus`, `eng`, ... | a text, or a list of 32 at most | the text of the language that stands in for this one, else of any other | What is said, by the folder of the language (two or three letters); of a list one is drawn. |
 | `who` | somebody of the cast | the first | Who says it. |
 | `to` | somebody of the cast | - | Whom he answers. |
 | `after` | a span, or from and to | `{ "1m", "10m" }` | How long after the line before. |

@@ -10,7 +10,7 @@ fn bundled_reader() -> Reader {
 }
 
 fn read(text: &str) -> Result<Layout, ReadError> {
-    evaluate(&LuaHost::default(), &bundled_reader(), text, "app", "rus")
+    evaluate(&LuaHost::default(), &bundled_reader(), text, "app", &["rus".to_owned()])
 }
 
 const NOW: Clock = Clock { hour: 9, minute: 5, day: 3, month: 11 };
@@ -42,6 +42,18 @@ fn the_bundled_reader_evaluates_the_template() {
 }
 
 #[test]
+fn a_text_is_of_the_first_language_it_has() {
+    let text = "return { pda = 1, id = \"app\", title = { ger = \"d\", rus = \"r\", eng = \"e\" }, pages = { { id = \"home\", widgets = {} } } }";
+    let title = |languages: &[&str]| {
+        let languages: Vec<String> = languages.iter().map(|&l| l.to_owned()).collect();
+        evaluate(&LuaHost::default(), &bundled_reader(), text, "app", &languages).unwrap().title
+    };
+    assert_eq!(title(&["pol", "eng", "rus"]), "e");
+    assert_eq!(title(&["ukr", "rus", "eng"]), "r");
+    assert_eq!(title(&["ger"]), "d");
+}
+
+#[test]
 fn a_text_that_does_not_parse_has_its_line() {
     let e = read("return {\n  pda = 1,\n  id = \n}").unwrap_err();
     assert_eq!(e.line, 4);
@@ -58,6 +70,33 @@ fn coded_problems_come_from_the_reader() {
     assert!(codes.contains(&"E302"), "{codes:?}");
     assert!(codes.contains(&"E303"), "{codes:?}");
     assert_eq!(l.errors as usize, l.problems.iter().filter(|p| p.is_error()).count());
+}
+
+#[test]
+fn a_layout_names_looks_and_its_tab() {
+    let text = "return { pda = 1, id = \"a\", tab = { rus = \"R\", eng = \"E\" }, start = \"s\", pages = {\n\
+                { id = \"s\", title = \"S\", stock = \"eptTasks\" },\n\
+                { id = \"p\", title = \"P\", widgets = {\n\
+                { kind = \"rect\", x = 0, y = 0, w = 9, h = 9, look = \"card\" },\n\
+                { kind = \"button\", x = 0, y = 0, w = 9, h = 9, look = \"tab\", text = \"T\", page = \"p\" },\n\
+                { kind = \"list\", x = 0, y = 0, w = 99, h = 99, row_h = 9, row_look = \"row\",\n\
+                  rows = { { t = \"1\" } }, item = { { kind = \"text\", x = 0, y = 0, w = 9, h = 9, text = \"{t}\" } } }\n\
+                } } } }";
+    let l = read(text).unwrap();
+    assert_eq!(l.tab, "R");
+    let looks: Vec<(&str, &str)> = l
+        .items
+        .iter()
+        .filter(|it| !it.look.is_empty())
+        .map(|it| (it.kind.as_str(), it.look.as_str()))
+        .collect();
+    assert_eq!(looks, [("rect", "card"), ("button", "tab"), ("row", "row")]);
+    // a look brings its colours: the item has none of its own
+    assert!(l.items.iter().any(|it| it.look == "card" && it.color == 0));
+    assert!(l.items.iter().any(|it| it.look == "tab" && !it.has_text_color));
+    // beside the game's pages the first one is the layout's
+    assert_eq!(l.start, "p");
+    assert!(l.problems.iter().any(|p| p.code == "E309"), "{:?}", l.problems);
 }
 
 #[test]

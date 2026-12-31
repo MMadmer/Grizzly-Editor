@@ -15,6 +15,7 @@ gz-base.workspace = true
 gz-editor.workspace = true
 gz-query.workspace = true
 gz-luadata.workspace = true
+gz-game.workspace = true
 gz-mod.workspace = true
 gz-nq.workspace = true
 gz-ui.workspace = true

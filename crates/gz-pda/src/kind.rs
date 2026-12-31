@@ -48,22 +48,22 @@ pub fn reader_path(path: &str) -> Vec<Seg> {
     out
 }
 
-/// The texture a W320 names, as the document writes it: where it stands.
-fn texture_path(doc: &gz_luadata::LuaDoc, name: &str) -> Vec<Seg> {
-    fn find(v: &gz_luadata::Value, name: &str, at: &mut Vec<Seg>) -> bool {
+/// The first text of the document `is` takes, by its key and itself: where it stands.
+fn text_path(doc: &gz_luadata::LuaDoc, is: &dyn Fn(&str, &str) -> bool) -> Vec<Seg> {
+    fn find(v: &gz_luadata::Value, key: &str, is: &dyn Fn(&str, &str) -> bool, at: &mut Vec<Seg>) -> bool {
         match v {
-            gz_luadata::Value::String(s) => s.eq_ignore_ascii_case(name),
+            gz_luadata::Value::String(s) => is(key, s),
             gz_luadata::Value::Table(t) => {
                 for (i, x) in t.arr.iter().enumerate() {
                     at.push(Seg::Index(i));
-                    if find(x, name, at) {
+                    if find(x, "", is, at) {
                         return true;
                     }
                     at.pop();
                 }
                 for (k, x) in &t.fields {
                     at.push(Seg::Key(k.clone()));
-                    if find(x, name, at) {
+                    if find(x, k, is, at) {
                         return true;
                     }
                     at.pop();
@@ -74,7 +74,7 @@ fn texture_path(doc: &gz_luadata::LuaDoc, name: &str) -> Vec<Seg> {
         }
     }
     let mut at = Vec::new();
-    if find(&doc.value(), name, &mut at) { at } else { Vec::new() }
+    if find(&doc.value(), "", is, &mut at) { at } else { Vec::new() }
 }
 
 fn check(ed: Arc<Editor>, file: Arc<AssetFile>) -> BoxFuture<'static, Vec<Problem>> {
@@ -108,7 +108,7 @@ fn check(ed: Arc<Editor>, file: Arc<AssetFile>) -> BoxFuture<'static, Vec<Proble
             })
             .collect();
         for t in service.missing_textures(&ed, &session, &layout).await {
-            let at = texture_path(file.place_doc(), &t);
+            let at = text_path(file.place_doc(), &|_, text| text.eq_ignore_ascii_case(&t));
             out.push(file.place(
                 Problem::warning(
                     "W320",
@@ -116,6 +116,12 @@ fn check(ed: Arc<Editor>, file: Arc<AssetFile>) -> BoxFuture<'static, Vec<Proble
                 ),
                 &at,
             ));
+        }
+        for look in service.missing_looks(&ed, &session, &layout).await {
+            let names = |key: &str, text: &str| matches!(key, "look" | "row_look") && text == look;
+            let at = text_path(file.place_doc(), &names);
+            let said = format!("there is no look '{look}' in the interface's theme");
+            out.push(file.place(Problem::warning("W325", said), &at));
         }
         if let Ok(m) = ManifestService::of_session(&ed, &session).await {
             let used = m.snapshot().manifest().map(|x| x.pda_layout.clone()).unwrap_or_default();

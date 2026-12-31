@@ -6,7 +6,8 @@
 //! - [`Document::parse`] (`&str`) -> [`Document`]: an immutable tree. It never fails: a defect
 //!   the game's files are full of - stray text, an unclosed or stray tag, a duplicate
 //!   attribute, a bad entity - is an [`XmlWarning`] in [`Document::warnings`] and reading goes
-//!   on. [`decode`] turns the bytes of a file into text by its declaration (UTF-8 or cp1251).
+//!   on. [`decode`] turns the bytes of a file into text by its declaration
+//!   ([`declared_page`]; cp1251 without one), [`with_page`] writes one.
 //! - [`preprocess`]: the pre-pass - the file's lines (blank lines dropped, `\r\n` ends), each
 //!   `#include "name"` line replaced by that file, names resolved by the caller.
 //! - Navigation, from an explicit start node (there is no local-root state):
@@ -40,5 +41,5 @@ mod include;
 pub mod sheets;
 pub mod strings;
 
-pub use doc::{Document, Kind, NodeId, XmlWarning, decode};
+pub use doc::{Document, Kind, NodeId, XmlWarning, declared_page, decode, with_page};
 pub use include::preprocess;

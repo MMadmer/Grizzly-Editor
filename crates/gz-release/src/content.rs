@@ -83,6 +83,7 @@ const ALLOWED: &[&str] = &[
     "sndasset",
     "sndevent",
     "sndmix",
+    "effect",
     "ttf",
     "meshasset",
     "itemasset",

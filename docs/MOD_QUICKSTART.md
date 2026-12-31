@@ -425,10 +425,11 @@ is cleared, not left pointing at nobody. For a **section** it is off unless you
 switch it on: a section is a kind half the zone may share, and clearing it out
 is never assumed.
 
-The Characters tab shows `name` and `bio` for BOTH languages at once, one
-row each: fill `rus` and leave `eng` empty and an English install reads the
-Russian text; fill both and each install reads its own. A character that only
-has `rus` stays a plain string in the file.
+The Characters tab shows `name` and `bio` for every language of the module at
+once, one row each - Russian and English always, then the languages the module
+brings (section 5c): fill `rus` and leave `eng` empty and an English install
+reads the Russian text; fill both and each install reads its own. A character
+that only has `rus` stays a plain string in the file.
 
 Fields: `name` and `bio` are a string or a table keyed by language; `community`
 is one of the linked game's - the tab offers them as a list, under the names
@@ -448,7 +449,7 @@ the squad section out.
 
 Problems are coded: `E…` stops a build (no name, no model, an id that is not
 `a-z0-9_`, two characters sharing an id), `W…` does not (a model the linked
-game cannot find, text cp1251 cannot carry, `W114` - a community the linked
+game cannot find, text the code page of its language cannot carry, `W114` - a community the linked
 game does not list: the engine refuses a character of a community it does not
 know, so this one is only safe when the module brings that community itself;
 `W115` / `W116` / `W117` - a portrait, a dialog or a kit item neither the linked
@@ -565,6 +566,41 @@ changes and what its readers may do. The game picks people who fit, and the play
 answer a call. A module adds stories, changes one of the game's (`edit = "<name>"` with the fields that differ) or
 takes one away (`off = true`). The new file is a whole call for help to start from;
 `Grizzly-Cmd.exe reference story` prints the format with every name it knows (`docs/assets/STORY.md`).
+
+## 5c. Another language
+
+Content browser → **Add → Language...** · `language.add` · the folder
+`gamedata\configs\text\<language>`
+
+From Dead Air Refined 1.7.0 on a language is a folder of texts, and a module may bring one - whole, or the texts of the
+module alone:
+
+1. Pick the language in **Add Language** (Polish, German, Ukrainian, ... or **Other...** with a folder of your own) and
+   the one that **stands in** where it has no text. **Copy the Texts** brings the module's own string tables along.
+2. The editor writes `language.ltx` (its name, code, code page and stand-in) and the tables; translate them in the Text
+   tab. A table may be in any encoding its first line states, UTF-8 included.
+3. The forms of characters, items, quests, stories and the PDA preview show a row of the language from then on.
+
+The player picks it in the options like any other. `T040`-`T045` are what `asset.check` says of these files; a linked
+game older than 1.7.0 reads no language of a module (`T043`).
+
+## 5d. Items that hold items
+
+An item with `holds` in its `set` is a container: a case for artefacts, a box for medicine, a crate for anything. In the
+Items tab the keys stand in the **Container** group; as text:
+
+```lua
+-- items\medicine_box.itemasset
+return {
+  item = 1,
+  base = "lead_box",
+  name = { rus = "Ящик для медикаментов", eng = "Medicine Box" },
+  set = { holds = "medicine", holds_count = 8, holds_weight = 4, antirad = 0 },
+}
+```
+
+What lies in it is the thing itself, with its condition, and a medicine another module adds later fits too. The words of
+`holds` and the limits are in `docs/assets/ITEM.md`, "Containers".
 
 ## 6. Quests (NQ)
 
@@ -933,6 +969,7 @@ and the module that loads first keeps it) and help text outside cp1251 (`W408`) 
 | `E202 world: N rules offered to the player` | Mod → World Rules: the new-game screen has room for three *Player Decides* ticks. |
 | `E207 world: a start kit row ...` | Mod → World Rules, *Starting Kit*: every row names one item with a count of at least 1, and an item has one row. |
 | `E401`-`E406 commands: '<name>' ...` | Mod → Mod Settings, *Commands*: a name of `a-z 0-9 _` that the game does not have, declared once, calling a `<script>.<function>` your `gamedata\scripts` define. |
+| a warning `N006` / `I435`: `'holds' ...` | The build goes on, and the game leaves the word or the limit of the container out: `holds` takes `all`, a kind of items, a section, or a word some item gives itself with `stored_as`. |
 | a warning `N005` / `I412` / `I417`: `'object_parts' names the part ...`, `'seats' names the section ...` | The build goes on, and the game makes the object without that part or seat: the parts are `rolling`, `levitation`, `discharge`, `leaping`, `fragile`, `seats`, letter for letter, and every seat of the list is a section of the module or the game. |
 | `a release needs an orderable version` | Package Release only: set `version` to 1-4 numbers separated by dots (`1.2.0`). |
 | `package … is N bytes - GitHub refuses a release asset of 2 GiB and more` | Package Release only: one file is too big to ship as a GitHub asset even alone. The message names it. |

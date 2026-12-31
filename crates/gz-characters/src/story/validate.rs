@@ -115,8 +115,9 @@ fn listed(all: &[&str]) -> String {
     }
 }
 
+/// The folder of a language a story takes: two or three letters.
 pub(super) fn is_language(key: &str) -> bool {
-    key.len() == 3 && key.bytes().all(|b| b.is_ascii_lowercase())
+    matches!(key.len(), 2 | 3) && key.bytes().all(|b| b.is_ascii_lowercase())
 }
 
 struct Reader<'a> {
@@ -691,7 +692,8 @@ impl<'a> Reader<'a> {
             }
             "lines" if r.branches => r.steps(v),
             "lines" => r.say(TOGETHER, "only a line of `lines` has lines of its own"),
-            _ if is_language(key) => {
+            // a field of the story in a line is a slip, not a language of that name
+            _ if super::edit::is_language(key) => {
                 languages.push(key.to_owned());
                 r.said(key, v);
             }
@@ -714,10 +716,7 @@ impl<'a> Reader<'a> {
                 }
                 self.items(&t.arr, Self::voice);
             }
-            _ => self.say(
-                SHAPE,
-                "'voices' is a list of { as = { ... }, rus = \"...\", eng = \"...\" }",
-            ),
+            _ => self.say(SHAPE, "'voices' is a list of { as = { ... }, rus = \"...\", eng = \"...\" }"),
         }
     }
 
@@ -730,7 +729,7 @@ impl<'a> Reader<'a> {
             r.fields(t, |r, key, v| match key {
                 "as" => r.person(v, false),
                 "when" => r.when(v),
-                _ if is_language(key) => {
+                _ if super::edit::is_language(key) => {
                     languages.push(key.to_owned());
                     r.said(key, v);
                 }

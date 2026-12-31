@@ -52,6 +52,9 @@ pub trait GameNames: Send + Sync {
     fn composed_section(&self, name: &str) -> bool;
     /// Whether the game has a part of an object of that name (`crate::parts`).
     fn part(&self, name: &str) -> bool;
+    /// Whether a word of a container means something, once the module is laid over the game
+    /// (`crate::containers`).
+    fn container_word(&self, word: &str) -> bool;
 }
 
 /// A 1-based place of a byte offset of a text.
@@ -148,11 +151,35 @@ pub(crate) fn system_lines<'t>(
     is_patch: bool,
     game: &dyn GameNames,
 ) -> Vec<(usize, &'t str)> {
+    lines_into(virt, text, is_patch, &|file| in_system(file, game))
+}
+
+/// The file where the game takes the keys of a container whose section is not the module's own.
+const CONTAINERS_FILE: &str = "dead_air_x64_af_container.ltx";
+
+/// [`system_lines`] and the lines of the game's file of containers.
+pub(crate) fn container_lines<'t>(
+    virt: &str,
+    text: &'t str,
+    is_patch: bool,
+    game: &dyn GameNames,
+) -> Vec<(usize, &'t str)> {
+    lines_into(virt, text, is_patch, &|file| file == CONTAINERS_FILE || in_system(file, game))
+}
+
+fn in_system(file: &str, game: &dyn GameNames) -> bool {
+    file.strip_prefix("xms\\").is_some_and(|rest| !rest.contains('\\')) || game.in_tree(file)
+}
+
+/// The lines of a config, or of a patch, that go into a file `reaches` takes (its path under
+/// `configs`), each with its byte offset.
+fn lines_into<'t>(
+    virt: &str,
+    text: &'t str,
+    is_patch: bool,
+    reaches: &dyn Fn(&str) -> bool,
+) -> Vec<(usize, &'t str)> {
     let virt = virt.replace('/', "\\").to_ascii_lowercase();
-    let reaches = |file: &str| {
-        let flat_xms = file.strip_prefix("xms\\").is_some_and(|rest| !rest.contains('\\'));
-        flat_xms || game.in_tree(file)
-    };
     let mut out = Vec::new();
     if !is_patch && !virt.strip_prefix("configs\\").is_some_and(reaches) {
         return out;
@@ -372,6 +399,10 @@ pub fn file_names(module: &str, files: &[String], game: &dyn GameNames) -> Vec<P
         if f.starts_with("configs\\xms\\") || is_own_path(&f, module) || game.file(&f) {
             continue;
         }
+        // the game asks for this name in the folder of a language
+        if f.starts_with("configs\\text\\") && f.ends_with("\\language.ltx") {
+            continue;
+        }
         // the bump pair of a picture the game has goes with that picture, under its name
         let base = f.strip_suffix("_bump#.dds").or_else(|| f.strip_suffix("_bump.dds"));
         if base.is_some_and(|b| game.file(&format!("{b}.dds"))) {
@@ -456,6 +487,7 @@ fn text_names(
     let config = |virt: &str, is_patch: bool| {
         let mut said = config_names(module, virt, text, is_patch, game);
         said.extend(crate::parts::missing_parts(virt, text, is_patch, game));
+        said.extend(crate::containers::not_taken(virt, text, is_patch, game));
         said
     };
     // a patch is read from the module's own `patch\` folder
@@ -629,6 +661,9 @@ mod tests {
         fn part(&self, _: &str) -> bool {
             true
         }
+        fn container_word(&self, _: &str) -> bool {
+            true
+        }
     }
 
     fn codes(p: &[Problem]) -> Vec<(&str, Option<u32>)> {
@@ -696,6 +731,7 @@ mod tests {
             "scripts\\od_main.script",
             "scripts\\utils2.script",
             "configs\\xms\\balance.ltx",
+            "configs\\text\\pol\\language.ltx",
             "textures\\wpn\\ak_bump.dds",
             "textures\\wpn\\ak_bump#.dds",
         ]

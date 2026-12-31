@@ -21,7 +21,6 @@ gz-mod.workspace = true
 gz-asset.workspace = true
 gz-lua.workspace = true
 gz-fmt-xml.workspace = true
-encoding_rs.workspace = true
 futures.workspace = true
 parking_lot.workspace = true
 rustc-hash.workspace = true

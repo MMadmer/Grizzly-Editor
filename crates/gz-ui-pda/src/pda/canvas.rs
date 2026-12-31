@@ -16,12 +16,12 @@ use egui::{
     Sense, Stroke, StrokeKind, Ui, Vec2, pos2,
 };
 use gz_editor::Editor;
-use gz_pda::{Clock, Hit, ItemBox, Layout, MapSpot, Preview};
+use gz_pda::{Clock, Face, Hit, ItemBox, Layout, LookState, MapSpot, Preview, Theme};
 use gz_ui::{Font, Palette, palette};
 
 use crate::assets::{Look, PdaAssets, SheetFrom};
 use crate::bitmap::layout_text;
-use crate::gamefile::{Device, FRect, LevelMap};
+use crate::gamefile::{Device, DeviceTab, FRect, LevelMap};
 use crate::pda::{Geom, Model};
 
 /// What the game itself draws, as the layout's own colours are given (ARGB): a texture it cannot
@@ -152,7 +152,7 @@ pub fn place_device(m: &mut Model, dev: &Device, p0: Pos2, avail: Vec2, ppp: f32
         origin: pos2(floor_px(c.x + m.pan.x, ppp), floor_px(c.y + m.pan.y, ppp)),
         kx: size.x / 1024.0,
         ky: size.y / 768.0,
-        screen: dev.side(wide).noise,
+        screen: dev.screen(wide, !m.preview.layout.tab.is_empty()),
     }
 }
 
@@ -256,8 +256,28 @@ struct Draw<'a> {
     cy: f32,
     ppp: f32,
     now: Clock,
+    theme: Option<Arc<Theme>>,
     pointer: Option<Pos2>,
     hover_hint: String,
+}
+
+/// The name of a section of the game's own PDA.
+fn stock_title(stock: &str) -> gz_ui::Tx<'static> {
+    const NAMES: [(&str, &str); 9] = [
+        ("eptTasks", "Tasks and map"),
+        ("eptRanking", "Ranking"),
+        ("eptRelations", "Relations"),
+        ("eptContacts", "Contacts"),
+        ("eptLogs", "Logs"),
+        ("eptEncyclopedia", "Encyclopedia"),
+        ("eptMap", "Map"),
+        ("eptStatistics", "Statistics"),
+        ("eptFractionWar", "Faction war"),
+    ];
+    NAMES
+        .iter()
+        .find(|(k, _)| *k == stock)
+        .map_or_else(|| gz_ui::Tx::raw(stock.to_owned()), |(_, t)| gz_ui::Tx::from(*t))
 }
 
 impl Draw<'_> {
@@ -278,6 +298,63 @@ impl Draw<'_> {
             }
             Look::Loading => {}
         }
+    }
+
+    /// A look of the interface's theme in a state.
+    fn face(&self, name: &str, state: LookState) -> Option<Face> {
+        Some(self.theme.as_ref()?.look(name)?.face(state))
+    }
+
+    /// The fill and the line of a look; the material is the game's to draw.
+    fn paint_face(&self, painter: &Painter, r: Rect, face: &Face) {
+        let corners = radius(face.radius * self.g.ky);
+        if (face.fill >> 24) > 0 {
+            painter.rect_filled(r, corners, col(face.fill, 1.0));
+        }
+        if (face.line >> 24) > 0 && face.border > 0.0 {
+            let w = (face.border * self.g.ky).max(1.0 / self.ppp);
+            painter.rect_stroke(r, corners, Stroke::new(w, col(face.line, 1.0)), StrokeKind::Inside);
+        }
+    }
+
+    /// A part of the device, drawn by its texture or by a look of the theme.
+    fn part(&self, painter: &Painter, r: Rect, tex: &str, look: &str, tint: u32) {
+        if look.is_empty() {
+            self.tex(painter, tex, r, tint, 0.0);
+        } else if let Some(face) = self.face(look, LookState::Normal) {
+            self.paint_face(painter, r, &face);
+        }
+    }
+
+    /// The tabs of the device with the layout's own as the last one: the others make room for it.
+    fn tabs(&self, painter: &Painter, tabs: &[DeviceTab], words: &str) {
+        let (Some(first), Some(last)) = (tabs.first(), tabs.last()) else { return };
+        let share = tabs.len() as f32 / (tabs.len() + 1) as f32;
+        let left = first.rect.x1;
+        let step = tabs.get(1).map_or(first.rect.width(), |t| t.rect.x1 - left);
+        let one = |x: f32, state: LookState, title: gz_ui::Tx<'_>| {
+            let x = left + (x - left) * share;
+            let r = Rect::from_min_max(
+                self.g.at(x, first.rect.y1),
+                self.g.at(x + first.rect.width() * share, first.rect.y2),
+            );
+            let face = self.face("tab", state);
+            if let Some(face) = &face {
+                self.paint_face(painter, r, face);
+            }
+            let ink = face.and_then(|f| f.text).map_or(self.p.text, |c| col(c, 1.0));
+            let galley = painter.layout_no_wrap(title.text(painter.ctx()), Font::Small.id(), ink);
+            let at = r.center() - galley.size() * 0.5;
+            painter.with_clip_rect(r).galley(
+                pos2(floor_px(at.x, self.ppp), floor_px(at.y, self.ppp)),
+                galley,
+                ink,
+            );
+        };
+        for tab in tabs {
+            one(tab.rect.x1, LookState::Normal, stock_title(&tab.id));
+        }
+        one(last.rect.x1 + step, LookState::Checked, gz_ui::Tx::raw(words));
     }
 
     /// An editor's note inside the device - not game text: the editor's font, centred, wrapped.
@@ -481,6 +558,20 @@ impl Draw<'_> {
         it.color
     }
 
+    /// The state the look of an item is in.
+    fn look_state(m: &Model, i: usize) -> LookState {
+        let over = m.hovered == Some(i) && m.preview.layout.items.get(i).is_some_and(Preview::clickable);
+        if over && m.pressed == Some(i) {
+            LookState::Pushed
+        } else if m.preview.selected(i) {
+            LookState::Checked
+        } else if over {
+            LookState::Highlight
+        } else {
+            LookState::Normal
+        }
+    }
+
     /// One item and what it holds.
     fn item(
         &mut self,
@@ -502,6 +593,11 @@ impl Draw<'_> {
         let mut b = a;
         if it.kind == "row" {
             b.max.y = a.min.y + it.h * cy;
+        }
+        // the look lies under the item's own colours
+        let face = if shaped { self.face(&it.look, Self::look_state(m, i)) } else { None };
+        if let Some(face) = &face {
+            self.paint_face(painter, b, face);
         }
         if shaped {
             let c = Self::back_color(m, i);
@@ -542,7 +638,8 @@ impl Draw<'_> {
                     let pad = if it.align != 'c' { 12.0 } else { 0.0 };
                     let l = f32::max(pad, text_left);
                     let t = if stacked { h * 0.5 + 2.0 } else { 0.0 };
-                    let mut tc = it.text_color;
+                    let own = it.has_text_color.then_some(it.text_color);
+                    let mut tc = own.or(face.and_then(|f| f.text)).unwrap_or(it.text_color);
                     if sel && it.has_text_selected {
                         tc = it.text_selected;
                     } else if hov && it.has_text_hover {
@@ -591,24 +688,9 @@ impl Draw<'_> {
 
     fn stock_panel(&self, painter: &Painter, r: Rect, stock: &str) {
         painter.rect_filled(r, CornerRadius::ZERO, self.p.raised);
-        const NAMES: [(&str, &str); 9] = [
-            ("eptTasks", "Tasks and map"),
-            ("eptRanking", "Ranking"),
-            ("eptRelations", "Relations"),
-            ("eptContacts", "Contacts"),
-            ("eptLogs", "Logs"),
-            ("eptEncyclopedia", "Encyclopedia"),
-            ("eptMap", "Map"),
-            ("eptStatistics", "Statistics"),
-            ("eptFractionWar", "Faction war"),
-        ];
-        let title = NAMES
-            .iter()
-            .find(|(k, _)| *k == stock)
-            .map_or_else(|| gz_ui::Tx::raw(stock.to_owned()), |(_, t)| gz_ui::Tx::from(*t));
         let note = gz_ui::tr!(
             "Stock PDA section: {title} ({stock})\nThe game shows its own screen here; the overlay stays on top.",
-            title = title,
+            title = stock_title(stock),
             stock = stock
         );
         self.note(painter, r, note);
@@ -734,16 +816,22 @@ pub fn draw_canvas(
         cy: g.cy(layout.canvas_h),
         ppp,
         now: clock_now(),
+        theme: m.theme.clone(),
         pointer: pointer.filter(|_| over),
         hover_hint: String::new(),
     };
     // the backdrop covers the device only: on 16:9 the rest of the game's screen would be cut
     d.painter.rect_filled(Rect::from_min_max(da, db), CornerRadius::ZERO, d.p.dim);
-    let bg = Rect::from_min_max(g.at(side.bg.x1, side.bg.y1), g.at(side.bg.x2, side.bg.y2));
-    d.tex(&d.painter.clone(), &side.bg_tex, bg, 0xFFFF_FFFF, 0.0);
+    let on_screen = |r: &FRect| Rect::from_min_max(g.at(r.x1, r.y1), g.at(r.x2, r.y2));
+    d.part(&d.painter, on_screen(&side.bg), &side.bg_tex, &side.bg_look, 0xFFFF_FFFF);
+    // behind a tab of its own the layout is a page of the game's PDA, which keeps its frame
+    let page = !layout.tab.is_empty();
+    if page {
+        d.tabs(&d.painter, &side.tabs, &layout.tab);
+    }
     let on_edge = d.screen_edge(dr, m.screen_edges);
 
-    let screen = Rect::from_min_max(g.at(g.screen.x1, g.screen.y1), g.at(g.screen.x2, g.screen.y2));
+    let screen = on_screen(&g.screen);
     let sp = d.clip(screen);
     if m.preview.closed {
         sp.rect_filled(screen, CornerRadius::ZERO, d.p.dim);
@@ -765,13 +853,19 @@ pub fn draw_canvas(
         }
     }
     let base = d.painter.clone();
-    if layout.noise {
-        d.tex(&base, &side.noise_tex, screen, (side.noise_alpha << 24) | 0x00FF_FFFF, 0.0);
+    if layout.noise || page {
+        let tint = (side.noise_alpha << 24) | 0x00FF_FFFF;
+        d.part(&base, on_screen(&side.noise), &side.noise_tex, &side.noise_look, tint);
     }
-    if layout.close {
-        let close =
-            Rect::from_min_max(g.at(side.close.x1, side.close.y1), g.at(side.close.x2, side.close.y2));
-        d.tex(&base, &side.close_tex, close, 0xFFFF_FFFF, 0.0);
+    if layout.close || page {
+        let close = on_screen(&side.close);
+        d.part(&base, close, &side.close_tex, &side.close_look, 0xFFFF_FFFF);
+        if let Some(face) = d.face(&side.close_look, LookState::Normal) {
+            let ink = Stroke::new(2.0 * g.ky, col(face.text.unwrap_or(0xFFFF_FFFF), 1.0));
+            let cross = close.shrink2(close.size() * 0.3);
+            base.line_segment([cross.left_top(), cross.right_bottom()], ink);
+            base.line_segment([cross.right_top(), cross.left_bottom()], ink);
+        }
     }
     if m.preview.closed {
         d.note(&base, screen, "The PDA is closed. Click to open it again.".into());

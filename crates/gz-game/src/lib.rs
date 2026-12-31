@@ -26,13 +26,17 @@
 //!   ([`spawn::sections`], [`spawn::list_path`]); [`version::exe_version`],
 //!   [`version::engine_abilities`] (what the engine says it can: Play runs it in place on that);
 //!   [`life`] (the rows and the words of the life of the world characters and terrains name).
-//! - [`register`]: `game.link`, `game.info`, `game.lookup`; [`Lookups`] - the lists other areas
-//!   serve through `game.lookup` (the quest editor's pickers).
+//! - [`language`]: the languages of the texts, the game's and the project's ([`Languages`]), a
+//!   `language.ltx` read, written and checked.
+//! - [`register`]: `game.link`, `game.info`, `game.lookup`, `language.list`, `language.add`;
+//!   [`Lookups`] - the lists other areas serve through `game.lookup` (the quest editor's pickers).
 
 #![forbid(unsafe_code)]
 
 mod cmd;
 pub mod configs;
+pub mod language;
+mod language_cmd;
 pub mod life;
 pub mod modes;
 pub mod own;
@@ -43,6 +47,7 @@ pub mod version;
 
 pub use cmd::{LookupAnswer, LookupEntry, LookupQuery, Lookups, install, register};
 pub use configs::{ConfigTree, SYSTEM_LTX};
+pub use language::{Language, Languages};
 pub use life::LifeRows;
 pub use modes::{GameMode, ModeScan};
 pub use own::{ComposedConfigs, OwnSection, OwnSections};

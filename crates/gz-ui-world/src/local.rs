@@ -121,10 +121,39 @@ pub fn local_value_combo(
     own: bool,
     words: &[String],
 ) -> Option<String> {
-    let ctx = ui.ctx().clone();
     let unknown = !shown.is_empty() && !words.iter().any(|w| w.eq_ignore_ascii_case(shown));
     let combo =
         gz_ui::Combo::new(("gz-ui-world.value_combo", salt), Tx::raw(shown)).placeholder(!own).warn(unknown);
+    let row = |w: &String| gz_ui::pick::PickItem::new(w.as_str(), Tx::raw(w.as_str()));
+    let picked = pick_a_word(ui, salt, combo, shown, || words.iter().map(row).collect());
+    picked.and_then(|i| words.get(i).cloned())
+}
+
+/// The words a list may be given beside those typed, under a field that says so with `hint`:
+/// `(word, what the row says)`. `items.view show=` puts its list up through `salt`. Returns the word
+/// picked.
+pub fn local_add_combo(
+    ui: &mut Ui,
+    salt: &str,
+    hint: Tx<'_>,
+    words: &[(String, Tx<'static>)],
+    width: f32,
+) -> Option<String> {
+    let combo = gz_ui::Combo::new(("gz-ui-world.add_combo", salt), hint).placeholder(true).width(width);
+    let row = |(w, say): &(String, Tx<'static>)| gz_ui::pick::PickItem::new(w.as_str(), say.clone());
+    let picked = pick_a_word(ui, salt, combo, "", || words.iter().map(row).collect());
+    picked.and_then(|i| words.get(i).map(|(w, _)| w.clone()))
+}
+
+/// The field of a short list of words and, while it is open, the list: its rows are made then.
+fn pick_a_word(
+    ui: &mut Ui,
+    salt: &str,
+    combo: gz_ui::Combo<'_>,
+    current: &str,
+    items: impl FnOnce() -> Vec<gz_ui::pick::PickItem>,
+) -> Option<usize> {
+    let ctx = ui.ctx().clone();
     let popup = combo.popup_id();
     let resp = combo.field(ui, egui::Popup::is_id_open(&ctx, popup));
     let asked = gz_ui::menu::take_popup_request(&ctx, salt);
@@ -139,14 +168,13 @@ pub fn local_value_combo(
     if !egui::Popup::is_id_open(&ctx, popup) {
         return None;
     }
-    let items: Vec<gz_ui::pick::PickItem> =
-        words.iter().map(|w| gz_ui::pick::PickItem::new(w.as_str(), Tx::raw(w.as_str()))).collect();
+    let items = items();
     let list = gz_ui::PickList::new(("gz-ui-world.value_pick", salt), &items)
         .without_search()
-        .current(shown)
+        .current(current)
         .width(resp.rect.width().max(gz_ui::units::em(10.0)))
         .max_height(320.0);
-    gz_ui::pick::pick_popup(&ctx, popup, resp.rect, ui.layer_id(), list).and_then(|i| words.get(i).cloned())
+    gz_ui::pick::pick_popup(&ctx, popup, resp.rect, ui.layer_id(), list)
 }
 
 /// The dot of unsaved edits at the end of a row.

@@ -401,6 +401,7 @@ fn add_menu(ui: &mut Ui, blocked: Option<&'static str>, pick: &mut Option<usize>
             Some("story") => Icon::Dialog,
             Some("sound_event") => Icon::SoundEvent,
             Some("sound_mix") => Icon::SoundMix,
+            Some(actions::LANGUAGE) => Icon::Language,
             _ => Icon::PdaInterface,
         };
         if menu_item(
@@ -424,6 +425,7 @@ fn run_add(st: &Inner, f: &Frame<'_>, i: usize) {
     }
     match ADD_ITEMS.get(i).and_then(|(_, _, kind)| *kind) {
         Some(actions::IMPORT) => actions::import_dialog(f.editor, f.browser, &st.loc.folder),
+        Some(actions::LANGUAGE) => actions::add_language(f.editor),
         Some(kind) => actions::create(f.editor, f.browser, st, kind),
         None => actions::new_folder(f.editor, f.browser, st),
     }

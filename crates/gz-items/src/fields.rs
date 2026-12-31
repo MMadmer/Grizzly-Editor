@@ -147,7 +147,7 @@ pub const TOP: &[Field] = &[
         "name",
         Ty::Text,
         "the base's (a new item); unchanged (a change)",
-        "What the player reads. The game makes the string id `<section>_name` and sets `inv_name` (over what `set` says), in `configs\\text\\<lang>\\<module>_items.xml` for `rus`, `eng` and every language an item names; a language the asset lacks falls back to `rus`. To name a string id that exists, leave `name` out and write the key itself: `set = { inv_name = \"st_wpn_ak74\" }`.",
+        "What the player reads. The game makes the string id `<section>_name` and sets `inv_name` (over what `set` says), in `configs\\text\\<lang>\\<module>_items.xml` for `rus`, `eng` and every language an item names; a language the asset lacks shows the text of the one that stands in for it (its base, `docs/ASSETS.md` section 6). To name a string id that exists, leave `name` out and write the key itself: `set = { inv_name = \"st_wpn_ak74\" }`.",
     ),
     f(
         "short_name",

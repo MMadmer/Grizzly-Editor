@@ -19,7 +19,7 @@ use egui::{Pos2, Vec2};
 use gz_base::Origin;
 use gz_editor::{DirtyDoc, DirtySource, Editor, ProjectSession, SmolStr};
 use gz_mod::ManifestService;
-use gz_pda::{Layout, PdaService, Preview, ReadError, base_name, project_relative};
+use gz_pda::{Layout, PdaService, Preview, ReadError, Theme, base_name, project_relative};
 use gz_project::{Filter, Project};
 use parking_lot::Mutex;
 
@@ -108,6 +108,8 @@ pub struct Model {
     /// Where the reader came from: `game:...` or `bundled:...`.
     pub reader_source: String,
     pub preview: Preview,
+    /// The looks a layout may name; `None` with a game that has no theme.
+    pub theme: Option<Arc<Theme>>,
     pub read_seq: u64,
 
     pub show_source: bool,
@@ -158,6 +160,7 @@ impl Model {
             read_line: 0,
             reader_source: String::new(),
             preview: Preview::new(Arc::new(Layout::default())),
+            theme: None,
             read_seq: 0,
             show_source: false,
             show_side: true,
@@ -323,12 +326,14 @@ pub async fn read(editor: &Arc<Editor>, tab: &Arc<PdaTab>, keep: bool) {
         None => service.evaluate(editor, text, &chunk, &lang).await,
     };
     let source = service.reader_source(editor).await;
+    let theme = service.theme(editor, &session).await;
     {
         let mut m = tab.m.lock();
         if m.read_seq != seq {
             return;
         }
         m.reader_source = source;
+        m.theme = theme;
         m.apply_read(res, keep);
     }
     wake(editor);

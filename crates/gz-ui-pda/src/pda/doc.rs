@@ -695,16 +695,18 @@ impl Document for PdaDoc {
         }
         tb.group(5);
         crate::screens::doc::caption(tb, &ctx, "lang_caption", "Language");
-        let mut lang_i = usize::from(lang == "eng");
+        let languages = gz_game::Languages::of_texts(&self.editor);
+        let mut lang_i = languages.iter().position(|l| *l == lang).unwrap_or(0);
+        let shown: Vec<Tx<'static>> = languages.iter().cloned().map(Tx::raw).collect();
         if tb.segmented(
             "lang",
             "Language",
             &mut lang_i,
-            &["rus", "eng"].map(Tx::raw),
+            &shown,
             "The language the texts show in: { rus = ..., eng = ... }",
             true,
         ) {
-            self.tab.m.lock().preview.lang = if lang_i == 1 { "eng" } else { "rus" }.to_owned();
+            self.tab.m.lock().preview.lang = languages.get(lang_i).cloned().unwrap_or_default();
             self.read_async();
         }
         let mut zoom_i = if zoom <= 0.0 {

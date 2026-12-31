@@ -22,6 +22,8 @@ return {
   { "Save as UTF-8", "Сохранять в UTF-8" },
   { "Save as UTF-8 with BOM", "Сохранять в UTF-8 с BOM" },
   { "Save as Windows-1251", "Сохранять в Windows-1251" },
+  { "Save as Windows-1250", "Сохранять в Windows-1250" },
+  { "Save as Windows-1252", "Сохранять в Windows-1252" },
   { "Windows Line Endings (CRLF)", "Концы строк Windows (CRLF)" },
   { "Unix Line Endings (LF)", "Концы строк Unix (LF)" },
   { "A file of the game: the editor never writes it.", "Файл игры: редактор его никогда не записывает." },

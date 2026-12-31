@@ -4,11 +4,12 @@
 
 use std::sync::Arc;
 
+use gz_game::language::Pages;
 use gz_game::{LifeRows, life};
 use gz_nq::{PickerType, Pickers};
 
 use crate::game::model_path;
-use crate::model::{Character, text_empty, text_in, text_languages, valid_id};
+use crate::model::{Character, text_empty, text_languages, text_raw, valid_id};
 
 /// The linked game's models, as validation asks about them.
 pub trait Models {
@@ -59,16 +60,13 @@ pub struct Cx<'a> {
     pub life: Option<&'a LifeRows>,
     /// The spawn sections the game makes of the module's own characters.
     pub characters: &'a [String],
+    /// The code pages the game writes the texts of each language in.
+    pub pages: Option<&'a Pages>,
 }
 
 /// Whether the module itself brings `section`.
 fn own_has(cx: &Cx<'_>, section: &str) -> bool {
     cx.own.is_some_and(|o| o.has(section))
-}
-
-/// Whether every character of a text has a cp1251 form; the first six that do not.
-fn outside_cp1251(text: &str) -> Option<String> {
-    gz_mod::text::outside_cp1251(text)
 }
 
 /// A model on a skeleton of its own - Clear Sky's Forester has no eyes and no jaw - passes every
@@ -161,16 +159,18 @@ pub fn validate(c: &Character, cx: &Cx<'_>, problems: &mut Vec<String>) {
         }
     }
 
-    // a text cp1251 cannot carry loses characters in game: the string table is cp1251
+    // a text the page of its language cannot carry loses characters in game
     let mut langs = Vec::new();
     text_languages(&c.name, &mut langs);
     // a language both texts carry is checked (and reported) twice
     text_languages(&c.bio, &mut langs);
     for lang in &langs {
-        let text = text_in(&c.name, lang) + &text_in(&c.bio, lang);
-        if let Some(bad) = outside_cp1251(&text) {
+        let text = text_raw(&c.name, lang) + &text_raw(&c.bio, lang);
+        let page = cx.pages.map_or_else(|| Pages::default().page(lang), |p| p.page(lang));
+        if let Some(bad) = page.lacks(&text) {
             problems.push(format!(
-                "W107 {place}: '{bad}' does not exist in cp1251 and will not reach the player"
+                "W107 {place}: '{bad}' does not exist in {} and will not reach the player",
+                page.name()
             ));
         }
     }

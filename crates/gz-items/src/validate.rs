@@ -7,12 +7,13 @@
 //! | `I411` | error | A key the game stops without, which the section does not get from its bases. |
 //! | `I412` | warning | A value that is no value of the key's type, or a part in `object_parts` the game does not have. |
 //! | `I413`..`I419` | warning | A model, sound, texture, particle effect, section, string id or motion nobody has. |
-//! | `I420` | warning | A text with characters the game's code page lacks. |
+//! | `I420` | warning | A text with characters the code page of its language lacks. |
 //! | `I421` | error | An icon picture that is not there, lies outside the project or is no picture. |
 //! | `I422` | warning | An icon rectangle outside its texture. |
 //! | `I426` | note | No game is linked: what only the game knows was not looked up. |
 //! | `I431` | warning | A use scene's `like` on an item that has a scene already: the game keeps the scene it has. |
 //! | `I433` | error | A row of `sections` that makes or changes the section of another item asset. |
+//! | `I435` | warning | A word of `holds` or `holds_not` that means nothing, or a key of a container on an item without `holds`. |
 //!
 //! And of a table file - a trader, a loot table, recipes ([`validate_table`]):
 //!
@@ -27,10 +28,12 @@
 
 use std::path::Path;
 
+use gz_base::text::CodePage;
 use gz_luadata::Seg;
 
 use crate::catalog::{self, Catalog, KeyType, check_value, named};
 use crate::compose::{Applied, Composition};
+use crate::containers::{self, Fault};
 use crate::model::{Changes, Icon, Issue, Item, Kind, Scene};
 use crate::parts::{self, Named};
 use crate::tables::{Rows, TableFile, trader_file};
@@ -57,6 +60,7 @@ pub const NEVER_DROPS: &str = "I430";
 pub const LIKE_IGNORED: &str = "I431";
 pub const NOT_YOURS: &str = "I433";
 pub const NOT_NAMED: &str = "I434";
+pub const NOT_HELD: &str = "I435";
 
 /// What only the linked game and the project know. Blocking to ask (a model's motions are read
 /// on first need): check on the IO pool.
@@ -85,6 +89,8 @@ pub trait Lookups: Sync {
     fn motions(&self, visual: &str) -> Option<Vec<String>>;
     /// A picture's size, or why it is none.
     fn picture(&self, path: &Path) -> Result<(u32, u32), String>;
+    /// The code page the game writes the texts of a language in.
+    fn page(&self, language: &str) -> CodePage;
 }
 
 /// No game: nothing is looked up, everything passes.
@@ -123,6 +129,9 @@ impl Lookups for NoGame {
     }
     fn picture(&self, path: &Path) -> Result<(u32, u32), String> {
         crate::atlas::picture_size(path)
+    }
+    fn page(&self, language: &str) -> CodePage {
+        gz_game::Language::of_folder(language).page
     }
 }
 
@@ -255,6 +264,60 @@ fn check_parts(out: &mut Vec<Issue>, changes: &Changes, base_path: &[Seg], comp:
     }
 }
 
+/// What a section of the item says as a container that the game does not take; a value the check of
+/// the catalog's types refused already is said once.
+fn check_containers(
+    out: &mut Vec<Issue>,
+    section: &str,
+    changes: &Changes,
+    base_path: &[Seg],
+    comp: &Composition,
+) {
+    let set = changes.set.iter().map(|(key, v)| ("set", key, v.ltx()));
+    let added = changes.add.iter().map(|(key, list)| ("add", key, list.join(", ")));
+    for (how, key, text) in set.chain(added) {
+        let mut path = base_path.to_vec();
+        path.extend([Seg::key(how), Seg::key(key)]);
+        if out.iter().any(|x| x.path == path) {
+            continue;
+        }
+        let found = containers::faults(
+            section,
+            key,
+            text.trim_matches('"'),
+            &|word| containers::word_known(&comp.ltx, word),
+            &|name| comp.ltx.section(&name.to_ascii_lowercase()).is_some(),
+        );
+        for (_, _, fault) in found {
+            let code = match fault {
+                Fault::Word(_) => NOT_HELD,
+                Fault::Value(_) => BAD_TYPE,
+                Fault::Section(_) => NO_SECTION,
+            };
+            out.push(Issue::warning(code, path.clone(), fault.message()));
+        }
+    }
+}
+
+/// `I435`: a limit of a container on a new item that is none. A module that says of its containers in
+/// the game's own files is not judged: there the game takes a section without `holds` for one.
+fn limits_nothing(out: &mut Vec<Issue>, item: &Item, main: Option<&gz_ltx::Section>, comp: &Composition) {
+    let elsewhere = comp
+        .file_patches
+        .iter()
+        .any(|p| p.file.ends_with("itms_manager.ltx") || p.file.ends_with("dead_air_x64_af_container.ltx"));
+    if item.is_abstract() || elsewhere || main.is_none_or(|s| s.get(containers::HOLDS).is_some()) {
+        return;
+    }
+    if let Some((key, _)) = item.changes.set.iter().find(|(key, _)| containers::is_containers(key)) {
+        out.push(Issue::warning(
+            NOT_HELD,
+            at(&["set", key]),
+            format!("'{key}' does nothing: the item has no 'holds', and without it it is no container"),
+        ));
+    }
+}
+
 /// `I434`: a section the item makes that is not named after the module. A section is one name
 /// for the whole game: another module that makes it too is left out, or its item is (the game keeps
 /// the first). An item's section left out is `<module>_<id>`, which is.
@@ -285,20 +348,23 @@ fn named_after_module(out: &mut Vec<Issue>, item: &Item, module: &str) {
     }
 }
 
-fn texts(out: &mut Vec<Issue>, item: &Item) {
+fn texts(out: &mut Vec<Issue>, item: &Item, cx: &Cx<'_>) {
     for (key, v) in
         [("name", &item.name), ("short_name", &item.short_name), ("description", &item.description)]
     {
         let mut langs = Vec::new();
         gz_characters::text_languages(v, &mut langs);
         for lang in langs {
-            let text = gz_characters::text_raw(v, &lang);
-            if !gz_base::text::fits_cp1251(&text) {
+            let page = cx.lookups.page(&lang);
+            if !page.fits(&gz_characters::text_raw(v, &lang)) {
                 let path = if v.is_string() { at(&[key]) } else { at(&[key, &lang]) };
                 out.push(Issue::warning(
                     CODE_PAGE,
                     path,
-                    format!("the {lang} text of '{key}' has characters the game's code page (cp1251) lacks: the player reads '?' there"),
+                    format!(
+                        "the {lang} text of '{key}' has characters {} lacks: the player reads '?' there",
+                        page.name()
+                    ),
                 ));
             }
         }
@@ -332,7 +398,7 @@ fn hud_bases(cx: &Cx<'_>, item: &Item) -> Vec<String> {
 pub fn validate(item: &Item, applied: &Applied, comp: &Composition, cx: &Cx<'_>) -> Vec<Issue> {
     let mut out = Vec::new();
     out.extend(applied.issues.iter().cloned());
-    texts(&mut out, item);
+    texts(&mut out, item, cx);
     named_after_module(&mut out, item, cx.module);
     // the keys and values go to the game through its code page too
     let mut sets: Vec<(Vec<Seg>, &Changes)> = vec![(Vec::new(), &item.changes)];
@@ -422,8 +488,14 @@ pub fn validate(item: &Item, applied: &Applied, comp: &Composition, cx: &Cx<'_>)
     };
     check_values(&mut out, &item.changes, &[], catalog::ITEM, family, comp, cx, &motions);
     check_parts(&mut out, &item.changes, &[], comp, cx);
+    check_containers(&mut out, section, &item.changes, &[], comp);
+    if item.kind() == Kind::New {
+        limits_nothing(&mut out, item, main, comp);
+    }
     for (row, s) in item.sections.iter().enumerate() {
-        check_parts(&mut out, &s.changes, &[Seg::key("sections"), Seg::Index(row)], comp, cx);
+        let place = [Seg::key("sections"), Seg::Index(row)];
+        check_parts(&mut out, &s.changes, &place, comp, cx);
+        check_containers(&mut out, &s.name, &s.changes, &place, comp);
     }
     if let Some(h) = &item.hud {
         check_values(&mut out, &h.changes, &[Seg::key("hud")], catalog::HUD, family, comp, cx, &motions);

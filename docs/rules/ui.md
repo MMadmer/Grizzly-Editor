@@ -205,9 +205,10 @@
 - **The editor is the kit's `code`** (one widget: the Text tab, the PDA tab's Source pane, a Markdown code block),
   coloured by the theme's `syntax` tokens; Markdown's preview is the kit's `markdown`, only the blocks in view
   laid out. Neither parses or lays out the whole text in a frame that could stall.
-- **A text file is written back as it was read** (`gz-text`): its encoding (UTF-8, BOM or not, or Windows-1251 -
-  what the game reads its scripts, configs and XML in) and its line endings stay, a line nobody touched keeps its
-  own ending, an unchanged file is never written, and a character Windows-1251 lacks refuses the save by line.
+- **A text file is written back as it was read** (`gz-text`): its encoding (UTF-8, BOM or not, Windows-1251 -
+  what the game reads its scripts and configs in -, or the Windows-1250 / -1252 a string table declares) and its
+  line endings stay, a line nobody touched keeps its own ending, an unchanged file is never written, and a
+  character the encoding lacks refuses the save by line.
   The tab follows the file through the project's watcher and merges a change on disk into unsaved edits line by
   line (Take Theirs for the lines both changed).
 - **Lua is read by LuaJIT's own parser** (compiled, never run): a syntax error is a problem at its line and

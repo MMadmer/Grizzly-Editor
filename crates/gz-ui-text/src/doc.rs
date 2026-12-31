@@ -1091,6 +1091,8 @@ impl Document for TextDoc {
                     (Encoding::Utf8, "Save as UTF-8"),
                     (Encoding::Utf8Bom, "Save as UTF-8 with BOM"),
                     (Encoding::Cp1251, "Save as Windows-1251"),
+                    (Encoding::Cp1250, "Save as Windows-1250"),
+                    (Encoding::Cp1252, "Save as Windows-1252"),
                 ] {
                     if gz_ui::menu_item(
                         ui,

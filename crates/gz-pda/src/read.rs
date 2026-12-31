@@ -75,10 +75,10 @@ pub fn is_pda_path(path: &str) -> bool {
     extension(path) == ".pdaasset"
 }
 
-/// Runs `text` through the game's reader. `chunk` is the file's base name
-/// (the name its messages carry), `lang` the language of the texts (`rus` when empty). A file
-/// that parses always comes back as a layout with its coded problems; one that does not is an
-/// error with its line. Blocking: run it on the CPU pool.
+/// Runs `text` through the game's reader. `chunk` is the file's base name (the name its messages
+/// carry), `languages` those a text is asked for, in their order: one alone is what a reader of
+/// before 1.7.0 takes. A file that parses always comes back as a layout with its coded problems; one
+/// that does not is an error with its line. Blocking: run it on the CPU pool.
 ///
 /// The preview's aspect and state do not enter here: the reader turns the asset into canvas
 /// units for every aspect, and the preview plays its state on top of the list
@@ -88,7 +88,7 @@ pub fn evaluate(
     reader: &Reader,
     text: &str,
     chunk: &str,
-    lang: &str,
+    languages: &[String],
 ) -> Result<Layout, ReadError> {
     // the loader the game uses for every declarative asset: a syntax error gets its line, code
     // outside strings is refused before anything runs
@@ -98,7 +98,11 @@ pub fn evaluate(
     let asset =
         Arg::Chunk(Chunk { name: name.to_owned(), text: Arc::from(gz_lua::vanilla_source(text).as_ref()) });
     let mut opts = Table::new();
-    opts.fields.push(("lang".into(), Value::String(if lang.is_empty() { "rus" } else { lang }.into())));
+    let lang = match languages {
+        [one] => Value::from(one.as_str()),
+        many => Value::from(many.iter().map(|one| Value::from(one.as_str())).collect::<Vec<_>>()),
+    };
+    opts.fields.push(("lang".into(), lang));
     // `state` and `lists` are the reader's bookkeeping for run-time rows: no data of the layout
     let answer = host
         .call_omitting(

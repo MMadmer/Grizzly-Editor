@@ -51,7 +51,8 @@ pub(crate) struct ItemsView {
     /// Takes members out of list keys, the same way.
     #[serde(default)]
     drop: Option<serde_json::Map<String, Value>>,
-    /// Sets texts: `{ "name.rus": "...", "description.eng": "..." }`; an empty text takes it away.
+    /// Sets texts, each in a language: `{ "name.rus": "...", "description.eng": "..." }`; an empty
+    /// text takes it away.
     #[serde(default)]
     text: Option<serde_json::Map<String, Value>>,
     /// Saves the edits into the item's file (after the edits of this call).
@@ -166,7 +167,7 @@ fn apply_edits(doc: &mut ItemsDoc, a: &ItemsView) -> Result<bool, CmdError> {
     for (list, adding) in [(&a.add, true), (&a.drop, false)] {
         for (key, v) in list.iter().flatten() {
             let (scope, k) = scoped(key);
-            let row = form_row(doc, scope, k);
+            let row = doc.form_row(scope, k).cloned();
             let start = row.as_ref().and_then(|r| {
                 if change { r.before.clone().or(r.resolved.clone()) } else { r.resolved.clone() }
             });
@@ -189,12 +190,17 @@ fn apply_edits(doc: &mut ItemsDoc, a: &ItemsView) -> Result<bool, CmdError> {
     }
     if let Some(texts) = &a.text {
         for (key, v) in texts {
-            let at = items::TEXTS.iter().position(|(f, l)| format!("{f}.{l}") == *key).ok_or_else(|| {
-                CmdError::invalid(format!(
-                    "text.{key}: the texts are name, short_name and description, each .rus or .eng"
-                ))
-            })?;
-            doc.texts[at] = v.as_str().unwrap_or_default().to_owned();
+            let named = key.split_once('.').and_then(|(field, lang)| {
+                let at = items::TEXTS.iter().position(|f| *f == field)?;
+                gz_game::language::is_language_key(lang).then_some((lang, at))
+            });
+            let Some((lang, at)) = named else {
+                return Err(CmdError::invalid(format!(
+                    "text.{key}: a text is name, short_name or description, then a dot and its language: \
+                     name.rus, name.eng, description.pol"
+                )));
+            };
+            doc.set_text(lang, at, v.as_str().unwrap_or_default().to_owned());
             any = true;
         }
     }
@@ -202,16 +208,6 @@ fn apply_edits(doc: &mut ItemsDoc, a: &ItemsView) -> Result<bool, CmdError> {
         doc.changed();
     }
     Ok(any)
-}
-
-fn form_row(doc: &ItemsDoc, scope: &str, key: &str) -> Option<Row> {
-    doc.form
-        .groups
-        .iter()
-        .chain(doc.form.hud.iter().flat_map(|(_, g)| g.iter()))
-        .flat_map(|g| g.rows.iter())
-        .find(|r| r.scope == scope && r.key == key)
-        .cloned()
 }
 
 fn parse_show(show: &str) -> Result<Option<Pick>, CmdError> {
@@ -374,7 +370,8 @@ pub(crate) async fn items_view(ed: Arc<Editor>, a: ItemsView, origin: Origin) ->
                     return Err(CmdError::new("refused", "no item is selected: select= names one first"));
                 }
                 if let Pick::Key { scope, key } = &pick {
-                    let row = form_row(doc, scope, key)
+                    let row = doc
+                        .form_row(scope, key)
                         .ok_or_else(|| CmdError::not_found(format!("the form has no row {key}")))?;
                     if items::list_of(&row.ty).is_none() && row.ty != gz_items::KeyType::Section {
                         // a token's words: its own list under the row
@@ -515,7 +512,11 @@ pub(crate) fn form_json(doc: &ItemsDoc) -> Value {
     let texts: serde_json::Map<String, Value> = items::TEXTS
         .iter()
         .enumerate()
-        .map(|(i, (f, l))| (format!("{f}.{l}"), json!({ "value": doc.texts[i], "game": doc.hints[i] })))
+        .flat_map(|(i, f)| doc.texts.iter().map(move |of| (i, f, of)))
+        .map(|(i, f, of)| {
+            let game = crate::texts::said(&doc.hints, &of.lang, i);
+            (format!("{f}.{}", of.lang), json!({ "value": of.texts[i], "game": game }))
+        })
         .collect();
     let icon = match &e.icon {
         Some(gz_items::Icon::Picture { file, w, h, .. }) => {

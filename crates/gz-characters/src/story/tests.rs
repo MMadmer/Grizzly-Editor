@@ -246,10 +246,18 @@ fn a_voice_of_a_line() {
     let line = |voice: &str| format!("voices = {{ {voice} }}");
     one("E130", (CALL, "", &line("{ rus = \"б\", eng = \"b\" }")), "{ rus = \"б\"");
     one("E130", (CALL, "", &line("{ as = { days = 5 } }")), "{ as = {");
-    one("E131", (CALL, "", &line("{ as = { days = 5 }, to = \"one\", eng = \"a\", rus = \"а\" }")), "to = \"one\", eng");
+    one(
+        "E131",
+        (CALL, "", &line("{ as = { days = 5 }, to = \"one\", eng = \"a\", rus = \"а\" }")),
+        "to = \"one\", eng",
+    );
     one("E132", (CALL, "", &line("{ as = { rank = \"boss\" }, eng = \"a\", rus = \"а\" }")), "rank");
     one("E130", (CALL, "", "voices = { as = { days = 5 } }"), "voices");
-    one("E135", (CALL, "", &line("{ as = { days = 5 }, eng = \"$nobody\", rus = \"а\" }")), "eng = \"$nobody");
+    one(
+        "E135",
+        (CALL, "", &line("{ as = { days = 5 }, eng = \"$nobody\", rus = \"а\" }")),
+        "eng = \"$nobody",
+    );
 }
 
 #[test]
@@ -423,6 +431,15 @@ fn what_is_not_written_the_way_it_is_read() {
 fn a_line_without_a_language_the_story_has_elsewhere() {
     let text = "return { story = 1, call = \"visit\", cast = { a = {} },\nlines = {\n{ rus = \"а\", eng = \"a\" },\n{ rus = \"б\" },\n},\nthanks = { eng = \"b\" },\n}";
     assert_eq!(faults(text), [at("W142", text, "{ rus = \"б\""), at("W142", text, "thanks")]);
+}
+
+#[test]
+fn a_language_of_two_letters_is_one() {
+    let text =
+        "return { story = 1, call = \"visit\", cast = { a = {} },\nlines = { { eng = \"a\", ua = \"б\" } } }";
+    assert_eq!(faults(text), [""; 0]);
+    // a field of the story is not a language wherever it stands
+    one("E131", (CALL, "", "on = \"kill\""), "on = ");
 }
 
 #[test]

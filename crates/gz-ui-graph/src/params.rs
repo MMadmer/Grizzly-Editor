@@ -911,21 +911,24 @@ pub fn draw_text(
     let mut ch = false;
     let target = format!("{:?}/{salt}", ui.scope_id());
     if v.is_table() {
-        let mut add_eng = false;
+        let missing = cx.data.languages.iter().find(|l| !v.has(l)).cloned();
+        let mut add = false;
         let mut single = false;
         grid(ui, role, salt, |g| {
             g.row(&row.label, &row.help, row.flags, row.depth, |ui| {
                 grid::read_only(ui, "(per language)", Clip::End)
             });
-            if !v.has("eng") && g.trailing(Icon::Plus, "Add an English text") {
-                add_eng = true;
+            if let Some(language) = &missing
+                && g.trailing(Icon::Plus, tr!("Add a text in {language}", language = language.as_str()))
+            {
+                add = true;
             }
             if g.trailing(Icon::Language, "One text for every language") {
                 single = true;
             }
         });
-        if add_eng {
-            v.set("eng", "");
+        if let Some(language) = missing.filter(|_| add) {
+            v.set(&language, "");
             ch = true;
         }
         if single {

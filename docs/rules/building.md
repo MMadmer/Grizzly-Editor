@@ -235,5 +235,6 @@
   the editor's words: `gz_base::os_reason`).
 - **A file name is one string from the disk to the screen and back**, Cyrillic or not: the editor speaks to the
   file system in UTF-16 through `std`, and to egui and its commands' callers in UTF-8; never push a path through a fixed code page.
-  The GAME stays cp1251: text it reads (string tables, captions, configs) is converted explicitly (`gz-base`'s
-  `text.rs`, `cp1251_to_utf8` / `utf8_to_cp1251`).
+  The GAME keeps one-byte pages: its configs, scripts and captions are cp1251, a text is in the page of its
+  language (`gz-game`'s `language.rs`; cp1251 for every language before 1.7.0). Both are converted explicitly
+  (`gz-base`'s `text.rs`: `CodePage`, `cp1251_to_utf8` / `utf8_to_cp1251`).

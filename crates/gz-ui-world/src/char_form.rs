@@ -17,9 +17,13 @@ use crate::lists::{Indexed, ListsView};
 use crate::local::{local_cell, local_dirty_dot, local_number_text, local_value_text};
 use crate::picker::{item_picker, list_picker, local_multi_combo, row_combo};
 use crate::portraits::{draw_portrait, local_portrait_gallery};
+use crate::texts::said;
 
 const ROLE: &str = "character";
 const LABEL_FRAC: f32 = 0.30;
+/// The texts of a character, by their places in the form's fields.
+const NAME: usize = 0;
+const BIO: usize = 1;
 /// A table row: a field and a little air.
 const TABLE_ROW: f32 = 26.0;
 /// The portrait at the head of a list row: a 22 pt face, as wide as a portrait is.
@@ -287,9 +291,10 @@ impl CharactersDoc {
         let p = palette(&ctx);
         let portrait = 64.0;
         let text_w = (width - portrait * 1.42 - 12.0 - 8.0).max(em(4.0));
-        let name = if self.name_eng.is_empty() { self.name_rus.clone() } else { self.name_eng.clone() };
+        let (rus, eng) = (said(&self.texts, "rus", NAME), said(&self.texts, "eng", NAME));
+        let name = if eng.is_empty() { rus } else { eng };
         let title = if !name.is_empty() {
-            Tx::raw(name)
+            Tx::raw(name.to_owned())
         } else if self.edit.id.is_empty() {
             Tx::from("New character")
         } else {
@@ -350,8 +355,7 @@ impl CharactersDoc {
         let mut base_changed = false;
         let mut preview = false;
         let editor = self.editor.clone();
-        let Self { edit, name_rus, name_eng, bio_rus, bio_eng, inherited, own, lists, sheets, sel, .. } =
-            self;
+        let Self { edit, texts, inherited, own, lists, sheets, sel, .. } = self;
         let own: &[String] = own;
         let lists: &ListsView = lists;
         let inherited: Option<&Character> = inherited.as_ref();
@@ -399,29 +403,41 @@ impl CharactersDoc {
                     changed = true;
                 }
             });
-            // both languages on screen at once: what a character carries is compared side by side
+            // every language on screen at once: what a character carries is compared side by side
             g.section("Name and Bio", true, None, |g| {
-                let hint = |lang: &str| inherited.map(|b| text_raw(&b.name, lang)).unwrap_or_default();
-                let (hint_rus, hint_eng) = (hint("rus"), hint("eng"));
-                if g.row("Name (rus)", "What the player reads above the NPC and in dialog.", flags(own, "name", PropFlags::NONE), 0, |ui| {
-                    gz_ui::form::row_field(ui, ("gz-ui-world.text", "character.name_rus"), name_rus, Tx::raw(hint_rus.as_str())).changed()
-                }) == Some(true)
-                {
-                    changed = true;
-                }
-                messages(g, own, "name");
-                if g.row("Name (eng)", "Left empty, an English install reads the Russian name.", PropFlags::NONE, 0, |ui| {
-                    gz_ui::form::row_field(ui, ("gz-ui-world.text", "character.name_eng"), name_eng, Tx::raw(hint_eng.as_str())).changed()
-                }) == Some(true)
-                {
-                    changed = true;
-                }
-                g.block(|ui| {
-                    if text_block(ui, "Bio (rus)", "The line the PDA shows about the character.", bio_rus, 2).changed() {
+                for of in texts.iter_mut() {
+                    let rus = of.lang == "rus";
+                    let label = tr!("Name ({language})", language = of.lang.as_str());
+                    let help = if rus {
+                        "What the player reads above the NPC and in dialog."
+                    } else {
+                        "Left empty, the game shows the name in the language that stands in for this one."
+                    };
+                    let marks = if rus { flags(own, "name", PropFlags::NONE) } else { PropFlags::NONE };
+                    let hint = inherited.map(|b| text_raw(&b.name, &of.lang)).unwrap_or_default();
+                    let salt = ("gz-ui-world.text", "character.name", of.lang.clone());
+                    if g.row(label, help, marks, 0, |ui| {
+                        let hint = Tx::raw(hint.as_str());
+                        gz_ui::form::row_field(ui, salt, &mut of.texts[NAME], hint).changed()
+                    }) == Some(true)
+                    {
                         changed = true;
                     }
-                    if text_block(ui, "Bio (eng)", "Left empty, an English install reads the Russian bio.", bio_eng, 2).changed() {
-                        changed = true;
+                    if rus {
+                        messages(g, own, "name");
+                    }
+                }
+                g.block(|ui| {
+                    for of in texts.iter_mut() {
+                        let label = tr!("Bio ({language})", language = of.lang.as_str());
+                        let help = if of.lang == "rus" {
+                            "The line the PDA shows about the character."
+                        } else {
+                            "Left empty, the game shows the bio in the language that stands in for this one."
+                        };
+                        if text_block(ui, label, help, &mut of.texts[BIO], 2).changed() {
+                            changed = true;
+                        }
                     }
                     status_lines(ui, own, "text");
                 });

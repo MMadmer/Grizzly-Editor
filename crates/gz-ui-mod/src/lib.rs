@@ -40,6 +40,7 @@ pub mod build;
 mod call;
 pub mod cards;
 pub mod form;
+pub mod language;
 pub mod local;
 pub mod menu;
 pub mod package;
@@ -58,6 +59,7 @@ pub fn install(b: &mut ShellBuilder) {
     b.translation(include_str!("ru.lua"));
     settings::install(b);
     build::install(b);
+    language::install(b);
     package::install(b);
     menu::install(b);
     bake::install(b);

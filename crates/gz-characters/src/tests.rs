@@ -331,6 +331,7 @@ fn problems_with(text: &str, linked: bool, own: Option<&gz_mod::SectionSet>) -> 
         own,
         life: linked.then_some(&rows),
         characters: &characters,
+        pages: None,
     };
     validate(&all[0], &cx, &mut problems);
     problems
@@ -407,7 +408,14 @@ inv_name = x
     assert_eq!(codes(&p), ["W115", "W116"]);
 
     let p = problems_of(r#"return { id = "x", name = "Привет ★", visual = "v" }"#, false);
-    assert_eq!(p, ["W107 characters/x.npcasset: '★' does not exist in cp1251 and will not reach the player"]);
+    let lost = "does not exist in windows-1251 and will not reach the player";
+    assert_eq!(p, [format!("W107 characters/x.npcasset: '★' {lost}")]);
+    // each language has a page of its own
+    let p = problems_of(
+        r#"return { id = "x", name = { rus = "Привет", pol = "Żołnierz" }, visual = "v" }"#,
+        false,
+    );
+    assert!(p.is_empty(), "{p:?}");
 
     let mut c = ch(OK, "characters/x.npcasset");
     c.supplies = vec![Supply::new("", 1), Supply::new("medkit", -1)];

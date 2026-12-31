@@ -38,6 +38,19 @@ icon  = "icons/wpn_ak74.png",   -- the game's item gets a new picture; the game'
 }
 ```
 
+```lua
+-- a container: what it says it holds lies in it as itself, and everything of that kind another
+-- module adds later fits too
+return {
+item = 1,
+id = "medicine_box",
+base = "lead_box",             -- the menu of the game's containers comes with it
+name = { rus = "...", eng = "Medicine box" },
+icon = "icons/medicine_box.png",
+set = { holds = "medicine", holds_count = 8, holds_weight = 4, antirad = 0, inv_weight = 1.2, cost = 900 },
+}
+```
+
 ## New or change
 
 - **A new item** names what it starts from (`base`) and says what is different. Start from a section of the same kind - a pistol from a pistol, a medkit from a medkit - and write the difference: nothing is defaulted that the base gives. `id`, `section` and `abstract` make a file a new item too.
@@ -58,6 +71,10 @@ A refused item stops nothing: the game leaves it out with one line in its log (`
 
 The game knows one form: a rectangle of a texture in cells of 50 px (`icons_texture`, `inv_grid_x`, `inv_grid_y`, `inv_grid_width`, `inv_grid_height`) - `icon = { texture, x, y, w, h }`. An author may give a picture instead (`icon = "icons/ak74.png"`, any size; or `{ file = "icons/ak74.png", w = 2, h = 1 }`): the module build packs every such picture into `gamedata\textures\ui\<module>_icons.dds` - by the items' sections, each scaled to its cells; `w` and `h` left out are its size in cells, rounded up (100 x 50 px is 2 x 1) - and ships each asset with `icon = { texture = [[ui\<module>_icons]], x, y, w, h }`, nothing else of its text changed. The pictures are sources and never ship. An icon on a change gives the game's item a new picture without touching the game's atlas. An icon is its texture and its rectangle together: a section that states its own rectangle - a variant with its own cells - keeps its texture when its base gets a picture.
 
+## Containers
+
+An item with `holds` in its `set` holds others (Dead Air Refined 1.7.0 and newer): what lies in it is the same object with its condition and its upgrades, not a section of the pair. `holds` and `holds_not` (the stronger one) are lists of words: `all` (everything but a container), a kind - `artefact`, `weapon`, `knife`, `ammo`, `grenade`, `addon`, `outfit`, `helmet`, `backpack`, `food`, `medicine`, `detector`, `container`, `misc` -, a section, or a word an item gives itself with `stored_as`. `holds_count` (1 when left out), `holds_weight` in kg and `holds_size` in cells are its limits; `holds_look` is a section whose icon and model it has while something lies inside; `holds_worn = true` lets it on the belt, where the artefacts inside work through its `antirad`. `base = "lead_box"` brings the menu of the game's containers. An item that only goes into containers says nothing of them.
+
 ## The catalog
 
 What a key of an item's section means is the game's: its `configs\item_catalog.ltx` (the editor's bundled copy when no game is linked) names the families of items by their engine class and, for every key of an item's or its HUD's section, its type, group, title, unit, whether the game stops without it and a sentence of help. The check reads it - a key the game stops without, a value of the wrong type, a model, sound, texture, particle effect, section, string id or motion nobody has - and `asset.reference kind=item` lists it after this page. `items.info item=<file or section>` answers what an item resolves to: every key of its section with its value and where the value comes from (the item, a base by name, the game, the module), its HUD section, for a change the game's values before it.
@@ -72,7 +89,7 @@ What a key of an item's section means is the game's: its `configs\item_catalog.l
 | `base` | string or list (sections) | - | A new item's parent section, or a list of them, as `[section]:a, b` (a later one wins over an earlier one): a section of the game, of a module loaded before, or of another item of this module. |
 | `abstract` | boolean | false | A new item that is a template: its section and nothing else - no strings, no icon keys, no list entry. |
 | `edit` | string (a section) | - | Instead of `id`, `section` and `base`: the section this file changes. It must exist when the module's items are applied; two files of one module that edit one section are applied in the order of their paths. |
-| `name` | string or `{ lang = text }` | the base's (a new item); unchanged (a change) | What the player reads. The game makes the string id `<section>_name` and sets `inv_name` (over what `set` says), in `configs\text\<lang>\<module>_items.xml` for `rus`, `eng` and every language an item names; a language the asset lacks falls back to `rus`. To name a string id that exists, leave `name` out and write the key itself: `set = { inv_name = "st_wpn_ak74" }`. |
+| `name` | string or `{ lang = text }` | the base's (a new item); unchanged (a change) | What the player reads. The game makes the string id `<section>_name` and sets `inv_name` (over what `set` says), in `configs\text\<lang>\<module>_items.xml` for `rus`, `eng` and every language an item names; a language the asset lacks shows the text of the one that stands in for it (its base, `docs/ASSETS.md` section 6). To name a string id that exists, leave `name` out and write the key itself: `set = { inv_name = "st_wpn_ak74" }`. |
 | `short_name` | string or `{ lang = text }` | the name's string id | The short name of the inventory cell: `<section>_short`, `inv_name_short`. |
 | `description` | string or `{ lang = text }` | the base's; unchanged | The description: `<section>_descr`, `description`. |
 | `icon` | table or string | the base's; unchanged | `{ texture, x, y, w, h }`: a rectangle of a texture in cells of 50 px (`icons_texture`, `inv_grid_*`), `texture` left out is the game's atlas (`icons_texture` goes), `w` and `h` left out keep the section's size; or a picture beside the asset, `"<picture>"` or `{ file = "<picture>", w, h }`, which the module build bakes into the module's atlas (below). |
@@ -159,7 +176,7 @@ What a key of an item's section means is the game's: its `configs\item_catalog.l
 | `I417` | warning | A section nobody has. |
 | `I418` | warning | A string id nobody has. |
 | `I419` | warning | A motion the HUD model does not have. |
-| `I420` | warning | A text with characters the game's code page (cp1251) lacks. |
+| `I420` | warning | A text with characters the code page of its language lacks (the language's `code_page`; cp1251 in a game older than 1.7.0), or a key of the config with characters cp1251 lacks. |
 | `I421` | error | An icon picture that is not there, lies outside the project or is no picture. |
 | `I422` | warning | An icon rectangle outside its texture. |
 | `I426` | note | No game is linked: what only the game knows was not looked up. |
@@ -170,3 +187,4 @@ What a key of an item's section means is the game's: its `configs\item_catalog.l
 | `I432` | error | A key that is another file's to say: `sold` (a trader's), `loot` (a loot table's), `craft` (a recipe's), `lists` (a patch's). |
 | `I433` | error | A row of `sections` that makes or changes the section of another item asset of the module. |
 | `I434` | warning | A section the item makes (`section`, a row of `sections`) that is not named after the module: the module's id is no word of it. |
+| `I435` | warning | A word of `holds` or `holds_not` that means nothing to the game, or a key of a container on an item without `holds`. |

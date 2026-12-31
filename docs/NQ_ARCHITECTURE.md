@@ -45,9 +45,9 @@ paired with the game. After the editor's release §2 freezes.
 6. **Quest state** — one `xms.save_data("xms.nq", …)` blob in `.scov` (the
    frozen save contract stays untouched), with a mandatory re-stage after
    load.
-7. **Texts** — UTF-8 in the asset, converted to cp1251 on the game side at
-   load (the engine's `translate()` returns the raw key, no string table
-   needed).
+7. **Texts** — UTF-8 in the asset, converted to the code page of the language
+   in use on the game side at load (the engine's `translate()` returns the raw
+   key, no string table needed).
 8. **The editor**: a new asset type in the content browser (**Add > Quest**,
    the toolbar's [+ Add] or the grid's menu), a major document tab with an infinite canvas (RMB pan,
    zoom from 5% to 200%, left-to-right or top-down flow, nodes as cards that list their actions),
@@ -839,18 +839,19 @@ has no registration API (`task_manager.script:1,50-53`); the engine's
 ## 10. Texts and localization
 
 - The asset is UTF-8. `text` = a string (the default language is `rus`) or a
-  per-language table.
-- On load the runtime picks the language from `localization.ltx [string_table]
-  language`, falls back to `rus`, then to any; converts **UTF-8 → cp1251** in pure
-  Lua (`xms_nq_util.cp1251`: a Cyrillic table, `Ё/ё`, `— – « » “ ” … №`; anything
-  else → `?`).
+  table by language: any folder of `configs\text` is one.
+- On load the runtime takes the text of the language in use, then of those that
+  stand in for it (`game.language_order()`: its base, the base's own, those of the
+  game, any other), and converts it to the code page of the language in use
+  (`game.text_from_utf8`; a character the page lacks → `?`). A game older than
+  1.7.0 falls back to `rus`, then to any, and writes cp1251 alone.
 - Strings enter the engine raw: `AddPhrase`, `set_title`, `send_tip` — `translate()`
   returns the key when it is absent from the table. No module string table is
   generated.
 - Placeholders: `{var:name}` (a quest variable), `{actor}` (the actor's name);
   no `{n}` inside count-dependent phrases — just `{var:…}`.
 - Editor: the editing language is a toolbar selector; warning W040 flags a
-  character outside cp1251.
+  character outside the code page of its language.
 
 ---
 
@@ -1282,7 +1283,7 @@ state; existing state does not migrate.
 - `nq` in the environment: `nq.quest`, `nq.node`, `nq.actor` (= `db.actor`), `nq.npc`
   (the dialog partner or nil), `nq.vars` (a proxy over the variables, a write =
   `var.set`), `nq.ref(name)` → the server object, `nq.ref_go(name)` → the game
-  object or nil, `nq.signal(name)`, `nq.news(utf8_text)`, `nq.tr(utf8)` → cp1251,
+  object or nil, `nq.signal(name)`, `nq.news(utf8_text)`, `nq.tr(utf8)` → the game's code page,
   `nq.log(...)`, `nq.give_item(section, n)`, `nq.take_item(section, n)`,
   `nq.has_item(section, n)`, `nq.money(delta)`, `nq.time()` (game seconds),
   `nq.done(node_id)`.
@@ -1323,7 +1324,7 @@ state; existing state does not migrate.
 | W022 | one target listed twice on one pin; the repeated edge is ignored |
 | W030 | a `ref` is used before the node that creates it (not along all paths) |
 | W031 | `spawn.squad` without `hold` — the squad may wander off into the simulation |
-| W040 | a character outside cp1251 in a text, or in a string `vars` default (`{var:name}` splices it into text) |
+| W040 | a character outside the code page of its language in a text, or in a string `vars` default (`{var:name}` splices it into text) |
 | W050 | Lua syntax not checked (no LuaJIT) — editor only |
 | W060 | the value is not found in the game index (story id/section/level/smart/profile/info portion) — editor only |
 | W061 | the quest `id` is not the one the file name gives (lower case, other characters as `_`) — editor only |

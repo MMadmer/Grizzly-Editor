@@ -66,6 +66,11 @@
   there. `asset.reference <kind>` prints the format with what only the linked game knows; `kind=manifest` prints
   `mod.ltx`'s (`gz-mod`'s `reference.rs`, a page of its own outside the kind table, held to the manifest's
   readers by tests: a key the editor reads has its words there).
+- **A language is a folder, never a list in the code** (`gz-game`'s `language.rs`, the port of the game's
+  `xrLocalization`; its LOCALIZATION.md is the contract): what is there comes from `Languages::of`, the rows of a form
+  from `Languages::of_texts` (rus, eng, the project's folders), a text's code page from `Languages::pages`. `KNOWN` is
+  what the game takes for a folder without a description, and changes with the game's table alone. What only a newer
+  game reads is said (`T043`), never refused: `SINCE` holds the version.
 - **A project is `<Name>.grizzly`** at the root of its folder (`docs/assets/PROJECT.md`): an `id`, the scene that
   opens with it, what its scenes take from outside it. **Nothing in a project names a place outside it** - no
   absolute path, no machine name: the folder is moved, renamed, copied to another computer or cloned and opens the

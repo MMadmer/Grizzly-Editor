@@ -91,7 +91,7 @@ timeout answers `code: running` with its job, never a guess.
   unknown keys and untouched bytes survive. `gz-asset` is the one list of kinds: versions, migrations, checks
   with positions, references. `mod.ltx` is edited the same way through `gz-ltx`'s lossless line model.
 - **A text file that is no asset** (`gz-text`: a script, a config, XML, Markdown) is read and written as the bytes
-  it is: its encoding (UTF-8, Windows-1251) and line endings are kept, a line nobody touched keeps its own ending,
+  it is: its encoding (UTF-8, Windows-1251, -1250, -1252) and line endings are kept, a line nobody touched keeps its own ending,
   and a file that was not changed is never written. A script's syntax (LuaJIT's parser), an XML or JSON file that
   does not read and what the build says of code are problems with positions, in the Text tab and in `asset.check`.
 - **The project** (`gz-project`): `<Name>.grizzly` is the project; nothing inside a project names a place
@@ -99,7 +99,8 @@ timeout answers `code: running` with its job, never a guess.
   feeds the content browser, the caches and every open document, which reload or rebase their unsaved edits.
 - **The linked game** (`gz-vfs`, `gz-game`) is read and never written: a virtual file index over the project,
   the game (`gamedata`, `modules\`, `mods\`, archives) and the editor's library, persisted between starts.
-  Text is UTF-8 inside; cp1251 is converted explicitly where the game's files are read or written.
+  Text is UTF-8 inside; a code page is converted explicitly where the game's files are read or written
+  (`gz_base::text::CodePage`): cp1251 for scripts and configs, the page of its language for a text.
 - **Every writer passes one guard** (`gz_editor::fsx::WriteGuard`): nothing under the linked game's root, judged
   as written and where the path really is, except the module's `modules\<id>` (with its stage in
   `modules\.new`), the flat `gamedata_<id>` and whatever really lies in the open project: a project is its author's

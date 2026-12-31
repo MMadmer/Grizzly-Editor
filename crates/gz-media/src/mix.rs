@@ -714,7 +714,9 @@ impl Buses {
     /// How loud a bus always is, in decibels.
     #[must_use]
     pub fn always(&self, mix: &SoundMix, bus: usize) -> Level {
-        let Some(b) = self.0.get(bus) else { return Level { own: None, here: 0.0, gets: 0.0, from: From::Nothing } };
+        let Some(b) = self.0.get(bus) else {
+            return Level { own: None, here: 0.0, gets: 0.0, from: From::Nothing };
+        };
         let own = mix.buses.iter().find(|r| r.name == b.name).and_then(|r| r.volume);
         let up = b.parent.map(|p| (p, self.always(mix, p)));
         let (value, from) = match own {
@@ -732,7 +734,9 @@ impl Buses {
     }
 
     fn share(&self, state: &StateRow, bus: usize, key: fn(&Change) -> Option<f64>) -> Level {
-        let Some(b) = self.0.get(bus) else { return Level { own: None, here: 1.0, gets: 1.0, from: From::Nothing } };
+        let Some(b) = self.0.get(bus) else {
+            return Level { own: None, here: 1.0, gets: 1.0, from: From::Nothing };
+        };
         let up = b.parent.map(|p| (p, self.share(state, p, key)));
         let named = state.change(&b.name);
         let own = named.as_ref().and_then(key);

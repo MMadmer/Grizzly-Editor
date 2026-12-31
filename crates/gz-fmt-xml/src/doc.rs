@@ -2,6 +2,8 @@
 
 use std::borrow::Cow;
 
+use gz_base::text::CodePage;
+
 use crate::cnum::{atof, atoi};
 
 /// What a node is.
@@ -47,32 +49,58 @@ pub struct XmlWarning {
 #[derive(Clone, Debug)]
 pub struct Document {
     nodes: Vec<Node>,
-    utf8: bool,
+    page: CodePage,
     warnings: Vec<XmlWarning>,
 }
 
-/// The text of a file by its declaration: UTF-8 when it has a BOM or says
-/// `encoding="utf-8"`, cp1251 otherwise (the game's files say `windows-1251`).
+/// The text of a file by its declaration: UTF-8 when it has a BOM or states it, windows-1250 or
+/// windows-1252 when it states one of them, cp1251 otherwise (the game's files state
+/// `windows-1251`).
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Cow<'_, str> {
     if let Some(body) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(body);
     }
-    if declares_utf8(bytes) {
-        return String::from_utf8_lossy(bytes);
-    }
-    gz_base::text::cp1251_to_utf8(bytes)
+    declared_page(bytes).unwrap_or(CodePage::Cp1251).decode(bytes)
 }
 
-/// Whether the declaration at the start names UTF-8.
-fn declares_utf8(b: &[u8]) -> bool {
-    let head = b.get(..b.len().min(256)).unwrap_or(&[]);
-    let lower: Vec<u8> = head.to_ascii_lowercase();
-    let Some(at) = lower.windows(5).position(|w| w == b"<?xml") else { return false };
-    let end =
-        lower.get(at..).and_then(|r| r.windows(2).position(|w| w == b"?>")).map_or(lower.len(), |e| at + e);
-    let decl = lower.get(at..end).unwrap_or(&[]);
-    decl.windows(5).any(|w| w == b"utf-8") || decl.windows(4).any(|w| w == b"utf8")
+/// The code page the declaration at the start states; `None` for a file without a declaration, or
+/// one that states no encoding the editor knows.
+#[must_use]
+pub fn declared_page(bytes: &[u8]) -> Option<CodePage> {
+    let head = bytes.get(..bytes.len().min(256)).unwrap_or(&[]);
+    let lower: String = head.iter().map(|b| char::from(b.to_ascii_lowercase())).collect();
+    let decl = lower.split_once("<?xml")?.1;
+    let decl = decl.split_once("?>").map_or(decl, |(d, _)| d);
+    let stated = decl.split_once("encoding")?.1.trim_start().strip_prefix('=')?.trim_start();
+    let quote = stated.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    CodePage::parse(stated.get(1..)?.split(quote).next()?)
+}
+
+/// The text with a declaration that states `page`: what is written in another encoding says so. A
+/// text without a declaration gets one; of the one it has, the encoding alone is changed.
+#[must_use]
+pub fn with_page(text: &str, page: CodePage) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let name = page.name();
+    let whole = || {
+        let body = text.strip_prefix("<?xml").and_then(|t| t.split_once("?>")).map_or(text, |(_, rest)| rest);
+        let gap = if body.starts_with(['\r', '\n']) { "" } else { "\r\n" };
+        format!("<?xml version=\"1.0\" encoding=\"{name}\"?>{gap}{body}")
+    };
+    let Some(end) = text.strip_prefix("<?xml").and_then(|t| t.find("?>")) else { return whole() };
+    let Some(key) = text.get(..end + 5).and_then(|d| d.find("encoding")) else { return whole() };
+    let Some(open) = text.get(key..end + 5).and_then(|d| d.find(['"', '\''])).map(|n| key + n) else {
+        return whole();
+    };
+    let quote = if text.as_bytes().get(open) == Some(&b'"') { '"' } else { '\'' };
+    match text.get(open + 1..end + 5).and_then(|d| d.find(quote)) {
+        Some(len) => {
+            let (head, tail) = (text.get(..=open), text.get(open + 1 + len..));
+            format!("{}{name}{}", head.unwrap_or(""), tail.unwrap_or(""))
+        }
+        None => whole(),
+    }
 }
 
 fn is_ws(c: char) -> bool {
@@ -94,7 +122,7 @@ struct Parser<'a> {
     s: &'a str,
     pos: usize,
     nodes: Vec<Node>,
-    utf8: bool,
+    page: CodePage,
     warnings: Vec<XmlWarning>,
     line_at: usize,
     line: u32,
@@ -162,12 +190,12 @@ impl<'a> Parser<'a> {
             } else {
                 body.parse::<u32>().ok()?
             };
-            let c = if self.utf8 {
+            let c = if self.page == CodePage::Utf8 {
                 char::from_u32(ucs)?
             } else {
-                // a legacy document keeps the low byte, as cp1251
+                // a legacy document keeps the low byte, in its own page
                 let byte = [(ucs & 0xff) as u8];
-                gz_base::text::cp1251_to_utf8(&byte).chars().next()?
+                self.page.decode(&byte).chars().next()?
             };
             return Some((c, 2 + semi + 1));
         }
@@ -313,7 +341,7 @@ impl<'a> Parser<'a> {
         let mut stack: Vec<u32> = Vec::new();
         if self.rest().starts_with('\u{feff}') {
             self.pos += '\u{feff}'.len_utf8();
-            self.utf8 = true;
+            self.page = CodePage::Utf8;
         }
         loop {
             let parent = stack.last().copied().unwrap_or(0);
@@ -362,12 +390,6 @@ impl<'a> Parser<'a> {
             if rest.len() >= 5 && rest.get(..5).is_some_and(|h| h.eq_ignore_ascii_case("<?xml")) {
                 self.pos += 5;
                 let (attrs, _) = self.read_attrs("?xml");
-                if let Some((_, enc)) = attrs.iter().find(|(k, _)| &**k == "encoding") {
-                    let e = enc.to_ascii_lowercase();
-                    if e == "utf-8" || e == "utf8" {
-                        self.utf8 = true;
-                    }
-                }
                 self.add(parent, Kind::Declaration, String::new(), attrs);
                 continue;
             }
@@ -444,7 +466,6 @@ impl Document {
     /// Reads a document. It never fails; see [`Document::warnings`].
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let utf8 = declares_utf8(text.as_bytes());
         let mut p = Parser {
             s: text,
             pos: 0,
@@ -457,13 +478,13 @@ impl Document {
                 last: NONE,
                 next: NONE,
             }],
-            utf8,
+            page: declared_page(text.as_bytes()).unwrap_or(CodePage::Cp1251),
             warnings: Vec::new(),
             line_at: 0,
             line: 1,
         };
         p.parse();
-        Document { nodes: p.nodes, utf8: p.utf8, warnings: p.warnings }
+        Document { nodes: p.nodes, page: p.page, warnings: p.warnings }
     }
 
     /// What the reader read past.
@@ -472,10 +493,11 @@ impl Document {
         &self.warnings
     }
 
-    /// Whether the document declared UTF-8 (numeric references decode as Unicode then).
+    /// The code page the document states, cp1251 without a word of it: numeric references decode by
+    /// it, as Unicode in UTF-8.
     #[must_use]
-    pub fn is_utf8(&self) -> bool {
-        self.utf8
+    pub fn page(&self) -> CodePage {
+        self.page
     }
 
     fn node(&self, id: NodeId) -> Option<&Node> {
@@ -656,6 +678,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_text_says_the_encoding_it_is_written_in() {
+        let utf8 = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+        let of = |text: &str| with_page(text, CodePage::Utf8);
+        assert_eq!(
+            of("<?xml version=\"1.0\" encoding=\"windows-1251\" ?>\n<a/>"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<a/>"
+        );
+        assert_eq!(of("<?xml version='1.0' encoding=''?><a/>"), "<?xml version='1.0' encoding='utf-8'?><a/>");
+        assert_eq!(of("<a/>"), format!("{utf8}\r\n<a/>"));
+        assert_eq!(of("<?xml version=\"1.0\"?>\n<a/>"), format!("{utf8}\n<a/>"));
+        for page in CodePage::ALL {
+            assert_eq!(declared_page(with_page("<a/>", page).as_bytes()), Some(page));
+        }
+    }
+
+    #[test]
     fn reads_and_navigates() {
         let d = Document::parse(
             "<?xml version=\"1.0\" encoding=\"windows-1251\"?>\r\n<w>\r\n<!-- c -->\r\n<a id=\"1\">  one \r\n two  </a>\r\n<a id=\"2\"><b>x &amp; y &#65;</b></a>\r\n<n v=\"3.5\">7</n></w>",
@@ -697,6 +735,16 @@ mod tests {
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>Ж"
         );
         assert_eq!(decode(b"<a>\xc6</a>"), "<a>Ж</a>");
+        // what the file states, in any case and either quotes
+        let polish = b"<?xml version='1.0' encoding='Windows-1250' ?><a>\xafo\xb3w</a>";
+        assert_eq!(declared_page(polish), Some(CodePage::Cp1250));
+        assert!(decode(polish).ends_with("<a>Żołw</a>"));
+        assert_eq!(
+            declared_page(b"<?xml version=\"1.0\" encoding=\"windows-1251\"?>"),
+            Some(CodePage::Cp1251)
+        );
+        assert_eq!(declared_page(b"<?xml version=\"1.0\" encoding=\"koi8-r\"?>"), None);
+        assert_eq!(declared_page(b"<a encoding=\"utf-8\"/>"), None);
         let d = Document::parse("<?xml encoding=\"utf-8\"?><a>&#1046;</a>");
         assert_eq!(d.read(d.root()), Some("Ж"));
         let d = Document::parse("<a>&#198;</a>");

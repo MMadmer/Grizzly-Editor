@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use encoding_rs::WINDOWS_1251;
+use encoding_rs::{WINDOWS_1250, WINDOWS_1251, WINDOWS_1252};
 
 /// Decodes cp1251 bytes. Every byte maps to a character, so this cannot fail.
 #[must_use]
@@ -34,6 +34,118 @@ pub fn utf8_to_cp1251(text: &str) -> (Cow<'_, [u8]>, bool) {
         }
     }
     (Cow::Owned(out), lossy)
+}
+
+/// What the texts of a language are in the game: the `code_page` of its `language.ltx`, and the
+/// encoding an XML file of it may state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CodePage {
+    /// Central European.
+    Cp1250,
+    /// Cyrillic.
+    Cp1251,
+    /// Western European.
+    Cp1252,
+    Utf8,
+}
+
+impl CodePage {
+    pub const ALL: [CodePage; 4] = [Self::Cp1250, Self::Cp1251, Self::Cp1252, Self::Utf8];
+
+    /// The word a `language.ltx` holds: `1250`, `1251`, `1252`, `utf-8`.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Cp1250 => "1250",
+            Self::Cp1251 => "1251",
+            Self::Cp1252 => "1252",
+            Self::Utf8 => "utf-8",
+        }
+    }
+
+    /// The name an XML declaration states and a sentence says.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Cp1250 => "windows-1250",
+            Self::Cp1251 => "windows-1251",
+            Self::Cp1252 => "windows-1252",
+            Self::Utf8 => "utf-8",
+        }
+    }
+
+    /// The page a word names, in any case: 1251, cp1251, windows-1251; utf-8, utf8.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        let word = word.trim().to_ascii_lowercase();
+        let bare = word.strip_prefix("windows-").unwrap_or(&word);
+        let bare = bare.strip_prefix("cp").unwrap_or(bare);
+        Self::ALL.into_iter().find(|p| p.id() == bare || (*p == Self::Utf8 && bare == "utf8"))
+    }
+
+    /// Bytes of this page as text: every byte of a one-byte page is a character, what is no UTF-8
+    /// is U+FFFD.
+    #[must_use]
+    pub fn decode(self, bytes: &[u8]) -> Cow<'_, str> {
+        match self {
+            Self::Cp1250 => WINDOWS_1250.decode_without_bom_handling(bytes).0,
+            Self::Cp1251 => cp1251_to_utf8(bytes),
+            Self::Cp1252 => WINDOWS_1252.decode_without_bom_handling(bytes).0,
+            Self::Utf8 => String::from_utf8_lossy(bytes),
+        }
+    }
+
+    /// The text as bytes of this page, or the first character it lacks.
+    pub fn encode(self, text: &str) -> Result<Vec<u8>, char> {
+        let page = match self {
+            Self::Cp1250 => WINDOWS_1250,
+            Self::Cp1251 => WINDOWS_1251,
+            Self::Cp1252 => WINDOWS_1252,
+            Self::Utf8 => return Ok(text.as_bytes().to_vec()),
+        };
+        let (bytes, _, lossy) = page.encode(text);
+        if !lossy {
+            return Ok(bytes.into_owned());
+        }
+        Err(text.chars().find(|c| !self.holds(*c)).unwrap_or('?'))
+    }
+
+    /// Whether the page has the character.
+    #[must_use]
+    pub fn holds(self, c: char) -> bool {
+        if c.is_ascii() {
+            return true;
+        }
+        let mut buf = [0u8; 4];
+        let text = c.encode_utf8(&mut buf);
+        match self {
+            Self::Cp1250 => !WINDOWS_1250.encode(text).2,
+            Self::Cp1251 => !WINDOWS_1251.encode(text).2,
+            Self::Cp1252 => !WINDOWS_1252.encode(text).2,
+            Self::Utf8 => true,
+        }
+    }
+
+    /// Whether the page has every character of the text.
+    #[must_use]
+    pub fn fits(self, text: &str) -> bool {
+        text.is_ascii() || text.chars().all(|c| self.holds(c))
+    }
+
+    /// The characters of the text the page lacks, as a sentence names them: the first six, each
+    /// once, spaces between. `None` when it has them all.
+    #[must_use]
+    pub fn lacks(self, text: &str) -> Option<String> {
+        const SHOWN: usize = 6;
+        let mut bad: Vec<char> = Vec::new();
+        for c in text.chars() {
+            if bad.len() < SHOWN && !self.holds(c) && !bad.contains(&c) {
+                bad.push(c);
+            }
+        }
+        let words: Vec<String> = bad.iter().map(char::to_string).collect();
+        (!words.is_empty()).then(|| words.join(" "))
+    }
 }
 
 /// The key the game takes a module's files in turn by, wherever the order decides something (two
@@ -150,6 +262,22 @@ mod tests {
         assert_eq!(&*bytes, b"a?b");
         assert!(!fits_cp1251("★"));
         assert!(fits_cp1251("Ёж»"));
+    }
+
+    #[test]
+    fn a_code_page_says_what_it_holds() {
+        for page in CodePage::ALL {
+            assert_eq!(CodePage::parse(page.id()), Some(page));
+            assert_eq!(CodePage::parse(&page.name().to_uppercase()), Some(page));
+        }
+        assert_eq!(CodePage::parse(" cp1250 "), Some(CodePage::Cp1250));
+        assert_eq!(CodePage::parse("UTF8"), Some(CodePage::Utf8));
+        assert_eq!(CodePage::parse("866"), None);
+        assert_eq!(CodePage::Cp1250.encode("Żołnierz").unwrap(), b"\xafo\xb3nierz");
+        assert_eq!(CodePage::Cp1250.decode(b"\xafo\xb3nierz"), "Żołnierz");
+        assert_eq!(CodePage::Cp1252.encode("Übung ł"), Err('ł'));
+        assert!(CodePage::Cp1252.fits("Übung") && !CodePage::Cp1251.fits("Übung"));
+        assert!(CodePage::Utf8.fits("日本") && CodePage::Cp1251.fits("Зона"));
     }
 
     #[test]

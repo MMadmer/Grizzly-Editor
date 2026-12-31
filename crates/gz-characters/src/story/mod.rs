@@ -177,16 +177,20 @@ pub struct Known {
     pub factions: Vec<String>,
     pub callings: Vec<String>,
     pub dreams: Vec<String>,
+    /// The languages the texts of the module are in.
+    pub languages: Vec<String>,
 }
 
 /// The problems of a story as it is typed, before it is saved, and the names it may use.
 pub async fn check_text(ed: &Arc<Editor>, rel: &RelPath, text: String) -> (Vec<Problem>, Known) {
     let (Ok(session), Ok(air)) = (ed.project(), shelf::air(ed).await) else { return Default::default() };
-    let known = air.rows().map_or_else(Known::default, |rows| Known {
+    let mut known = air.rows().map_or_else(Known::default, |rows| Known {
         factions: rows.communities.clone(),
         callings: rows.callings.clone(),
         dreams: rows.dreams.clone(),
+        languages: Vec::new(),
     });
+    known.languages = gz_game::Languages::of_texts(ed);
     let (abs, rel) = (session.fs(rel), rel.clone());
     let found = ed.exec.cpu(move || match gz_asset::read_text(&Arc::new(kind()), rel, abs, &text, &[]) {
         Err(failure) => vec![*failure.problem],

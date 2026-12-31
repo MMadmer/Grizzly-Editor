@@ -68,7 +68,10 @@
   `pda.open` / `pda.preview`; `gz-ui-pda`'s `pda/`) draws the 2D PDA - `pda.xml` / `pda_16.xml` of the linked game, the
   device texture, the screen noise - with the game's textures (every textures_descr, the
   project's own) and the game's BITMAP fonts (fonts.ltx + the glyph ini, cp1251; `bitmap.rs`): a text
-  is as wide there as in the game. It plays the actions the way the engine does; what
+  is as wide there as in the game. The device of 1.7.0 is drawn by the looks of the interface's theme
+  (`configs\ui\ui_theme*.xml`, read by `gz-pda`'s `theme.rs`): the page of the module, the strip of tabs with the
+  layout's `tab`, a widget's `look` under it - fill, border and corners, the material stays the game's -, and a look no
+  theme has is `W325`. An older game's device is drawn by its sheet, as before. It plays the actions the way the engine does; what
   cannot run outside the game is shown instead: a stock section as a labelled panel,
   `signal:` / `lua:` as a toast and a line in the action log, the map as the level map of
   `preview.level` with `preview.actor` and `preview.markers`. The tab follows the file

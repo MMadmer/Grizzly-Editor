@@ -9,9 +9,10 @@
 use std::sync::Arc;
 
 use gz_base::{RelPath, Rev};
-use gz_characters::{Characters, Checker};
+use gz_characters::{Characters, Checker, text_in};
 use gz_editor::Editor;
 use gz_game::GameLink;
+use gz_items::{Items, Roster};
 use gz_nq::{NqService, PickerEntry, PickerType, Pickers};
 use gz_project::{EntryKind, Project};
 use parking_lot::Mutex;
@@ -88,6 +89,7 @@ pub struct ListsView {
     pub loaded: bool,
     /// A linked game backs the lists.
     pub linked: bool,
+    /// The linked game's items, then the ones the module makes itself.
     pub items: Arc<Indexed>,
     pub dialogs: Arc<Indexed>,
     pub icons: Arc<Indexed>,
@@ -172,9 +174,24 @@ fn visuals(game: Option<&gz_vfs::GameFiles>, project: Option<&Project>) -> Vec<P
     out
 }
 
+/// The items the module makes itself, `(place in the roster, section, name the player reads)`: what
+/// its characters, traders and containers are mostly about.
+pub(crate) fn own_items(roster: &Roster) -> impl Iterator<Item = (usize, &str, String)> {
+    roster.entries.iter().zip(&roster.composition.applied).enumerate().filter_map(|(i, (e, a))| {
+        let new = e.readable && e.item.kind() == gz_items::Kind::New && !e.item.is_abstract();
+        if !new || a.section.is_empty() || a.left_out {
+            return None;
+        }
+        let eng = text_in(&e.item.name, "eng");
+        let name = if eng.is_empty() { text_in(&e.item.name, "rus") } else { eng };
+        Some((i, a.section.as_str(), name))
+    })
+}
+
 /// The view of what was read.
 fn build_view(
     pickers: Option<&Pickers>,
+    roster: &Roster,
     checker: &Checker,
     visual_list: Vec<PickerEntry>,
     serial: u64,
@@ -193,10 +210,19 @@ fn build_view(
     let mut persons: Vec<PickerEntry> = checker.characters.iter().map(named).collect();
     persons
         .extend(list(PickerType::SpawnSection).into_iter().filter(|e| !checker.characters.contains(&e.id)));
+    let mut items = Indexed::new(list(PickerType::Item), serial);
+    let own: Vec<PickerEntry> = own_items(roster)
+        .filter(|(_, section, _)| items.get(section).is_none())
+        .map(|(_, section, name)| PickerEntry { id: section.to_owned(), name, extra: "project".to_owned() })
+        .collect();
+    if !own.is_empty() {
+        items.entries.extend(own);
+        items = Indexed::new(items.entries, serial);
+    }
     ListsView {
         loaded: true,
         linked: pickers.is_some_and(Pickers::available),
-        items: Arc::new(Indexed::new(list(PickerType::Item), serial)),
+        items: Arc::new(items),
         dialogs: Arc::new(Indexed::new(list(PickerType::Dialog), serial)),
         icons: Arc::new(Indexed::new(list(PickerType::Icon), serial)),
         communities: Arc::new(Indexed::new(communities, serial)),
@@ -266,6 +292,10 @@ impl Lists {
                 Ok(nq) => Some(nq.pickers(&ed).await),
                 Err(_) => None,
             };
+            let roster = match Items::of(&ed).await {
+                Ok(items) => items.roster(&ed).await,
+                Err(_) => Arc::default(),
+            };
             let checker = match Characters::of(&ed).await {
                 Ok(svc) => svc.checker(&ed).await,
                 Err(_) => Checker::unlinked(),
@@ -286,7 +316,7 @@ impl Lists {
                 .exec
                 .io(move || {
                     let list = visuals(game.as_deref(), project.as_deref());
-                    build_view(pickers.as_deref(), &checker, list, serial)
+                    build_view(pickers.as_deref(), &roster, &checker, list, serial)
                 })
                 .await;
             {
@@ -328,8 +358,8 @@ mod tests {
 
     #[test]
     fn a_view_without_a_game_is_loaded_and_empty() {
-        let view =
-            build_view(None, &Checker::unlinked(), vec![e("actors\\b", "", ""), e("actors\\a", "", "")], 3);
+        let visuals = vec![e("actors\\b", "", ""), e("actors\\a", "", "")];
+        let view = build_view(None, &Roster::default(), &Checker::unlinked(), visuals, 3);
         assert!(view.loaded);
         assert!(!view.linked);
         assert_eq!(view.visuals.entries.len(), 2);

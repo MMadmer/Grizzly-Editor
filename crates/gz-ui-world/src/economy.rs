@@ -30,7 +30,7 @@ use parking_lot::Mutex;
 use crate::call::{self, args, s};
 use crate::item_lists::{IconSheets, ItemLists, ItemListsView, Pictures};
 use crate::items::IconSource;
-use crate::lists::{Indexed, Lists, ListsView};
+use crate::lists::{Lists, ListsView};
 use crate::local::{local_value_combo, local_value_text};
 use crate::picker::list_picker;
 
@@ -116,10 +116,6 @@ pub struct EconomyDoc {
     inbox: Arc<Mutex<Inbox>>,
     lists: ListsView,
     item_lists: ItemListsView,
-    /// What an item is picked from: the linked game's items and the module's own, by the names
-    /// the player reads; made again when either list moves.
-    items: Arc<Indexed>,
-    items_key: (u64, Rev),
     /// The icons of the items the rows name, by section: worked out once per roster.
     icons: std::cell::RefCell<rustc_hash::FxHashMap<String, Option<IconSource>>>,
     pictures: Option<Arc<Pictures>>,
@@ -193,8 +189,6 @@ impl EconomyDoc {
             inbox: Arc::new(Mutex::new(Inbox::default())),
             lists: ListsView::default(),
             item_lists: ItemListsView::default(),
-            items: Arc::new(Indexed::default()),
-            items_key: (u64::MAX, Rev::ZERO),
             icons: std::cell::RefCell::default(),
             pictures: None,
             icon_sheets: None,
@@ -325,33 +319,7 @@ impl EconomyDoc {
         self.settle();
     }
 
-    /// The items a row picks from: the linked game's, then the items the module makes itself -
-    /// what the rows are mostly about -, each by the name the player reads.
-    fn sync_items(&mut self) {
-        let stamp = self.loaded.as_ref().map_or(Rev::ZERO, |l| l.roster.stamp);
-        let key = (self.lists.items.serial, stamp);
-        if key == self.items_key {
-            return;
-        }
-        self.items_key = key;
-        let mut entries = self.lists.items.entries.clone();
-        if let Some(l) = &self.loaded {
-            for (e, a) in l.roster.entries.iter().zip(&l.roster.composition.applied) {
-                let new = e.readable && e.item.kind() == gz_items::Kind::New && !e.item.is_abstract();
-                if !new || a.section.is_empty() || a.left_out || self.lists.items.get(&a.section).is_some() {
-                    continue;
-                }
-                let mut name = gz_characters::text_in(&e.item.name, "eng");
-                if name.is_empty() {
-                    name = gz_characters::text_in(&e.item.name, "rus");
-                }
-                entries.push(gz_nq::PickerEntry { id: a.section.clone(), name, extra: "project".to_owned() });
-            }
-        }
-        self.items = Arc::new(Indexed::new(entries, self.lists.items.serial.wrapping_add(stamp.0)));
-    }
-
-    /// The item picker of a row: the item's icon, then the pick list over [`EconomyDoc::items`].
+    /// The item picker of a row: the item's icon, then the pick list over the items.
     /// Returns whether the value changed.
     fn item_cell(&self, ui: &mut Ui, salt: &str, value: &mut String, none: &'static str) -> bool {
         let mut changed = false;
@@ -392,8 +360,8 @@ impl EconomyDoc {
                 ui,
                 salt,
                 value,
-                &self.items,
-                &self.items,
+                &self.lists.items,
+                &self.lists.items,
                 Some(Tx::from(none)),
                 !self.lists.loaded,
             );
@@ -1221,7 +1189,6 @@ impl Document for EconomyDoc {
         if self.icon_sheets.is_none() {
             self.icon_sheets = IconSheets::of(cx.editor);
         }
-        self.sync_items();
         if self.loaded.is_none() {
             gz_ui::state::busy_line(ui, "Reading the module's files...");
             self.run_actions(&ctx);

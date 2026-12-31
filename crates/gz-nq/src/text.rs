@@ -134,35 +134,6 @@ pub fn c_atof(s: &str) -> f64 {
     t.get(..end).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0)
 }
 
-/// Whether every character of a UTF-8 text has a cp1251 form; the first six that do not, joined
-/// with spaces.
-#[must_use]
-pub fn cp1251_covers(text: &str) -> (bool, String) {
-    let mut seen: Vec<char> = Vec::new();
-    let mut bad = String::new();
-    let mut buf = [0u8; 4];
-    for c in text.chars() {
-        if c.is_ascii() {
-            continue;
-        }
-        if gz_base::text::fits_cp1251(c.encode_utf8(&mut buf)) {
-            continue;
-        }
-        if seen.contains(&c) {
-            continue;
-        }
-        seen.push(c);
-        if seen.len() > 6 {
-            break;
-        }
-        if !bad.is_empty() {
-            bad.push(' ');
-        }
-        bad.push(c);
-    }
-    (seen.is_empty(), bad)
-}
-
 /// ASCII and Russian letters folded to lower case, byte by byte, as UTF-8
 /// is folded: the capital letters to the small ones.
 #[must_use]
@@ -279,7 +250,7 @@ pub fn value_summary(v: &Value, max_len: usize) -> String {
         Value::Number(_) => v.to_text(""),
         Value::String(s) => format!("\"{}\"", clip_utf8(s, max_len)),
         Value::Table(t) => {
-            if v.has("rus") || v.has("eng") {
+            if gz_game::language::KNOWN.iter().any(|k| v.has(k.folder)) {
                 return value_summary(&Value::from(preview(v)), max_len);
             }
             if v.has("character") && t.fields.len() == 1 {
@@ -664,14 +635,10 @@ mod tests {
     }
 
     #[test]
-    fn folding_and_cp1251() {
+    fn folding() {
         assert_eq!(fold("СидоровичA"), "сидоровичa");
         assert_eq!(fold("Ёж"), "ёж");
         assert!(contains_no_case("Сидорович", "сид"));
-        assert!(cp1251_covers("Привет").0);
-        let (ok, bad) = cp1251_covers("a😀b");
-        assert!(!ok);
-        assert_eq!(bad, "😀");
     }
 
     #[test]

@@ -579,7 +579,7 @@ return {
   { "Signal '{v1}' is sent under a name with '.' or '*': only a listener of that very name hears it, and another module cannot name it as <module>.<name> - send a plain name.", "Сигнал «{v1}» отправлен под именем с «.» или «*»: его слышит только слушатель с точно таким именем, а другой модуль не может назвать его как <модуль>.<имя> — отправляйте простое имя." },
   { "'{v1}' names no signal: a listener names <name>, <module>.<name> or *.<name>.", "«{v1}» не называет сигнал: слушатель указывает <имя>, <модуль>.<имя> или *.<имя>." },
   { "Info portion '{value}' is not the linked game's and not named after the module: an info portion is one name for the whole game, and another module that gives '{v1}' gives this one. Name the module's own '{v2}'.", "Инфопорция «{value}» не из привязанной игры и не названа по модулю: инфопорция — одно имя на всю игру, и другой модуль, выдающий «{v1}», выдаёт эту же. Назовите свою «{v2}»." },
-  { "Text has characters outside cp1251 ({bad}) - the game will show '?'.", "В тексте есть символы вне cp1251 ({bad}) — игра покажет «?»." },
+  { "Text has characters outside {page} ({bad}) - the game will show '?'.", "В тексте есть символы вне {page} ({bad}) — игра покажет «?»." },
   { "Character must be the id of a character of the project.", "Character должен быть id персонажа проекта." },
   { "Character '{name}' is not a character of this project.", "«{name}» — не персонаж этого проекта." },
   { "Character '{name}' is a template - it never becomes an NPC.", "Персонаж «{name}» — шаблон: он никогда не становится NPC." },

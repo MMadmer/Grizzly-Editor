@@ -2,6 +2,7 @@
 //! block the build, warnings do not. A pure function of the graph, the catalog and what the
 //! [`Context`] says about the project and the linked game.
 
+use gz_game::language::Pages;
 use gz_luadata::Value;
 use rustc_hash::FxHashSet;
 use serde_json::{Value as Json, json};
@@ -11,7 +12,7 @@ use crate::asset::{Action, Cond, Graph, Node, cond_from_value, is_behaviour_path
 use crate::caps::{self, ItemCaps};
 use crate::catalog::{self, Catalog, Kind, Param, USE_COND, USE_EXTRA, USE_MAIN, USE_TRIGGER};
 use crate::pickers::{PickerType, Pickers};
-use crate::text::{self, cp1251_covers, id_from_name, split, trim, valid_id};
+use crate::text::{self, id_from_name, split, trim, valid_id};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Severity {
@@ -185,6 +186,8 @@ pub struct Context<'a> {
     pub playlists: &'a [gz_mod::RadioPlaylist],
     /// The sections the module itself brings (`W060`: an item of the module is known).
     pub own_sections: Option<&'a gz_mod::SectionSet>,
+    /// The code pages the game writes the texts of each language in (`W040`).
+    pub pages: Option<&'a Pages>,
 }
 
 struct RefSite {
@@ -377,24 +380,20 @@ impl<'a> V<'a> {
     // ---- W040 --------------------------------------------------------------------------------
 
     fn check_text(&mut self, v: &Value, node: Option<&str>, slot: &str) {
-        match v {
-            Value::String(s) => {
-                let (ok, bad) = cp1251_covers(s);
-                if !ok {
-                    self.warn(
-                        "W040",
-                        node,
-                        slot,
-                        format!("text has characters outside cp1251 ({bad}) - the game will show '?'"),
-                    );
-                }
-            }
+        let texts: Vec<(String, &str)> = match v {
             Value::Table(t) => {
-                for (_, x) in &t.fields {
-                    self.check_text(x, node, slot);
-                }
+                t.fields.iter().filter_map(|(k, x)| Some((k.to_string(), x.as_str()?))).collect()
             }
-            _ => {}
+            _ => v.as_str().map(|s| ("rus".to_owned(), s)).into_iter().collect(),
+        };
+        for (language, text) in texts {
+            let pages = self.ctx.pages;
+            let page = pages.map_or_else(|| Pages::default().page(&language), |p| p.page(&language));
+            if let Some(bad) = page.lacks(text) {
+                let say =
+                    format!("text has characters outside {} ({bad}) - the game will show '?'", page.name());
+                self.warn("W040", node, slot, say);
+            }
         }
     }
 

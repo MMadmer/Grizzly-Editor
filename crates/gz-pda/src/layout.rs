@@ -36,6 +36,8 @@ pub struct Item {
     pub h: f32,
     pub visible: bool,
 
+    /// A look of the interface's theme, drawn under the colours below.
+    pub look: String,
     pub color: u32,
     pub hover: u32,
     pub press: u32,
@@ -57,6 +59,8 @@ pub struct Item {
     pub hint: String,
     pub has_text: bool,
     pub text_color: u32,
+    /// False: the text takes the look's colour.
+    pub has_text_color: bool,
     pub text_hover: u32,
     pub text_selected: u32,
     pub has_text_hover: bool,
@@ -97,6 +101,7 @@ impl Default for Item {
             w: 0.0,
             h: 0.0,
             visible: true,
+            look: String::new(),
             color: 0,
             hover: 0,
             press: 0,
@@ -116,6 +121,7 @@ impl Default for Item {
             hint: String::new(),
             has_text: false,
             text_color: 0xFFFF_FFFF,
+            has_text_color: false,
             text_hover: 0,
             text_selected: 0,
             has_text_hover: false,
@@ -192,6 +198,9 @@ pub struct Layout {
     pub warnings: u32,
     pub id: String,
     pub title: String,
+    /// The words of the tab the layout is behind, beside the game's own pages; empty: it takes
+    /// the whole glass.
+    pub tab: String,
     pub start: String,
     pub canvas_w: f32,
     pub canvas_h: f32,
@@ -222,6 +231,7 @@ impl Default for Layout {
             warnings: 0,
             id: String::new(),
             title: String::new(),
+            tab: String::new(),
             start: String::new(),
             canvas_w: 960.0,
             canvas_h: 680.0,
@@ -348,6 +358,7 @@ fn read_item(t: &Table) -> Item {
         visible: get_bool(t, "visible", true),
         ..Item::default()
     };
+    it.look = get_str(t, "look");
     if let Some(c) = get_color(t, "color") {
         it.color = c;
     }
@@ -367,7 +378,7 @@ fn read_item(t: &Table) -> Item {
     it.font = get_str(t, "font");
     it.hint = get_str(t, "hint");
     if let Some(c) = get_color(t, "text_color") {
-        it.text_color = c;
+        (it.has_text_color, it.text_color) = (true, c);
     }
     (it.has_text_hover, it.text_hover) = get_color(t, "text_hover").map_or((false, 0), |c| (true, c));
     (it.has_text_selected, it.text_selected) =
@@ -425,6 +436,7 @@ pub fn from_reader(r: &Table) -> Layout {
         warnings: u32::try_from(get_int(r, "warnings", 0)).unwrap_or(0),
         id: get_str(r, "id"),
         title: get_str(r, "title"),
+        tab: get_str(r, "tab"),
         start: get_str(r, "start"),
         ..Layout::default()
     };

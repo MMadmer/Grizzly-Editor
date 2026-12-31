@@ -232,6 +232,21 @@ Binary by nature, and staying so: the X-Ray SDK library as it is (`rawdata\objec
 (AI map, detail objects, wallmarks - sidecar files the scene names), and everything the level build produces for
 the game.
 
+**The languages of a text.** A text the player reads is a string (Russian) or a table by language,
+`{ rus = "...", eng = "...", pol = "..." }`, and a language is a folder of `gamedata\configs\text`: its name in `a-z`
+is the key, and there is no list of allowed ones. `text\<folder>\language.ltx` describes it - UTF-8, one section
+`[language]` with `name` (in the language itself), `code` (BCP 47), `code_page` (`1250`, `1251`, `1252`, `utf-8`: what
+the texts are in the game), `base` (the language whose text stands where this one has none), and the optional
+`font_prefix`, `font` and `keyboard`; the folders the series has used (`pol`, `ger`, `ukr`, ...) are known without one.
+A string table is any encoding its first line states. The contract is the game's `docs/dead-air/LOCALIZATION.md`, and
+Dead Air Refined reads it from 1.7.0 on: an older game takes every text for Windows-1251 (`T043`). `language.list`
+answers what there is and what may be added, `language.add` makes the folder and its description and, when asked,
+copies the module's tables of the base to translate; the forms of the assets then show a row for the language.
+`asset.check` of such a file says a line the game does not read (`T040`), a base nobody has (`T041`), a letter the page
+of the language lacks (`T042`), a folder no text can be keyed by (`T044`) and a table that states another page than the
+one the game reads it in (`T045`); a table that is not in the encoding it states is `T021`. The texts of assets are
+checked by the page of their language as well (`I420`, `W107`, `W040`).
+
 ## 7. The scene
 
 A scene is `<name>.scene` and the folder `<name>\` beside it:

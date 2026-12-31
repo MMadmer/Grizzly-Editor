@@ -1,6 +1,8 @@
 //! Text rules of `mod.ltx` as the loader and the game apply them
 //! (`MOD_UPDATES.md` 1.1: quoting).
 
+use gz_base::text::CodePage;
+
 /// What the trim takes off both ends.
 pub const WS: &[char] = gz_ltx::doc::MANIFEST_WS;
 
@@ -98,30 +100,11 @@ pub fn split_list(src: &str, sep: char) -> Vec<String> {
     parts.into_iter().map(trim).filter(|s| !s.is_empty()).map(str::to_owned).collect()
 }
 
-/// The characters of `text` the game's cp1251 cannot show, as the Nq text rules name
-/// them: the first six distinct ones, space separated. `None` when every character fits.
+/// The characters of `text` the game's cp1251 cannot show ([`CodePage::lacks`]); `None` when every
+/// one fits.
 #[must_use]
 pub fn outside_cp1251(text: &str) -> Option<String> {
-    if text.is_ascii() {
-        return None;
-    }
-    let mut seen: Vec<char> = Vec::new();
-    let mut bad = String::new();
-    let mut buf = [0u8; 4];
-    for c in text.chars() {
-        if c.is_ascii() || gz_base::text::fits_cp1251(c.encode_utf8(&mut buf)) || seen.contains(&c) {
-            continue;
-        }
-        seen.push(c);
-        if seen.len() > 6 {
-            break;
-        }
-        if !bad.is_empty() {
-            bad.push(' ');
-        }
-        bad.push(c);
-    }
-    if seen.is_empty() { None } else { Some(bad) }
+    CodePage::Cp1251.lacks(text)
 }
 
 /// `1 file`, `3 files`.

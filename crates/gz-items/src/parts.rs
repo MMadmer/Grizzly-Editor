@@ -123,6 +123,9 @@ mod tests {
         fn part(&self, name: &str) -> bool {
             part_known(&Catalog::parse(""), name)
         }
+        fn container_word(&self, _: &str) -> bool {
+            true
+        }
     }
 
     fn said(virt: &str, text: &str, is_patch: bool) -> Vec<(u32, u32, String)> {

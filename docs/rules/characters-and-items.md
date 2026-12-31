@@ -17,8 +17,9 @@
   characters".
 - **`name` and `bio` carry every language at once** (a `gz-luadata` value: a plain string
   is rus, a table is keyed by language) and the tab edits them side by side,
-  one row per language. The game FALLS BACK - an English install with no
-  `eng` string reads the `rus` one - but the FORM must not: it binds to the raw
+  one row per language: rus and eng, the languages of the module's own text folders and
+  those the text has already (`gz-ui-world`'s `texts.rs`). The game FALLS BACK - an English
+  install with no `eng` string reads the text of the language that stands in - but the FORM must not: it binds to the raw
   stored value, or "not set" and "set to the same text" look alike
   and the author cannot tell them apart. A text that ends up with `rus` alone
   collapses back to a plain string, so the simple case stays simple in the file.
@@ -178,6 +179,11 @@
   MODDING.md): no surface of its own. `gz-items`' `parts.rs` says a part the game does not have and a seat whose
   section nobody has, at the name, in an item (`I412`, `I417`) and in a config or a patch that goes into the system
   config (`N005`).
+- **A container is an item with `holds`** (the game's CONTAINERS.md, from 1.7.0): the item form shows the catalogue's
+  Container group with picks of kinds, sections and the words items give themselves. `gz-items`' `containers.rs` is the
+  one place that knows the words: a word nobody knows, a key of a container without `holds` (`I435`), a wrong limit
+  (`I412`), a `holds_look` nobody has (`I417`) in an item, and the same in a config or a patch (`N006`). Nothing about a
+  container is written in the thing it holds, but for the word it gives itself (`stored_as`).
 - **A change says only what changes**: `set`, `unset`, `add` / `drop` for the members of a list, `hud` for the
   HUD section, `sections` for the sections the item brings or changes. That is what keeps two modules on one
   weapon working - neither carries the other's keys. A whole section copied from the game is what a classic

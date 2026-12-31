@@ -6,7 +6,7 @@
 //! as [`Edit`]s and applied after the grid is drawn.
 
 use egui::{Align, Align2, Color32, CornerRadius, Id, Layout, Rect, Sense, Ui, UiBuilder, Vec2, pos2};
-use gz_items::{Icon as ItemIcon, KeyType, OwnedSection, Scene, SetValue};
+use gz_items::{Icon as ItemIcon, KeyType, OwnedSection, Scene, SetValue, containers};
 use gz_ui::grid::{Grid, chips, switch, text_block};
 use gz_ui::list::list;
 use gz_ui::text::{self, Clip};
@@ -17,9 +17,13 @@ use gz_ui::{
 };
 
 use crate::item_model::{self, OtherRow, Own, Place, Row};
-use crate::items::{Action, IconSource, ItemsDoc, Pick, first_name, game_keys, is_picture, list_name};
-use crate::local::{local_add_field, local_dirty_dot, local_value_combo, local_value_text};
+use crate::items::{
+    Action, DESCRIPTION, IconSource, ItemsDoc, NAME, Pick, SHORT_NAME, TEXTS, first_name, game_keys,
+    is_picture, list_name,
+};
+use crate::local::{local_add_combo, local_add_field, local_dirty_dot, local_value_combo, local_value_text};
 use crate::picker::list_picker;
+use crate::texts::{LangTexts, said};
 
 const ROLE: &str = "item";
 /// The grid of In the Hands' own rows.
@@ -63,8 +67,12 @@ pub(crate) enum Edit {
     },
     /// Any other change of the item (its identity, texts, icon, use scene ...).
     Item(Box<dyn FnOnce(&mut gz_items::Item)>),
-    /// A text field, by `TEXTS`.
-    Text(usize, String),
+    /// A text of `TEXTS` in a language.
+    Text {
+        lang: String,
+        text: usize,
+        typed: String,
+    },
     Act(Action),
     HudRow(String),
 }
@@ -85,6 +93,14 @@ fn from_text(row: &Row) -> Tx<'static> {
 /// A title or a unit of the game's item catalog, in the window's language.
 fn cat(en: &str) -> Tx<'static> {
     Tx::ui_in("item", en.to_owned())
+}
+
+/// What a container says of every item that is none itself.
+const ANY: (&str, &str) = (containers::ALL, "Everything but Containers");
+
+/// A kind of items a container takes, with the word its key holds.
+fn kind_label(word: &str, title: &str) -> Tx<'static> {
+    tr!("{title} ({key})", title = Tx::ui_in("item_kind", title.to_owned()), key = word)
 }
 
 /// A row's label: the catalog's title, with the key after it where rows share one; the key
@@ -593,10 +609,8 @@ impl ItemsDoc {
                     f(&mut self.edit);
                     changed = true;
                 }
-                Edit::Text(i, t) => {
-                    if let Some(slot) = self.texts.get_mut(i) {
-                        *slot = t;
-                    }
+                Edit::Text { lang, text, typed } => {
+                    self.set_text(&lang, text, typed);
                     changed = true;
                 }
                 Edit::Act(a) => self.actions.push(a),
@@ -721,40 +735,50 @@ impl ItemsDoc {
         g.section("Name and Description", true, None, |g| {
             let row = |g: &mut Grid<'_>,
                        edits: &mut Vec<Edit>,
-                       i: usize,
-                       label: &'static str,
-                       help: &'static str| {
-                let hint = self.hints[i].clone();
-                let own = self.texts[i].clone();
-                let salt = format!("item.text.{i}");
+                       of: &LangTexts<3>,
+                       text: usize,
+                       label: Tx<'_>,
+                       help: Tx<'_>| {
+                let hint = said(&self.hints, &of.lang, text);
+                let salt = format!("item.text.{}.{}", TEXTS[text], of.lang);
                 if let Some((Some(typed), _)) = g.row(label, help, PropFlags::NONE, 0, |ui| {
-                    local_value_text(
-                        ui,
-                        &salt,
-                        Some(own.as_str()),
-                        Tx::raw(hint.clone()),
-                        ui.available_width(),
-                    )
+                    let own = Some(of.texts[text].as_str());
+                    local_value_text(ui, &salt, own, Tx::raw(hint), ui.available_width())
                 }) {
-                    edits.push(Edit::Text(i, typed));
+                    edits.push(Edit::Text { lang: of.lang.clone(), text, typed });
                 }
             };
-            row(g, edits, 0, "Name (rus)", "What the player reads in the inventory and the trade window.");
-            row(g, edits, 1, "Name (eng)", "Left empty, an English install reads the Russian name.");
+            for of in &self.texts {
+                let label = tr!("Name ({language})", language = of.lang.as_str());
+                let help = if of.lang == "rus" {
+                    "What the player reads in the inventory and the trade window."
+                } else {
+                    "Left empty, the game shows the name in the language that stands in for this one."
+                };
+                row(g, edits, of, NAME, label, Tx::from(help));
+            }
             self.messages(g, &Self::field_place("name"));
             g.block(|ui| {
-                for (i, label, help) in [
-                    (4, "Description (rus)", "What the inventory's tooltip says of the item."),
-                    (5, "Description (eng)", "Left empty, an English install reads the Russian description."),
-                ] {
-                    let mut text_ = self.texts[i].clone();
-                    if text_block(ui, label, help, &mut text_, 2).changed() {
-                        edits.push(Edit::Text(i, text_.clone()));
+                for of in &self.texts {
+                    let label = tr!("Description ({language})", language = of.lang.as_str());
+                    let help = if of.lang == "rus" {
+                        "What the inventory's tooltip says of the item."
+                    } else {
+                        "Left empty, the game shows the description in the language that stands in for this one."
+                    };
+                    let mut typed = of.texts[DESCRIPTION].clone();
+                    if text_block(ui, label, help, &mut typed, 2).changed() {
+                        edits.push(Edit::Text {
+                            lang: of.lang.clone(),
+                            text: DESCRIPTION,
+                            typed: typed.clone(),
+                        });
                     }
-                    if text_.is_empty() && !self.hints[i].is_empty() {
+                    let hint = said(&self.hints, &of.lang, DESCRIPTION);
+                    if typed.is_empty() && !hint.is_empty() {
                         let _ = text::label(
                             ui,
-                            Tx::raw(self.hints[i].clone()),
+                            Tx::raw(hint),
                             Font::Small,
                             palette(ui.ctx()).text_muted,
                             Clip::End,
@@ -764,23 +788,18 @@ impl ItemsDoc {
                 }
             });
             self.messages(g, &Self::field_place("description"));
-            let open =
-                !self.texts[2].is_empty() || !self.texts[3].is_empty() || ids.iter().any(|r| r.own.is_own());
+            let open = self.texts.iter().any(|of| !of.texts[SHORT_NAME].is_empty())
+                || ids.iter().any(|r| r.own.is_own());
             g.section("More", open, None, |g| {
-                row(
-                    g,
-                    edits,
-                    2,
-                    "Short Name (rus)",
-                    "The name on the inventory cell. Left empty it is the name.",
-                );
-                row(
-                    g,
-                    edits,
-                    3,
-                    "Short Name (eng)",
-                    "Left empty, an English install reads the Russian short name.",
-                );
+                for of in &self.texts {
+                    let label = tr!("Short Name ({language})", language = of.lang.as_str());
+                    let help = if of.lang == "rus" {
+                        "The name on the inventory cell. Left empty it is the name."
+                    } else {
+                        "Left empty, the game shows the short name in the language that stands in for this one."
+                    };
+                    row(g, edits, of, SHORT_NAME, label, Tx::from(help));
+                }
                 self.messages(g, &Self::field_place("short_name"));
                 // the string ids themselves, for a text that exists already
                 for row in ids {
@@ -1007,20 +1026,19 @@ impl ItemsDoc {
                 return None;
             }
             if row.list {
-                let start = if change {
-                    row.before.as_deref().or(row.resolved.as_deref())
-                } else {
-                    row.resolved.as_deref()
-                };
-                let now = item_model::members_now(
-                    &row.own,
-                    if matches!(row.own, Own::Members { .. }) { row.before.as_deref() } else { start },
-                );
-                let labels: Vec<Tx<'static>> = now.iter().map(|m| self.member_label(m)).collect();
+                let now = item_model::list_now(row, change);
+                let labels: Vec<Tx<'static>> = now.iter().map(|m| self.member_label(&row.key, m)).collect();
+                let words = self.list_words(row, &now);
                 return ui
                     .vertical(|ui| {
                         let removed = chips(ui, &salt, &labels, true);
-                        let added = local_add_field(ui, &salt, Tx::from("Add a member"), em(12.0));
+                        let typed = local_add_field(ui, &salt, Tx::from("Add a member"), em(12.0));
+                        let picked = if words.is_empty() {
+                            None
+                        } else {
+                            local_add_combo(ui, &salt, Tx::from("Pick from the list"), &words, em(12.0))
+                        };
+                        let added = typed.or(picked);
                         if let Some(i) = removed {
                             return Some(Edit::Drop {
                                 scope: scope.clone(),
@@ -1165,6 +1183,16 @@ impl ItemsDoc {
                 }
             }
         }
+        // what a container takes may be one item, picked among the game's by their icons
+        if row.list && containers::takes_words(&row.key) {
+            looked = true;
+            if g.trailing(Icon::Item, "Add an item") {
+                edits.push(Edit::Act(Action::Choose(Pick::Key {
+                    scope: row.scope.clone(),
+                    key: row.key.clone(),
+                })));
+            }
+        }
         // a change can take an inherited key away; one icon at a row's end, so not beside a look
         if change
             && !looked
@@ -1178,11 +1206,41 @@ impl ItemsDoc {
         self.messages(g, &place);
     }
 
-    /// A member of a list as a chip: the player's name of an item beside its section.
-    fn member_label(&self, member: &str) -> Tx<'static> {
-        match self.item_lists.game_item(member).map(|g| g.name.clone()).filter(|n| !n.is_empty()) {
-            Some(n) => Tx::raw(format!("{n}  ({member})")),
-            None => Tx::raw(member.to_owned()),
+    /// The words a list may be given from a list: what a container may name, or the values the
+    /// catalog knows; those it has are left out.
+    fn list_words(&self, row: &Row, now: &[String]) -> Vec<(String, Tx<'static>)> {
+        let own = |word: &String| (word.clone(), Tx::raw(word.clone()));
+        let mut out: Vec<(String, Tx<'static>)> = if containers::takes_words(&row.key) {
+            let said = self.loaded.as_ref().map(|l| l.stored_as.as_slice()).unwrap_or_default();
+            std::iter::once(ANY)
+                .chain(containers::KINDS)
+                .map(|(word, title)| (word.to_owned(), kind_label(word, title)))
+                .chain(said.iter().map(own))
+                .collect()
+        } else {
+            row.values.iter().map(own).collect()
+        };
+        out.retain(|(word, _)| !now.contains(word));
+        out
+    }
+
+    /// A member of a list as a chip: the player's name of an item beside its section, what a word of
+    /// a container means beside the word.
+    fn member_label(&self, key: &str, member: &str) -> Tx<'static> {
+        if containers::takes_words(key)
+            && let Some((word, title)) =
+                std::iter::once(ANY).chain(containers::KINDS).find(|(word, _)| *word == member)
+        {
+            return kind_label(word, title);
+        }
+        self.item_label(member)
+    }
+
+    /// An item of the game by its section: the player's name of it beside the section.
+    fn item_label(&self, section: &str) -> Tx<'static> {
+        match self.item_lists.game_item(section).map(|g| g.name.clone()).filter(|n| !n.is_empty()) {
+            Some(n) => Tx::raw(format!("{n}  ({section})")),
+            None => Tx::raw(section.to_owned()),
         }
     }
 
@@ -1211,9 +1269,9 @@ impl ItemsDoc {
                     "made" => (
                         "Made At",
                         "A recipe makes it at this tool or workbench, from the parts named.",
-                        self.member_label(&f.at),
+                        self.item_label(&f.at),
                     ),
-                    _ => ("Part Of", "A recipe takes it as a part of what it makes.", self.member_label(&f.at)),
+                    _ => ("Part Of", "A recipe takes it as a part of what it makes.", self.item_label(&f.at)),
                 };
                 g.row(label, help, PropFlags::NONE, 0, |ui| {
                     let p = palette(ui.ctx());
@@ -1687,8 +1745,11 @@ impl ItemsDoc {
         ui.painter().rect_filled(rect, CornerRadius::same(4), p.inset);
         let _ = self.paint_icon(ui, rect.shrink(4.0), src.as_ref());
         ui.add_space(8.0);
-        let pick = |own: &str, hint: &str| if own.is_empty() { hint.to_owned() } else { own.to_owned() };
-        let (eng, rus) = (pick(&self.texts[1], &self.hints[1]), pick(&self.texts[0], &self.hints[0]));
+        let pick = |lang: &str, text: usize| {
+            let own = said(&self.texts, lang, text);
+            if own.is_empty() { said(&self.hints, lang, text) } else { own }.to_owned()
+        };
+        let (eng, rus) = (pick("eng", NAME), pick("rus", NAME));
         let name = if rus.is_empty() { eng.clone() } else { rus.clone() };
         let _ = text::label(
             ui,
@@ -1700,11 +1761,11 @@ impl ItemsDoc {
         if !eng.is_empty() && eng != name {
             let _ = text::label(ui, Tx::raw(eng), Font::Small, p.text_muted, Clip::End);
         }
-        let short = pick(&self.texts[2], &self.hints[2]);
+        let short = pick("rus", SHORT_NAME);
         if !short.is_empty() {
             let _ = text::label(ui, Tx::raw(short), Font::Body, p.text_secondary, Clip::End);
         }
-        let descr = pick(&self.texts[4], &self.hints[4]);
+        let descr = pick("rus", DESCRIPTION);
         if !descr.is_empty() {
             ui.add_space(4.0);
             let _ = text::prose(ui, Tx::raw(as_read(&descr)));

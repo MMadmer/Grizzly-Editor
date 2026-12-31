@@ -28,6 +28,7 @@
 //! - [`resolve`] - [`Resolution`]: an item's section, HUD section and owned sections as the game
 //!   holds them, every key with its value and where it comes from; a change's values before.
 //! - [`parts`] - the parts and the seats a section names, checked in items, configs and patches.
+//! - [`containers`] - what a container takes: its words and its limits, checked the same way.
 //! - [`validate`] - the check over [`validate::Lookups`] (`I401`..`I426`).
 //! - [`atlas`] - the icon atlas: [`atlas::plan`] (deterministic shelf packing by section),
 //!   [`atlas::bake`] (DXT5), [`atlas::shipped_text`] (the asset with `icon` rewritten).
@@ -56,6 +57,7 @@ pub mod atlas;
 pub mod catalog;
 mod cmd;
 pub mod compose;
+pub mod containers;
 pub mod doc;
 pub mod fields;
 pub mod model;

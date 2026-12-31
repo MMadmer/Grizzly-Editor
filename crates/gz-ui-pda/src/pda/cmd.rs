@@ -434,7 +434,7 @@ async fn answer(editor: &Arc<Editor>, tab: &Arc<PdaTab>, assets: &Arc<PdaAssets>
     let now = clock_now();
     let mut m = tab.m.lock();
     let wide = m.preview.aspect == Aspect::Wide;
-    let geom = m.geometry(device.side(wide).noise);
+    let geom = m.geometry(device.screen(wide, !m.preview.layout.tab.is_empty()));
 
     let mut out = Map::new();
     out.insert("open".into(), json!(m.open));
@@ -471,6 +471,9 @@ async fn answer(editor: &Arc<Editor>, tab: &Arc<PdaTab>, assets: &Arc<PdaAssets>
     st.insert("path".into(), json!(m.rel.replace('\\', "/")));
     st.insert("page".into(), json!(m.preview.page));
     st.insert("stock".into(), json!(m.preview.stock));
+    if !m.preview.layout.tab.is_empty() {
+        st.insert("tab".into(), json!(m.preview.layout.tab));
+    }
     st.insert("closed".into(), json!(m.preview.closed));
     st.insert("aspect".into(), json!(m.preview.aspect.label()));
     st.insert("lang".into(), json!(m.preview.lang));

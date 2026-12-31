@@ -369,6 +369,19 @@ pub fn members_now(own: &Own, start: Option<&str>) -> Vec<String> {
     }
 }
 
+/// The members a row's list holds now; `change`: the item is a change of the game's, whose list
+/// starts from what the game's item has.
+#[must_use]
+pub fn list_now(row: &Row, change: bool) -> Vec<String> {
+    let before = row.before.as_deref();
+    let start = match &row.own {
+        Own::Members { .. } => before,
+        _ if change => before.or(row.resolved.as_deref()),
+        _ => row.resolved.as_deref(),
+    };
+    members_now(&row.own, start)
+}
+
 fn members_mut<'a>(list: &'a mut Vec<(String, Vec<String>)>, key: &str) -> &'a mut Vec<String> {
     if let Some(at) = list.iter().position(|(k, _)| k == key) {
         return &mut list[at].1;

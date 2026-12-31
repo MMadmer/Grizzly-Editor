@@ -9,7 +9,8 @@ use std::time::SystemTime;
 
 use gz_base::{RelPath, Rev, RevCounter};
 use gz_editor::{CmdError, Editor, Executors};
-use gz_game::{ComposedConfigs, GameLink, LifeRows};
+use gz_game::language::Pages;
+use gz_game::{ComposedConfigs, GameLink, Languages, LifeRows};
 use gz_mod::ManifestService;
 use gz_nq::{CharacterBrief, CharacterLookup, NqService, Pickers};
 use gz_project::{AssetKind, EntryKind, FileTree, Filter, Project};
@@ -145,6 +146,8 @@ pub struct Checker {
     pub life: Option<Arc<LifeRows>>,
     /// The spawn sections the game makes of the module's own characters.
     pub characters: Arc<Vec<String>>,
+    /// What the texts of a language are in the game.
+    pub pages: Pages,
 }
 
 impl Checker {
@@ -164,6 +167,7 @@ impl Checker {
             own: self.own.as_deref(),
             life: self.life.as_deref(),
             characters: &self.characters,
+            pages: Some(&self.pages),
         };
         validate(c, &cx, problems);
     }
@@ -486,6 +490,7 @@ impl Characters {
             pickers,
             trade_categories: trade,
             models: Some(GameModels { files, damage, cache }),
+            pages: Languages::pages(editor).await,
         }
     }
 

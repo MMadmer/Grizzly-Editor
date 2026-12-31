@@ -75,6 +75,31 @@ fn the_device_has_dead_airs_defaults_and_takes_the_games_files() {
     assert_eq!(w.noise_tex, "ui_pda2_noice");
     assert_eq!(w.noise_alpha, 255);
     assert_eq!(d.side(false).noise_alpha, 70);
+    // the canvas of a whole layout is the glass itself
+    assert_eq!(d.screen(true, false), w.noise);
+}
+
+#[test]
+fn a_device_of_looks_has_the_page_of_a_module() {
+    let xml = "<w><background_static x=\"32\" y=\"40\" width=\"960\" height=\"680\" shape=\"screen\">\
+               <auto_static shape=\"net\"/></background_static>\
+               <noice_static x=\"32\" y=\"40\" width=\"960\" height=\"680\" shape=\"pda_glass\"/>\
+               <module_page x=\"0\" y=\"50\" width=\"960\" height=\"600\"/>\
+               <close_button x=\"960\" y=\"49\" width=\"20\" height=\"30\"><shape style=\"tool_button\"/></close_button>\
+               <tab x=\"60\" y=\"46\" width=\"270\" height=\"40\"><button x=\"0\" y=\"0\" width=\"130\" height=\"40\" id=\"eptTasks\">\
+               <text>a</text></button><button x=\"140\" y=\"0\" width=\"130\" height=\"40\" id=\"eptLogs\"/></tab></w>";
+    let mut d = Device::default();
+    d.apply_xml(true, xml);
+    let w = d.side(true);
+    assert_eq!((w.bg_look.as_str(), w.bg_tex.as_str()), ("screen", ""));
+    assert_eq!((w.noise_look.as_str(), w.close_look.as_str()), ("pda_glass", "tool_button"));
+    assert_eq!(d.screen(true, true), FRect::new(32.0, 90.0, 992.0, 690.0));
+    let tabs: Vec<(&str, f32)> = w.tabs.iter().map(|t| (t.id.as_str(), t.rect.x1)).collect();
+    assert_eq!(tabs, [("eptTasks", 60.0), ("eptLogs", 200.0)]);
+    // a glass wider than the game's were keeps the canvas in its middle
+    let whole = d.screen(true, false);
+    assert!((whole.width() - 680.0 * 1.52 * 0.75).abs() < 0.01);
+    assert!((whole.x1 + whole.x2 - 1024.0).abs() < 0.01);
 }
 
 #[test]

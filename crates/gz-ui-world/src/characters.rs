@@ -17,7 +17,7 @@ use egui::{Align, CornerRadius, Layout, Rect, ScrollArea, Ui, UiBuilder, Vec2, p
 use gz_app::{DocCx, Document, ShellBuilder};
 use gz_base::{RelPath, Rev};
 use gz_characters::resolve::resolve;
-use gz_characters::{Character, Characters, Checker, Roster, text_collapse, text_in, text_raw, text_set};
+use gz_characters::{Character, Characters, Checker, Roster, text_in};
 use gz_editor::{Editor, Value, json};
 use gz_luadata::Value as LuaValue;
 use gz_luadata::{Conflict, Limits, LuaDoc, set_at};
@@ -32,6 +32,7 @@ use parking_lot::Mutex;
 use crate::call::{self, args, s};
 use crate::lists::{Lists, ListsView};
 use crate::portraits::{Sheets, draw_portrait};
+use crate::texts::{self, LangTexts};
 
 /// The narrowest the preview column is drawn; under it the form keeps the room.
 const PREVIEW_MIN: f32 = 300.0;
@@ -252,10 +253,8 @@ pub struct CharactersDoc {
     /// form keeps its own, Take Theirs takes the file's.
     pub(crate) conflicts: Vec<Conflict>,
     pub(crate) dirty: bool,
-    pub(crate) name_rus: String,
-    pub(crate) name_eng: String,
-    pub(crate) bio_rus: String,
-    pub(crate) bio_eng: String,
+    /// The name and the bio, in every language the form shows.
+    pub(crate) texts: Vec<LangTexts<2>>,
     /// The base resolved: what this character starts from.
     pub(crate) inherited: Option<Character>,
     pub(crate) own: Vec<String>,
@@ -298,10 +297,7 @@ impl CharactersDoc {
             base: None,
             conflicts: Vec::new(),
             dirty: false,
-            name_rus: String::new(),
-            name_eng: String::new(),
-            bio_rus: String::new(),
-            bio_eng: String::new(),
+            texts: Vec::new(),
             inherited: None,
             own: Vec::new(),
             edit_gen: 1,
@@ -387,6 +383,8 @@ impl CharactersDoc {
             if let Some(disk) = found.and_then(|i| roster.raw.get(i)) {
                 self.rebase(disk);
             }
+            // a language may have come into the project
+            self.pull();
             self.recompute_inherited();
         } else {
             self.select(found.or(if roster.raw.is_empty() { None } else { Some(0) }));
@@ -474,21 +472,13 @@ impl CharactersDoc {
 
     /// The text fields take what is stored.
     fn pull(&mut self) {
-        self.name_rus = text_raw(&self.edit.name, "rus");
-        self.name_eng = text_raw(&self.edit.name, "eng");
-        self.bio_rus = text_raw(&self.edit.bio, "rus");
-        self.bio_eng = text_raw(&self.edit.bio, "eng");
+        let stored = [&self.edit.name, &self.edit.bio];
+        self.texts = texts::pulled(texts::languages(&self.editor, &stored), stored);
     }
 
-    /// The text fields go back into the character, every language kept, a `rus` alone a plain
-    /// string again.
+    /// The text fields go back into the character.
     pub(crate) fn push_texts(&mut self) {
-        text_set(&mut self.edit.name, "rus", &self.name_rus);
-        text_set(&mut self.edit.name, "eng", &self.name_eng);
-        text_set(&mut self.edit.bio, "rus", &self.bio_rus);
-        text_set(&mut self.edit.bio, "eng", &self.bio_eng);
-        text_collapse(&mut self.edit.name);
-        text_collapse(&mut self.edit.bio);
+        texts::pushed(&self.texts, [&mut self.edit.name, &mut self.edit.bio]);
     }
 
     /// What the base chain gives this character: the base resolved.

@@ -91,7 +91,6 @@ return {
   { "Loaded Rounds", "Заряжено патронов", ctx = "item" },
   { "Magazine Size", "Ёмкость магазина", ctx = "item" },
   { "Hands Animation Slot", "Слот анимации рук", ctx = "item" },
-  { "Antirad", "Антирад", ctx = "item" },
   { "Effect Time", "Время действия", ctx = "item" },
   { "Artefact Activation Seq", "Последовательность активации артефакта", ctx = "item" },
   { "Artefact Slots", "Слоты артефактов", ctx = "item" },
@@ -909,6 +908,17 @@ return {
   { "rpm", "выстр./мин", ctx = "item" },
   { "s", "с", ctx = "item" },
   { "x", "x", ctx = "item" },
+  { "Container", "Контейнер", ctx = "item" },
+  { "Shielding", "Экранирование", ctx = "item" },
+  { "Holds", "Вмещает", ctx = "item" },
+  { "Items Inside", "Предметов внутри", ctx = "item" },
+  { "Look When Filled", "Вид с содержимым", ctx = "item" },
+  { "Does Not Hold", "Не вмещает", ctx = "item" },
+  { "Largest Item", "Самый крупный предмет", ctx = "item" },
+  { "Weight Limit", "Предел веса", ctx = "item" },
+  { "Works on the Belt", "Работает на поясе", ctx = "item" },
+  { "Pieces in One Cell", "Штук в ячейке", ctx = "item" },
+  { "Stored As", "Хранится как", ctx = "item" },
 
   -- what a key, a family or a scope is for
   { "The life of the world leaves the item alone: nobody picks it up, takes it from a body, sells it or loses it on the road. An item of the story is left alone without it.", "Жизнь мира не трогает предмет: никто не поднимет его, не снимет с тела, не продаст и не потеряет в пути. Сюжетный предмет она не трогает и без этого.", ctx = "item_help" },
@@ -1328,6 +1338,16 @@ return {
   { "What happens within the motion anm_<motion> and when, in parts of its length: act 0.62 is the moment the rounds are in, the blade strikes or the grenade leaves the hand, fire, aim, reload and sprint are the moments from which on that action of the player ends the motion. Left out, the act is at the end and nothing ends the motion early.", "Что происходит внутри анимации anm_<motion> и когда, в долях её длины: act 0.62 - момент, когда патроны вставлены, лезвие наносит удар или граната покидает руку; fire, aim, reload и sprint - моменты, начиная с которых это действие игрока прерывает анимацию. Если ключ не задан, act приходится на конец и ничто не прерывает анимацию раньше.", ctx = "item_help" },
   { "What the item does by itself beside what its class does: rolls about, hangs over the ground, answers a strong hit with an effect, leaps at the living, breaks to pieces, is sat in (seats: the sections of its places). Some classes have their parts without the key.", "Что предмет делает сам помимо того, что делает его класс: перекатывается, парит над землёй, отвечает эффектом на сильный удар, прыгает на живых, разбивается, даёт сесть в себя (seats: секции его мест). У некоторых классов составляющие есть и без этого ключа.", ctx = "item_help" },
   { "While the torch its owner wears burns, the lamp of the item in the hands stays dark: the torch shines in its place. Left out, the lamp burns by itself.", "Пока горит фонарь, надетый на владельце, лампа предмета в руках не светит: вместо неё светит фонарь. Если ключ не задан, лампа горит сама по себе.", ctx = "item_help" },
+  { "Added to the radiation of every item inside: below zero it shields.", "Прибавляется к радиации каждого предмета внутри: отрицательное значение экранирует.", ctx = "item_help" },
+  { "What may lie inside, by commas: all, a kind (artefact, weapon, knife, ammo, grenade, addon, outfit, helmet, backpack, food, medicine, detector, container, misc), a section or a word of stored_as. An item with this key is a container.", "Что может лежать внутри, через запятую: all, вид (artefact, weapon, knife, ammo, grenade, addon, outfit, helmet, backpack, food, medicine, detector, container, misc), секция или слово из stored_as. Предмет с этим ключом — контейнер.", ctx = "item_help" },
+  { "How many items lie inside at once.", "Сколько предметов лежит внутри одновременно.", ctx = "item_help" },
+  { "The section whose icon and model the container has while something lies inside.", "Секция, иконку и модель которой контейнер получает, пока внутри что-то лежит.", ctx = "item_help" },
+  { "What may not lie inside, by the same words. Stronger than what the container holds.", "Что не может лежать внутри, теми же словами. Сильнее того, что контейнер вмещает.", ctx = "item_help" },
+  { "The largest item that goes in, in cells of the inventory: width, height. No limit without it.", "Самый крупный предмет, который помещается, в ячейках инвентаря: ширина, высота. Без ключа предела нет.", ctx = "item_help" },
+  { "The most all that lies inside may weigh. No limit without it.", "Сколько самое большее может весить всё содержимое. Без ключа предела нет.", ctx = "item_help" },
+  { "The container goes on the belt while something lies inside that works there, and gives its effects.", "Контейнер вешается на пояс, пока внутри лежит то, что там действует, и передаёт его свойства.", ctx = "item_help" },
+  { "How many pieces lie in one cell of the rucksack. What is over that takes another cell. 0: any number.", "Сколько штук лежит в одной ячейке рюкзака. Что сверх этого, занимает следующую ячейку. 0 — сколько угодно.", ctx = "item_help" },
+  { "Words of the item's own, by commas, that containers name in what they hold: sample, jar.", "Собственные слова предмета, через запятую, которые контейнеры называют в том, что вмещают: sample, jar.", ctx = "item_help" },
 
   -- the item check (gz-items: validate.rs, compose.rs, model.rs, roster.rs), as the tab shows a
   -- problem: the message with a capital and a period
@@ -1345,6 +1365,9 @@ return {
   { "'{key}' is \"{value}\": it takes one of {values}.", "«{key}» = \"{value}\": нужно одно из значений {values}." },
   { "'{key}' is \"{value}\": it takes a script function: module.function.", "«{key}» = \"{value}\": нужна функция скрипта — module.function." },
   { "A chance of {chance}: a chance is from 0 to 1.", "Вероятность {chance}: вероятность задаётся от 0 до 1." },
+  { "'{key}' is \"{value}\": it takes a whole number of items, from 1.", "«{key}» = \"{value}\": нужно целое число предметов, от 1." },
+  { "'{key}' is \"{value}\": it takes a weight in kilograms above 0, or is left out where there is no limit.", "«{key}» = \"{value}\": нужен вес в килограммах больше 0; если предела нет, ключ не задают." },
+  { "'{key}' is \"{value}\": it takes the cells of the largest item, its width and its height: 2, 3.", "«{key}» = \"{value}\": нужны ячейки самого крупного предмета, ширина и высота: 2, 3." },
 
   -- what a key names that nobody has (I413..I419)
   { "'{key}' names the model '{name}', which neither the game nor the project has.", "«{key}» называет модель «{name}», которой нет ни в игре, ни в проекте." },
@@ -1357,8 +1380,13 @@ return {
   { "'{key}' names the motion '{name}', which the item's HUD model does not have.", "«{key}» называет анимацию «{name}», которой нет у HUD-модели предмета." },
   { "'{like}' has no use scene in configs\\{file}: there is nothing to start from.", "У «{like}» нет сцены использования в configs\\{file}: начинать не с чего." },
 
+  -- what a container takes (I435)
+  { "'{key}' names the container itself, which never lies in itself.", "«{key}» называет сам контейнер, а в себе самом он не лежит." },
+  { "'{key}' names '{name}': that is no kind of items, no item and no word an item gives itself with 'stored_as'.", "«{key}» называет «{name}»: это не вид предметов, не предмет и не слово, которое предмет задаёт себе ключом «stored_as»." },
+  { "'{key}' does nothing: the item has no 'holds', and without it it is no container.", "«{key}» ни на что не влияет: у предмета нет «holds», а без него это не контейнер." },
+
   -- the code page (I420)
-  { "The {lang} text of '{key}' has characters the game's code page (cp1251) lacks: the player reads '?' there.", "В тексте «{key}» на языке {lang} есть символы, которых нет в кодовой странице игры (cp1251): игрок увидит там «?»." },
+  { "The {lang} text of '{key}' has characters {page} lacks: the player reads '?' there.", "В тексте «{key}» на языке {lang} есть символы, которых нет в {page}: игрок увидит там «?»." },
   { "'{key}' has characters the game's code page (cp1251) lacks: the game reads '?' there.", "В «{key}» есть символы, которых нет в кодовой странице игры (cp1251): игра прочитает там «?»." },
   { "No game is linked: the models, sounds, textures, particle effects and string ids the item names were not looked up.", "Игра не привязана: модели, звуки, текстуры, эффекты частиц и строковые id, которые называет предмет, не проверялись." },
   { "No game is linked: the traders' configs and the communities the file names were not looked up.", "Игра не привязана: конфиги торговцев и группировки, которые называет файл, не проверялись." },

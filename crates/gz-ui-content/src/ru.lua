@@ -35,6 +35,8 @@ return {
   { "What the dead carry, and how often (.lootasset).", "Что носят убитые и как часто (.lootasset)." },
   { "What is made at a tool or a workbench, and from what (.recipeasset).", "Что делается на инструменте или верстаке и из чего (.recipeasset)." },
   { "Story", "История", ctx = "add" },
+  { "Language...", "Язык…", ctx = "add" },
+  { "The module's texts in one more language (language.ltx).", "Тексты модуля ещё на одном языке (language.ltx)." },
   { "What people of the world write to each other over their PDAs (.storyasset).", "Что люди мира пишут друг другу по КПК (.storyasset)." },
   { "Sound Event", "Звуковое событие" },
   { "The sound of a thing that changes while it sounds: loops and moments (.sndevent).", "Звук вещи, который меняется, пока звучит: петли и моменты (.sndevent)." },

@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use encoding_rs::WINDOWS_1251;
+use gz_base::text::CodePage;
 
 use crate::merge::same_lines;
 
@@ -20,16 +20,43 @@ pub enum Encoding {
     Utf8Bom,
     /// What the game reads its scripts, configs and XML in.
     Cp1251,
+    /// What an XML file states it is in: the texts of a Central European language.
+    Cp1250,
+    /// What an XML file states it is in: the texts of a Western European language.
+    Cp1252,
 }
 
 impl Encoding {
+    pub const ALL: [Encoding; 5] = [Self::Utf8, Self::Utf8Bom, Self::Cp1251, Self::Cp1250, Self::Cp1252];
+
+    /// The code page its characters are bytes of.
+    #[must_use]
+    pub fn page(self) -> CodePage {
+        match self {
+            Self::Utf8 | Self::Utf8Bom => CodePage::Utf8,
+            Self::Cp1250 => CodePage::Cp1250,
+            Self::Cp1251 => CodePage::Cp1251,
+            Self::Cp1252 => CodePage::Cp1252,
+        }
+    }
+
+    /// The encoding of a file of a code page.
+    #[must_use]
+    pub fn of_page(page: CodePage) -> Self {
+        match page {
+            CodePage::Utf8 => Self::Utf8,
+            CodePage::Cp1250 => Self::Cp1250,
+            CodePage::Cp1251 => Self::Cp1251,
+            CodePage::Cp1252 => Self::Cp1252,
+        }
+    }
+
     /// `utf-8`, `utf-8-bom`, `windows-1251`: the word answers and parameters use.
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
-            Self::Utf8 => "utf-8",
             Self::Utf8Bom => "utf-8-bom",
-            Self::Cp1251 => "windows-1251",
+            other => other.page().name(),
         }
     }
 
@@ -39,13 +66,15 @@ impl Encoding {
         match self {
             Self::Utf8 => "UTF-8",
             Self::Utf8Bom => "UTF-8 with BOM",
+            Self::Cp1250 => "Windows-1250",
             Self::Cp1251 => "Windows-1251",
+            Self::Cp1252 => "Windows-1252",
         }
     }
 
     #[must_use]
     pub fn from_id(id: &str) -> Option<Self> {
-        [Self::Utf8, Self::Utf8Bom, Self::Cp1251].into_iter().find(|e| e.id().eq_ignore_ascii_case(id.trim()))
+        Self::ALL.into_iter().find(|e| e.id().eq_ignore_ascii_case(id.trim()))
     }
 }
 
@@ -109,11 +138,12 @@ pub struct EncodeError {
     pub line: u32,
     pub column: u32,
     pub ch: char,
+    pub encoding: Encoding,
 }
 
 impl fmt::Display for EncodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Line {} has '{}', which Windows-1251 cannot hold", self.line, self.ch)
+        write!(f, "Line {} has '{}', which {} cannot hold", self.line, self.ch, self.encoding.title())
     }
 }
 
@@ -197,12 +227,12 @@ pub fn sniff(head: &[u8]) -> bool {
     !head.iter().take(8192).any(|&b| b == 0)
 }
 
-/// Whether an XML text's declaration names UTF-8 (`<?xml version="1.0" encoding="utf-8"?>`).
-fn declares_utf8(text: &str) -> bool {
-    let head: String = text.chars().take(256).collect::<String>().to_ascii_lowercase();
-    let Some(at) = head.find("<?xml") else { return false };
-    let decl = head.get(at..).and_then(|r| r.find("?>").and_then(|e| r.get(..e))).unwrap_or("");
-    decl.contains("utf-8") || decl.contains("utf8")
+/// The description of a language of the game (`configs\text\<folder>\language.ltx`): the one config
+/// the game reads as UTF-8.
+const LANGUAGE_FILE: &str = "language.ltx";
+
+pub(crate) fn is_xml(name: &str) -> bool {
+    extension(name).eq_ignore_ascii_case("xml")
 }
 
 /// The line ending a file of this name is written with when nothing else says: CRLF for what
@@ -211,8 +241,9 @@ fn default_eol(name: &str) -> Eol {
     if default_encoding(name, "") == Encoding::Cp1251 { Eol::Crlf } else { Eol::Lf }
 }
 
-/// A file's bytes as text: UTF-8 (with or without a BOM) when they read as it, Windows-1251
-/// otherwise. `name` is the file's name (its extension says what an ASCII file would gain).
+/// A file's bytes as text: UTF-8 (with or without a BOM) when they read as it, the code page an XML
+/// file states otherwise, and Windows-1251 for the rest. `name` is the file's name (its extension
+/// says what an ASCII file would gain).
 pub fn decode(bytes: &[u8], name: &str) -> Result<TextFile, ReadError> {
     let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     if size > MAX_BYTES {
@@ -225,7 +256,11 @@ pub fn decode(bytes: &[u8], name: &str) -> Result<TextFile, ReadError> {
         Some(Ok(body)) => (body.to_owned(), Encoding::Utf8Bom),
         _ => match std::str::from_utf8(bytes) {
             Ok(text) => (text.to_owned(), Encoding::Utf8),
-            Err(_) => (gz_base::text::cp1251_to_utf8(bytes).into_owned(), Encoding::Cp1251),
+            Err(_) => {
+                let stated = is_xml(name).then(|| gz_fmt_xml::declared_page(bytes)).flatten();
+                let page = stated.filter(|p| *p != CodePage::Utf8).unwrap_or(CodePage::Cp1251);
+                (page.decode(bytes).into_owned(), Encoding::of_page(page))
+            }
         },
     };
     let ascii = bytes.is_ascii();
@@ -254,45 +289,38 @@ pub fn decode(bytes: &[u8], name: &str) -> Result<TextFile, ReadError> {
 }
 
 /// The encoding the game reads a file of this name in, for a text that is no longer ASCII:
-/// Windows-1251 for a script, a config, a patch and XML that declares no UTF-8; UTF-8 otherwise
-/// (the module manifest, which the game reads as UTF-8 first, Markdown, JSON, the editor's own
-/// assets).
+/// Windows-1251 for a script, a config and a patch, what an XML file states (Windows-1251 when it
+/// states nothing); UTF-8 otherwise (the module manifest, which the game reads as UTF-8 first, the
+/// description of a language, Markdown, JSON, the editor's own assets).
 #[must_use]
 pub fn default_encoding(name: &str, text: &str) -> Encoding {
     let base = base_name(name);
     let ext = extension(base);
-    if base.eq_ignore_ascii_case("mod.ltx") {
+    if base.eq_ignore_ascii_case("mod.ltx") || base.eq_ignore_ascii_case(LANGUAGE_FILE) {
         return Encoding::Utf8;
     }
     if CP1251_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
         return Encoding::Cp1251;
     }
-    if ext.eq_ignore_ascii_case("xml") && !declares_utf8(text) {
-        return Encoding::Cp1251;
+    if ext.eq_ignore_ascii_case("xml") {
+        return gz_fmt_xml::declared_page(text.as_bytes()).map_or(Encoding::Cp1251, Encoding::of_page);
     }
     Encoding::Utf8
 }
 
-/// `text` in Windows-1251, or where the first character it cannot hold is.
-fn to_cp1251(text: &str) -> Result<Vec<u8>, EncodeError> {
-    let (bytes, _, bad) = WINDOWS_1251.encode(text);
-    if !bad {
-        return Ok(bytes.into_owned());
-    }
-    let mut buf = [0u8; 4];
-    for (n, line) in text.split('\n').enumerate() {
-        for (c, ch) in line.chars().enumerate() {
-            if ch.is_ascii() {
-                continue;
-            }
-            if WINDOWS_1251.encode(ch.encode_utf8(&mut buf)).2 {
+/// `text` in a one-byte encoding, or where the first character it cannot hold is.
+fn to_page(text: &str, encoding: Encoding) -> Result<Vec<u8>, EncodeError> {
+    let page = encoding.page();
+    page.encode(text).map_err(|_| {
+        for (n, line) in text.split('\n').enumerate() {
+            if let Some((c, ch)) = line.chars().enumerate().find(|(_, ch)| !page.holds(*ch)) {
                 let line = u32::try_from(n + 1).unwrap_or(u32::MAX);
                 let column = u32::try_from(c + 1).unwrap_or(u32::MAX);
-                return Err(EncodeError { line, column, ch });
+                return EncodeError { line, column, ch, encoding };
             }
         }
-    }
-    Err(EncodeError { line: 1, column: 1, ch: '?' })
+        EncodeError { line: 1, column: 1, ch: '?', encoding }
+    })
 }
 
 impl TextFile {
@@ -346,7 +374,7 @@ impl TextFile {
                 out.extend_from_slice(joined.as_bytes());
                 Ok(out)
             }
-            Encoding::Cp1251 => to_cp1251(&joined),
+            Encoding::Cp1250 | Encoding::Cp1251 | Encoding::Cp1252 => to_page(&joined, encoding),
         }
     }
 
@@ -401,6 +429,12 @@ mod tests {
         round_trip(b"\xEF\xBB\xBF", "a.txt");
         // a BOM before bytes that are no UTF-8: all of it Windows-1251
         assert_eq!(round_trip(b"\xEF\xBB\xBF\xff", "a.txt").encoding, Encoding::Cp1251);
+        // the page an XML file states
+        let f = round_trip(b"<?xml version=\"1.0\" encoding=\"windows-1250\"?><a>\xb3</a>", "text/pol/a.xml");
+        assert_eq!((f.encoding, f.text.ends_with("<a>\u{142}</a>")), (Encoding::Cp1250, true));
+        // a stated UTF-8 that is none is the game's own page
+        let f = round_trip(b"<?xml version=\"1.0\" encoding=\"utf-8\"?><a>\xe2</a>", "a.xml");
+        assert_eq!((f.encoding, f.text.ends_with("<a>\u{432}</a>")), (Encoding::Cp1251, true));
         // every byte Windows-1251 has
         let all: Vec<u8> = (1..=255u8).collect();
         assert_eq!(round_trip(&all, "a.script").encoding, Encoding::Cp1251);
@@ -423,7 +457,7 @@ mod tests {
     fn a_character_windows_1251_lacks_refuses_the_save_by_line() {
         let f = decode(b"a\r\n", "a.script").unwrap();
         let e = f.encode("a\nb = '\u{432}\u{2603}'\n", Encoding::Cp1251, Eol::Crlf).unwrap_err();
-        assert_eq!(e, EncodeError { line: 2, column: 7, ch: '\u{2603}' });
+        assert_eq!(e, EncodeError { line: 2, column: 7, ch: '\u{2603}', encoding: Encoding::Cp1251 });
         assert!(e.to_string().starts_with("Line 2 has"), "{e}");
         assert_eq!(f.encode("\u{432}", Encoding::Cp1251, Eol::Crlf).unwrap(), b"\xe2");
         assert_eq!(f.encode("\u{2603}", Encoding::Utf8Bom, Eol::Lf).unwrap(), "\u{feff}\u{2603}".as_bytes());
@@ -450,6 +484,11 @@ mod tests {
         );
         assert_eq!(default_encoding("ui/a.xml", ""), Encoding::Cp1251);
         assert_eq!(default_encoding("MOD.LTX", ""), Encoding::Utf8);
+        assert_eq!(default_encoding("gamedata/configs/text/pol/language.ltx", ""), Encoding::Utf8);
+        assert_eq!(
+            default_encoding("ui/a.xml", "<?xml version=\"1.0\" encoding=\"windows-1250\"?>"),
+            Encoding::Cp1250
+        );
         assert_eq!(default_encoding("patch/a.ltxp", ""), Encoding::Cp1251);
         assert_eq!(default_encoding("quests/a.nqasset", ""), Encoding::Utf8);
         let new = TextFile::new_file("scripts/a.script");

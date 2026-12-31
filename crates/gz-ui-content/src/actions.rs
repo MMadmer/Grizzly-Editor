@@ -1563,12 +1563,13 @@ pub(crate) fn create(editor: &Arc<Editor>, browser: &Arc<ContentBrowser>, st: &I
     });
 }
 
-/// The Add menu's Import...: not a `file.create` kind.
+/// The Add menu's Import... and Language...: no `file.create` kinds.
 pub(crate) const IMPORT: &str = "import";
+pub(crate) const LANGUAGE: &str = "language";
 
 /// The Add menu's items: the label, the tip, the `file.create` kind (`None`: a folder; [`IMPORT`]:
-/// the file dialog).
-pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 13] = [
+/// the file dialog; [`LANGUAGE`]: the Add Language dialog).
+pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 14] = [
     ("New Folder", "A folder in the folder shown.", None),
     (
         "Import...",
@@ -1598,7 +1599,20 @@ pub(crate) const ADD_ITEMS: [(&str, &str, Option<&str>); 13] = [
         "The module's own PDA screens: pages, buttons, menus, the live map (.pdaasset).",
         Some("pda"),
     ),
+    ("Language...", "The module's texts in one more language (language.ltx).", Some(LANGUAGE)),
 ];
+
+/// The Add Language dialog.
+pub(crate) fn add_language(editor: &Arc<Editor>) {
+    let ed = editor.clone();
+    let _task = editor.exec.spawn(async move {
+        let asked = [("action", json!("open")), ("id", json!("add_language"))];
+        if let Err((e, _)) = call(&ed, "ui.dialog", &asked).await {
+            ed.notices.error(e);
+        }
+        ed.exec.wake().ping();
+    });
+}
 
 // ---- Exclude from Build ---------------------------------------------------------------------------
 

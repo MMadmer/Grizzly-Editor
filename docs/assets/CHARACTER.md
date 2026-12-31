@@ -34,7 +34,7 @@ with a `base` inherits what it does not set, and the defaults apply once the cha
 | `id` | string | the file name (lower case, `_` for anything else) | `a-z 0-9 _`, not starting with a digit, up to 48. `<module>_<id>` is the character's name in the game: the spawn section (`[<module>_<id>]:stalker`), the `character_profile`, the specific character; `<module>_<id>_squad` is its one-man squad. A quest names the character by `id`. |
 | `base` | string | none | Another character of the module to start from: every key this one does not set is inherited, through a chain if need be. |
 | `abstract` | boolean | `false` | `true`: a template other characters start from, never a character in the game (no profile, no spawn section, no string). Needs no name and no model. |
-| `name` | string or `{ rus = ..., eng = ... }` | none (required) | What the player reads. A plain string is Russian; a table carries every language at once, and a language the install lacks falls back to `rus`. |
+| `name` | string or `{ rus = ..., eng = ... }` | none (required) | What the player reads. A plain string is Russian; a table carries every language at once (`docs/ASSETS.md` section 6), and a language it lacks shows the text of the one that stands in for it. |
 | `bio` | as `name` | none | The character's description in the PDA. |
 | `community` | string | `stalker` | The community, by its id in the linked game (the Characters tab lists them by the names the player reads). |
 | `visual` | string | none (required) | The model, a path under `meshes` (`actors\...`) of the game or the module. It is the model the NPC keeps: an outfit changes an NPC's protection, never its look. |
@@ -98,7 +98,7 @@ NPC runs.
 | `E103` | error | No name. |
 | `E104` | error | No visual. |
 | `W105` | warning | The linked game has no model at that path. |
-| `W107` | warning | A text holds characters cp1251 does not have: they do not reach the player. |
+| `W107` | warning | A text holds characters the code page of its language does not have (cp1251 in a game older than 1.7.0): they do not reach the player. |
 | `E108` / `E109` | error | A supply row without a section, or asking for less than one item. |
 | `E110` | error | Money `max` below `min`. |
 | `E111` / `E112` | error | A base that does not exist; a base chain that loops. |

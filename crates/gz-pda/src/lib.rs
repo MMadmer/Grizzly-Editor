@@ -24,12 +24,14 @@
 //!   action log, list rows and scroll, keys, the map zoom - and the transitions a click, a key or
 //!   an action makes (`signal:` / `lua:` / `close` are a toast and a log line); item boxes,
 //!   hit tests and the `visible` list in canvas units.
+//! - [`theme`] - [`Theme`]: the looks of the game's interface a layout may name.
 //!
 //! The service and the commands:
 //!
 //! - [`PdaService`] (project scope): the reader (a `Query` keyed by the linked game's index),
 //!   the layouts (a `Query` keyed by the file, the language, the reader's and the text's
-//!   revisions, computed on the CPU pool), the textures `W320` asks about, the project's layouts
+//!   revisions, computed on the CPU pool), the textures `W320` and the looks `W325` ask about
+//!   ([`PdaService::theme`]), the project's layouts
 //!   ([`PdaService::list`]), `[pda] layout` ([`PdaService::used_layout`],
 //!   [`PdaService::use_layout`] through `gz-mod`'s manifest store; `mod.set` reaches it as
 //!   `set={"pda": {"layout": ...}}`).
@@ -45,6 +47,7 @@ pub mod layout;
 pub mod preview;
 pub mod read;
 mod service;
+pub mod theme;
 
 pub use layout::{InnerSpot, Item, Layout, MapSpot, Marker, Page, PdaProblem};
 pub use preview::{Aspect, Clock, Hit, ItemBox, Preview, VisibleItem};
@@ -52,6 +55,7 @@ pub use read::{BUNDLED_READER, GAME_READER, ReadError, Reader, base_name, evalua
 pub use service::{
     KnownTextures, PdaService, install, project_relative, read_text, same_path, validate_for_build,
 };
+pub use theme::{Face, LookState, Theme, ThemeLook};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

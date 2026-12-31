@@ -1358,18 +1358,16 @@ fn knobs(m: &Model, r: &Row) -> Vec<Knob> {
         mix::From::Game => "As the game's own mix has it".into(),
         mix::From::Nothing => "Nothing changes it".into(),
     };
-    let knob = |key, label, range, rest, step, level: &Level| {
-        Knob {
-            key,
-            label,
-            unit: if decibels { "dB".into() } else { Tx::raw("%") },
-            range,
-            rest,
-            step,
-            shown: if decibels { level.here } else { (level.here * 1000.0).round() / 10.0 },
-            own: level.own.is_some(),
-            tip: whence(level),
-        }
+    let knob = |key, label, range, rest, step, level: &Level| Knob {
+        key,
+        label,
+        unit: if decibels { "dB".into() } else { Tx::raw("%") },
+        range,
+        rest,
+        step,
+        shown: if decibels { level.here } else { (level.here * 1000.0).round() / 10.0 },
+        own: level.own.is_some(),
+        tip: whence(level),
     };
     match &r.highs {
         None => vec![knob(VOLUME, "Volume", (-60.0, 12.0), 0.0, 0.5, &r.volume)],

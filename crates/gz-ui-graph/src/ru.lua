@@ -353,7 +353,7 @@ return {
   { "Pick from the list", "Выбрать из списка" },
   { "Nothing named '{name}' is in the {list} list: place it first, or pick one that exists", "В списке {list} нет «{name}»: сначала разместите его или выберите существующий" },
   { "(per language)", "(по языкам)" },
-  { "Add an English text", "Добавить английский текст" },
+  { "Add a text in {language}", "Добавить текст на языке {language}" },
   { "One text for every language", "Один текст для всех языков" },
   { "A text per language", "Свой текст для каждого языка" },
   { "Edit the whole text", "Изменить весь текст" },

@@ -43,6 +43,7 @@ return {
   id    = "shmyandex",                -- lowercase letters, digits, _ (E302)
   title = "ШМЯндекс",                 -- or { rus = "…", eng = "…" }; the {title} placeholder
   canvas = { 960, 680 },              -- optional, the default; the coordinates below use it
+  tab   = "ШМЯндекс",                 -- optional: one page of the game's PDA, behind this tab
   start = "orders",                   -- the page the PDA opens on (default: the first)
   keys  = { map = "map", tasks = "orders", contacts = "stock:eptContacts" },
   device = { noise = true, close = true },   -- the stock screen noise and close button
@@ -79,6 +80,14 @@ laid over the device's screen - the rect of `noice_static` in `pda.xml` (4:3) or
 `pda_16.xml` (16:9) of the game - each axis scaled on its own, so the same file fills
 the screen in both shapes. Children of a group or a list item are relative to it.
 
+Without a `tab` the layout takes the whole glass and the game's own PDA steps aside. With
+`tab = "<words>"` (a text, languages included) the game's PDA stays as it is and the layout is
+one page of it, behind a tab with these words after the game's: the canvas is laid over that
+page, the screen noise and the close button are the game's whatever `device` says, and the first
+page is one of the layout's own (`E309` when `start` names a stock one). A `tab` that is no text
+is `E306`. It needs Dead Air Refined 1.7.0; an older game answers `W318` to the key and gives the
+layout the whole glass.
+
 ### Colours
 
 `"#RRGGBB"`, `"#RRGGBBAA"`, or a name: one of `colors`, or `white`, `black`, `none`
@@ -87,9 +96,11 @@ reported once, where it is declared.
 
 ### Texts
 
-A string, or `{ rus = "…", eng = "…" }` (the game's language, `rus` when it has none).
-Files are UTF-8; the game converts to cp1251, so a character cp1251 lacks shows as `?`
-(the game's fonts are cp1251 fonts - `→`, `★` and `×` are not in them; use the icons).
+A string, or `{ rus = "…", eng = "…" }`, keyed by the folder of the language
+([docs/ASSETS.md](../ASSETS.md) section 6): the game takes the text of its own language, else that
+of the language that stands in for it, else any there is. Files are UTF-8; the game converts to the
+code page of the language, and a character the page lacks shows as `?` (Russian and English are
+cp1251 - `→`, `★` and `×` are not in them; use the icons).
 Dead Air's fonts also draw `—` and `–` blank although cp1251 has them: use `-`, `»` or
 `·`. `letterica25` is Dead Air's 16 px texture; the big fonts are `graffiti19`,
 `graffiti22`, `graffiti32` and `graffiti50`.
@@ -127,12 +138,12 @@ A key a kind does not know is `W318` (a typo check).
 
 | kind | keys | what |
 |---|---|---|
-| `rect` | `color`, `radius`, `border`, `border_w` | a (rounded) rectangle; with a colour it takes the clicks that land on it |
+| `rect` | `look`, `color`, `radius`, `border`, `border_w` | a (rounded) rectangle; with a colour it takes the clicks that land on it |
 | `image` | `texture`, `color` (tint), `radius`, `stretch` | a texture id of `textures_descr` (the game's, Refined's sheet, the module's own) or a file under `textures\` |
 | `text` | `text`, `font`, `color`, `align` (`left`/`center`/`right`), `valign` (`top`/`center`/`bottom`), `wrap` | a label; one line cut with `...`, or wrapped |
 | `button` | a rect's keys, a text's keys (`text_color` is the label), `hover`, `press`, `selected`, `text_hover`, `text_selected`, `icon`, `icon_size`, `icon_color`, `icon_selected`, `action`, `page`, `selected_on` | clickable |
 | `group` | `widgets`, a rect's keys | a container: a panel, a menu, a dialog |
-| `list` | `item` (the widgets of one row), `rows`, `row_h`, `gap`, `action`, `row_color`, `row_hover`, `row_selected`, `row_radius`, `empty`, `font`, `text_color` | rows that scroll |
+| `list` | `item` (the widgets of one row), `rows`, `row_h`, `gap`, `action`, `look`, `row_look`, `row_color`, `row_hover`, `row_selected`, `row_radius`, `empty`, `font`, `text_color` | rows that scroll |
 | `map` | `color` (under the map), `zoom` (`actor`, the default, or `global`) | the live map: the level, the player, every map spot and task marker, zoom and drag as in the stock PDA; one per layout (`E313`) |
 
 `font` is one of the game's: `letterica16`, `letterica18` (the default), `letterica25`,
@@ -140,6 +151,16 @@ A key a kind does not know is `W318` (a typo check).
 `di`. Anything else is `W316` and draws in the default.
 
 `hover` and `press` default to a lighter and a darker shade of `color`.
+
+#### Looks
+
+`look` (and `row_look` of a list, for its rows) names a look of the interface's theme: a
+`<style name>` of the game's `configs\ui\ui_theme.xml` or of a `ui_theme_<name>.xml` the module
+ships there. The game draws it under the widget's own colours, in the state the widget is in
+(`highlight` under the cursor, `pushed`, `checked` for the selected one), so a screen follows
+the theme and the colours the player has chosen. With a look a `rect` without a `color` has none,
+and a button's caption without a `text_color` takes the look's. A look the theme does not have is
+`W325`. Looks need Dead Air Refined 1.7.0: an older game answers `W318` to the key.
 
 #### Buttons
 
@@ -236,8 +257,8 @@ screen). The preview draws the player with `actor_level_spot`. A bad entry is
 **Mod > PDA Interface**, a double click on a `.pdaasset` and `pda.preview action=open`
 bring up the editor's `pda` tab: one of them, switching to the next layout it is given.
 
-- **Toolbar:** Save, Revert, Reload | Aspect (4:3 / 16:9), Language (rus / eng), Zoom
-  (Fit / 100%) | Reset State | Source, Details. Reload reads the game's textures, fonts and
+- **Toolbar:** Save, Revert, Reload | Aspect (4:3 / 16:9), Language (those the project has
+  texts in), Zoom (Fit / 100%) | Reset State | Source, Details. Reload reads the game's textures, fonts and
   layout reader again, and the file when the Source pane holds no edits.
 - **Canvas:** the device centred; Fit fits the device itself (its texture, the screen and the
   close button - on 16:9 the texture covers only the middle of the game's screen) on both
@@ -247,7 +268,10 @@ bring up the editor's `pda` tab: one of them, switching to the next layout it is
   F fits. The left button plays the layout. The device's art runs on past the game's
   screen - its bottom grilles are cut where the monitor ends, on both aspects - so every
   side of the device that lies on the screen's edge gets that edge drawn, a little longer
-  than the device.
+  than the device. With a game of 1.7.0 the device is the floating glass of that game and its
+  parts are drawn by the looks of the theme. A look is shown by its fill, its line and its
+  corners, in the colours the theme is written in: the material (worn glass, metal, a net) is
+  the game's to draw. A layout with a `tab` stands under the tabs, its own the last of them.
 - **Details** (320 pt, beside the canvas): the file and whether the module uses it (**Use in
   Module** writes `[pda] layout`), then the tabs **Problems** (first: the reader's error with
   its line, and every coded problem), **Pages** (click one to go there; the map, contacts and
@@ -313,6 +337,7 @@ flag, target, battery, signal, eye, camera, skull.
 | `W322` | more than 200 rows |
 | `E323` | a `map_spots` entry that is not a stock spot node name = { icon, ... } |
 | `W324` | a key a map spot does not know |
+| `W325` | a look the interface's theme does not have (editor check) |
 
 An error stops the build; in the game, a layout with an error is not shown and the
 stock PDA stays (the log says why).

@@ -4,17 +4,19 @@
 //!
 //! The codes: `T001` a script that does not compile (an error), `T010` code the game's protected
 //! mode refuses (a warning: the Mod Browser lists no module that has it), `T011` code the Mod
-//! Browser's review looks at (a note), `T020` XML that does not read (an error), `T030` JSON that
-//! does not read (an error). That the code works with the network is a fact of the module, never
-//! a problem of a file.
+//! Browser's review looks at (a note), `T020` XML that does not read (an error), `T021` XML that is
+//! not in the encoding it states (a warning), `T030` JSON that does not read (an error). That the
+//! code works with the network is a fact of the module, never a problem of a file. The checks of a
+//! language's texts (`T040`..`T044`) are `gz_game::language`'s.
 
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
+use gz_base::text::CodePage;
 use gz_base::{Problem, RelPath};
 use gz_editor::Editor;
 
-use crate::file::{MAX_BYTES, decode};
+use crate::file::{MAX_BYTES, decode, is_xml};
 use crate::lex;
 
 /// The extensions whose files have a check: `asset.check` reads them with it.
@@ -58,12 +60,25 @@ pub async fn check_file(editor: &Arc<Editor>, rel: &RelPath) -> Vec<Problem> {
                 return None;
             }
             let bytes = std::fs::read(&path).ok()?;
-            decode(&bytes, &name).ok().map(|f| (f.text, name))
+            let encoding = if is_xml(&name) { encoding_problem(&bytes) } else { None };
+            decode(&bytes, &name).ok().map(|f| (f.text, name, encoding))
         })
         .await;
-    let Some((text, name)) = read else { return Vec::new() };
-    let found = editor.exec.cpu(move || check_text(&name, &text)).await;
+    let Some((text, name, encoding)) = read else { return Vec::new() };
+    let mut found = editor.exec.cpu(move || check_text(&name, &text)).await;
+    found.extend(encoding);
     found.into_iter().map(|p| p.in_file(rel.clone())).collect()
+}
+
+/// `T021`: the declaration of an XML file states another encoding than its bytes are in.
+fn encoding_problem(bytes: &[u8]) -> Option<Problem> {
+    let stated = gz_fmt_xml::declared_page(bytes)?;
+    if bytes.is_ascii() || (stated == CodePage::Utf8) == std::str::from_utf8(bytes).is_ok() {
+        return None;
+    }
+    let is = if stated == CodePage::Utf8 { "is not written in it" } else { "is written in utf-8" };
+    let say = format!("The file states {} and {is}: the player reads wrong letters.", stated.name());
+    Some(Problem::warning("T021", say).at_line(1))
 }
 
 fn check_hook(editor: Arc<Editor>, rel: RelPath) -> BoxFuture<'static, Vec<Problem>> {
@@ -581,6 +596,22 @@ mod tests {
         // a page that is no XML is not read as XML; a patch that is, is
         assert!(check_text("a.html", "<p>one<br>two</p>").is_empty());
         assert_eq!(one("a.xmlp", "<xms-patch target=\"ui\\a.xml\">\n").code, "T020");
+    }
+
+    #[test]
+    fn xml_in_another_encoding_than_it_states() {
+        let file = |encoding: &str, text: &[u8]| {
+            let mut out = format!("<?xml version=\"1.0\" encoding=\"{encoding}\"?><a>").into_bytes();
+            out.extend_from_slice(text);
+            out.extend_from_slice(b"</a>");
+            encoding_problem(&out).map(|p| p.message)
+        };
+        assert_eq!(file("utf-8", "Привет".as_bytes()), None);
+        assert_eq!(file("windows-1251", b"\xcf\xf0\xe8"), None);
+        assert_eq!(file("windows-1251", b"plain"), None);
+        assert!(file("windows-1251", "Привет".as_bytes()).unwrap().contains("is written in utf-8"));
+        assert!(file("utf-8", b"\xcf\xf0\xe8").unwrap().contains("states utf-8 and is not"));
+        assert_eq!(encoding_problem("<a>Привет</a>".as_bytes()), None);
     }
 
     #[test]

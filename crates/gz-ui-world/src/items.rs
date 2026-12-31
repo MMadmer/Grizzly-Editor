@@ -14,7 +14,7 @@ use std::sync::Arc;
 use egui::{Align, Layout, Rect, ScrollArea, Ui, UiBuilder, pos2};
 use gz_app::{DocCx, Document, ShellBuilder};
 use gz_base::{RelPath, Rev};
-use gz_characters::{text_collapse, text_in, text_raw, text_set};
+use gz_characters::text_in;
 use gz_editor::{Editor, Value, json};
 use gz_items::model::{diff_rules, from_value, to_value, write};
 use gz_items::{CatalogRead, Icon as ItemIcon, Issue, Item, Items, Resolution, Roster};
@@ -33,6 +33,7 @@ use crate::call::{self, args, s};
 use crate::item_lists::{ItemLists, ItemListsView, Pictures};
 use crate::item_model::{self, Form, Place};
 use crate::lists::{Lists, ListsView};
+use crate::texts::{self, LangTexts};
 
 /// The tab's id and kind.
 pub const TAB: &str = "items";
@@ -63,16 +64,12 @@ pub(crate) mod game_keys {
     pub const VISUAL: &str = "visual";
 }
 
-/// The text fields of the form, in this order: Name, Short Name, Description, each in rus and
-/// eng.
-pub(crate) const TEXTS: [(&str, &str); 6] = [
-    ("name", "rus"),
-    ("name", "eng"),
-    ("short_name", "rus"),
-    ("short_name", "eng"),
-    ("description", "rus"),
-    ("description", "eng"),
-];
+/// The texts of the form, in this order.
+pub(crate) const TEXTS: [&str; 3] = ["name", "short_name", "description"];
+/// Their places in it.
+pub(crate) const NAME: usize = 0;
+pub(crate) const SHORT_NAME: usize = 1;
+pub(crate) const DESCRIPTION: usize = 2;
 
 /// A pick list or chooser of the form.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,12 +231,13 @@ pub(crate) fn item_icon(
 }
 
 /// The texts the game shows for an item the form does not set: the game's (a change) or the
-/// base's (a new item), by `TEXTS`.
-pub(crate) type Hints = [String; 6];
+/// base's (a new item), by [`TEXTS`].
+pub(crate) type Hints = Vec<LangTexts<3>>;
 
-async fn text_hints(ed: &Arc<Editor>, res: Option<&Resolution>, change: bool) -> Hints {
-    let mut out: Hints = Default::default();
+async fn text_hints(ed: &Arc<Editor>, res: Option<&Resolution>, edit: &Item) -> Hints {
+    let mut out = Hints::new();
     let Some(res) = res else { return out };
+    let change = item_model::is_change(edit);
     let view = if change { res.before.as_ref() } else { Some(&res.main) };
     let Some(view) = view else { return out };
     let id_of = |key: &str| -> Option<String> {
@@ -251,13 +249,10 @@ async fn text_hints(ed: &Arc<Editor>, res: Option<&Resolution>, change: bool) ->
     };
     let ids = [game_keys::NAME, game_keys::SHORT, game_keys::DESCRIPTION].map(id_of);
     let Ok(link) = gz_game::GameLink::of(ed) else { return out };
-    for (li, lang) in ["rus", "eng"].iter().enumerate() {
-        let Ok(table) = link.strings(lang).await else { continue };
-        for (ki, id) in ids.iter().enumerate() {
-            if let Some(text) = id.as_deref().and_then(|id| table.get(id)) {
-                out[ki * 2 + li] = text.to_owned();
-            }
-        }
+    for lang in texts::languages(ed, &[&edit.name, &edit.short_name, &edit.description]) {
+        let Ok(table) = link.strings(&lang).await else { continue };
+        let of = |id: &Option<String>| id.as_deref().and_then(|id| table.get(id)).unwrap_or_default();
+        out.push(LangTexts { texts: ids.each_ref().map(|id| of(id).to_owned()), lang });
     }
     out
 }
@@ -281,6 +276,8 @@ pub(crate) struct Loaded {
     pub problems: Vec<Vec<Issue>>,
     pub icons: Vec<Option<IconSource>>,
     pub families: Vec<Option<String>>,
+    /// The words the items of the game and the module give themselves for the containers.
+    pub stored_as: Vec<String>,
 }
 
 /// Reads the roster, the catalog and every item's problems and icon. The icons and families come
@@ -292,7 +289,7 @@ pub(crate) async fn load(ed: &Arc<Editor>, fresh: bool) -> Option<Loaded> {
     let problems = items.all_problems(ed, roster.clone()).await;
     let (r, c, e) = (roster.clone(), catalog.clone(), ed.clone());
     let root = items.root().to_path_buf();
-    let (icons, families) = ed
+    let (icons, families, stored_as) = ed
         .exec
         .io(move || {
             let mut icons = Vec::with_capacity(r.entries.len());
@@ -305,10 +302,14 @@ pub(crate) async fn load(ed: &Arc<Editor>, fresh: bool) -> Option<Loaded> {
                 let class = get("class");
                 families.push(class.and_then(|cl| c.catalog.family_of_class(&cl).map(|f| f.title.clone())));
             }
-            (icons, families)
+            let mut words: Vec<String> =
+                gz_items::containers::stored_as(&r.composition.ltx).map(str::to_owned).collect();
+            words.sort_unstable();
+            words.dedup();
+            (icons, families, words)
         })
         .await;
-    Some(Loaded { roster, catalog, problems, icons, families })
+    Some(Loaded { roster, catalog, problems, icons, families, stored_as })
 }
 
 /// The file a pick of the + menu makes: `items/<section>.itemasset`, or the first of
@@ -409,8 +410,8 @@ pub struct ItemsDoc {
     pub(crate) base: Option<Item>,
     pub(crate) conflicts: Vec<Conflict>,
     pub(crate) dirty: bool,
-    /// The text fields, by `TEXTS`.
-    pub(crate) texts: [String; 6],
+    /// The text fields, by [`TEXTS`].
+    pub(crate) texts: Vec<LangTexts<3>>,
     pub(crate) hints: Hints,
     /// What the edited item resolves to and its problems, as the last check found them.
     pub(crate) res: Option<Resolution>,
@@ -473,8 +474,8 @@ impl ItemsDoc {
             base: None,
             conflicts: Vec::new(),
             dirty: false,
-            texts: Default::default(),
-            hints: Default::default(),
+            texts: Vec::new(),
+            hints: Hints::new(),
             res: None,
             own: Vec::new(),
             places: Vec::new(),
@@ -541,6 +542,7 @@ impl ItemsDoc {
                 problems: Vec::new(),
                 icons: Vec::new(),
                 families: Vec::new(),
+                stored_as: Vec::new(),
             }));
             call::wake_ui(&ed);
         });
@@ -568,6 +570,8 @@ impl ItemsDoc {
             if let Some(disk) = found.and_then(|i| roster.entries.get(i)).map(|e| e.item.clone()) {
                 self.rebase(&disk);
             }
+            // a language may have come into the project
+            self.pull();
         } else {
             let keep =
                 found.or(if self.sel.is_none() && !roster.entries.is_empty() { Some(0) } else { None });
@@ -619,7 +623,7 @@ impl ItemsDoc {
             self.res = None;
             self.own.clear();
             self.places.clear();
-            self.hints = Default::default();
+            self.hints.clear();
         }
         self.hud_row = row;
         self.pull();
@@ -662,32 +666,25 @@ impl ItemsDoc {
         self.edit_gen += 1;
     }
 
-    fn text_value(&mut self, field: &str) -> &mut LuaValue {
-        match field {
-            "name" => &mut self.edit.name,
-            "short_name" => &mut self.edit.short_name,
-            _ => &mut self.edit.description,
-        }
-    }
-
     /// The text fields take what is stored.
     fn pull(&mut self) {
-        for (i, (field, lang)) in TEXTS.iter().enumerate() {
-            let v = self.text_value(field).clone();
-            self.texts[i] = text_raw(&v, lang);
-        }
+        let stored = [&self.edit.name, &self.edit.short_name, &self.edit.description];
+        self.texts = texts::pulled(texts::languages(&self.editor, &stored), stored);
     }
 
-    /// The text fields go back into the item, every language kept, a `rus` alone a plain string.
+    /// The text fields go back into the item.
     pub(crate) fn push_texts(&mut self) {
-        let texts = self.texts.clone();
-        for (i, (field, lang)) in TEXTS.iter().enumerate() {
-            let v = self.text_value(field);
-            text_set(v, lang, &texts[i]);
-        }
-        for field in ["name", "short_name", "description"] {
-            text_collapse(self.text_value(field));
-        }
+        let it = &mut self.edit;
+        texts::pushed(&self.texts, [&mut it.name, &mut it.short_name, &mut it.description]);
+    }
+
+    /// Sets the text at `text` of [`TEXTS`] in a language, one the form does not show yet too.
+    pub(crate) fn set_text(&mut self, lang: &str, text: usize, typed: String) {
+        let at = self.texts.iter().position(|of| of.lang == lang).unwrap_or_else(|| {
+            self.texts.push(LangTexts::new(lang));
+            self.texts.len() - 1
+        });
+        self.texts[at].texts[text] = typed;
     }
 
     /// The form changed the item.
@@ -908,22 +905,30 @@ impl ItemsDoc {
 
     // ---- the choosers ---------------------------------------------------------------------------
 
-    /// The game's items as a chooser lists them: the family as the folder, the name the player
-    /// reads with the section as the leaf.
-    fn game_item_rows(&mut self) -> Vec<String> {
+    /// Items as a chooser lists them: the family as the folder, the name the player reads with the
+    /// section as the leaf. The game's, and with `own` the others the module makes itself.
+    fn item_rows(&mut self, own: bool) -> Vec<String> {
         let mut rows = FxHashMap::default();
         let mut out = Vec::with_capacity(self.item_lists.game_items.len());
+        let clean = |s: &str| s.replace(['\\', '/'], "-");
+        let mut add = |section: &str, name: &str, family: &str| {
+            let leaf =
+                if name.is_empty() { section.to_owned() } else { format!("{}  ({section})", clean(name)) };
+            let label = if family.is_empty() { leaf } else { format!("{}\\{leaf}", clean(family)) };
+            if rows.insert(label.clone(), section.to_owned()).is_none() {
+                out.push(label);
+            }
+        };
+        if own && let Some(l) = &self.loaded {
+            for (i, section, name) in crate::lists::own_items(&l.roster) {
+                let itself = l.roster.entries.get(i).is_some_and(|e| Some(&e.item.file) == self.sel.as_ref());
+                if !itself {
+                    add(section, &name, l.families.get(i).and_then(Option::as_deref).unwrap_or_default());
+                }
+            }
+        }
         for g in self.item_lists.game_items.iter() {
-            let clean = |s: &str| s.replace(['\\', '/'], "-");
-            let leaf = if g.name.is_empty() {
-                g.section.clone()
-            } else {
-                format!("{}  ({})", clean(&g.name), g.section)
-            };
-            let label =
-                if g.family_title.is_empty() { leaf } else { format!("{}\\{leaf}", clean(&g.family_title)) };
-            rows.insert(label.clone(), g.section.clone());
-            out.push(label);
+            add(&g.section, &g.name, &g.family_title);
         }
         self.chooser_rows = Arc::new(rows);
         out
@@ -956,7 +961,7 @@ impl ItemsDoc {
         let purpose = Purpose::Property { target: 0, key: pick.word() };
         let chooser = match &pick {
             Pick::New | Pick::Change | Pick::Base => {
-                let rows = self.game_item_rows();
+                let rows = self.item_rows(matches!(pick, Pick::Base));
                 let mut c = Chooser::new(purpose, "Item", None, "").with_items(rows);
                 if let Some(icons) = self.row_icons() {
                     c = c.with_icons(icons);
@@ -969,20 +974,14 @@ impl ItemsDoc {
                 c
             }
             Pick::Key { scope, key } => {
-                let row = self
-                    .form
-                    .groups
-                    .iter()
-                    .chain(self.form.hud.iter().flat_map(|(_, g)| g.iter()))
-                    .flat_map(|g| g.rows.iter())
-                    .find(|r| r.scope == *scope && r.key == *key);
-                let Some(row) = row else { return };
+                let Some(row) = self.form_row(scope, key) else { return };
                 let current = row.shown().map(|v| first_name(&v)).unwrap_or_default();
                 let title = tr!("Select {what}", what = crate::item_form::row_label(row));
-                let section = row.ty == gz_items::KeyType::Section;
+                let section = row.ty == gz_items::KeyType::Section
+                    || row.list && gz_items::containers::takes_words(key);
                 let mut c = if section {
-                    // a row that names an item picks it among the game's items, by their icons
-                    let rows = self.game_item_rows();
+                    // a row that names an item picks it among the items there are, by their icons
+                    let rows = self.item_rows(true);
                     let now = rows.iter().find(|l| self.chooser_rows.get(*l) == Some(&current)).cloned();
                     let mut c =
                         Chooser::new(purpose, "Item", None, now.as_deref().unwrap_or("")).with_items(rows);
@@ -999,6 +998,16 @@ impl ItemsDoc {
             }
         };
         self.chooser = Some((pick, chooser));
+    }
+
+    /// The row of a key in the form.
+    pub(crate) fn form_row(&self, scope: &str, key: &str) -> Option<&item_model::Row> {
+        self.form
+            .groups
+            .iter()
+            .chain(self.form.hud.iter().flat_map(|(_, g)| g.iter()))
+            .flat_map(|g| g.rows.iter())
+            .find(|r| r.scope == scope && r.key == key)
     }
 
     fn picked(&mut self, pick: Pick, items: Vec<String>) {
@@ -1024,8 +1033,15 @@ impl ItemsDoc {
             Pick::Key { scope, key } => {
                 // a row of the item chooser is the section it names
                 let value = self.chooser_rows.get(&item).cloned().unwrap_or(item);
+                let change = item_model::is_change(&self.edit);
+                let list = self.form_row(&scope, &key).filter(|row| row.list);
+                let now = list.map(|row| item_model::list_now(row, change));
                 let changes = self.changes_mut(&scope);
-                item_model::set_own(changes, &key, gz_items::SetValue::Text(value));
+                match now {
+                    // a list is given one more
+                    Some(now) => item_model::add_member(changes, &key, &value, change, &now),
+                    None => item_model::set_own(changes, &key, gz_items::SetValue::Text(value)),
+                }
                 self.changed();
             }
         }
@@ -1360,7 +1376,7 @@ pub(crate) fn is_picture(p: &std::path::Path) -> bool {
 pub(crate) async fn check(ed: &Arc<Editor>, edit: &Item) -> (Option<Resolution>, Vec<Issue>, Hints) {
     let Ok(items) = Items::of(ed).await else { return (None, Vec::new(), Hints::default()) };
     let (res, issues) = items.check_edit(ed, edit).await;
-    let hints = text_hints(ed, res.as_ref(), item_model::is_change(edit)).await;
+    let hints = text_hints(ed, res.as_ref(), edit).await;
     (res, issues, hints)
 }
 

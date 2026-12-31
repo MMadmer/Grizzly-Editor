@@ -67,6 +67,18 @@ return {\n\
   hud   = { set = { hands_position = { 0.02, -0.01, 0.1 } }, unset = { \"anm_bore\" } },\n\
   icon  = \"icons/wpn_ak74.png\",   -- the game's item gets a new picture; the game's atlas is not touched\n\
 }\n\
+```\n\n\
+```lua\n\
+-- a container: what it says it holds lies in it as itself, and everything of that kind another\n\
+-- module adds later fits too\n\
+return {\n\
+  item = 1,\n\
+  id = \"medicine_box\",\n\
+  base = \"lead_box\",             -- the menu of the game's containers comes with it\n\
+  name = { rus = \"...\", eng = \"Medicine box\" },\n\
+  icon = \"icons/medicine_box.png\",\n\
+  set = { holds = \"medicine\", holds_count = 8, holds_weight = 4, antirad = 0, inv_weight = 1.2, cost = 900 },\n\
+}\n\
 ```\n\n";
 
 const RULES: &str = "\
@@ -111,6 +123,15 @@ cells; `w` and `h` left out are its size in cells, rounded up (100 x 50 px is 2 
 sources and never ship. An icon on a change gives the game's item a new picture without touching the game's \
 atlas. An icon is its texture and its rectangle together: a section that states its own rectangle - a variant \
 with its own cells - keeps its texture when its base gets a picture.\n\n\
+## Containers\n\n\
+An item with `holds` in its `set` holds others (Dead Air Refined 1.7.0 and newer): what lies in it is the same \
+object with its condition and its upgrades, not a section of the pair. `holds` and `holds_not` (the stronger one) \
+are lists of words: `all` (everything but a container), a kind - `artefact`, `weapon`, `knife`, `ammo`, `grenade`, \
+`addon`, `outfit`, `helmet`, `backpack`, `food`, `medicine`, `detector`, `container`, `misc` -, a section, or a \
+word an item gives itself with `stored_as`. `holds_count` (1 when left out), `holds_weight` in kg and `holds_size` \
+in cells are its limits; `holds_look` is a section whose icon and model it has while something lies inside; \
+`holds_worn = true` lets it on the belt, where the artefacts inside work through its `antirad`. `base = \"lead_box\"` \
+brings the menu of the game's containers. An item that only goes into containers says nothing of them.\n\n\
 ## The catalog\n\n\
 What a key of an item's section means is the game's: its `configs\\item_catalog.ltx` (the editor's bundled copy \
 when no game is linked) names the families of items by their engine class and, for every key of an item's or its \
@@ -146,7 +167,7 @@ first one.\n\n\
 | `I417` | warning | A section nobody has. |\n\
 | `I418` | warning | A string id nobody has. |\n\
 | `I419` | warning | A motion the HUD model does not have. |\n\
-| `I420` | warning | A text with characters the game's code page (cp1251) lacks. |\n\
+| `I420` | warning | A text with characters the code page of its language lacks (the language's `code_page`; cp1251 in a game older than 1.7.0), or a key of the config with characters cp1251 lacks. |\n\
 | `I421` | error | An icon picture that is not there, lies outside the project or is no picture. |\n\
 | `I422` | warning | An icon rectangle outside its texture. |\n\
 | `I426` | note | No game is linked: what only the game knows was not looked up. |\n\
@@ -156,7 +177,8 @@ first one.\n\n\
 | `I431` | warning | A use scene's `like` on an item that has a scene already: the game keeps the scene it has. |\n\
 | `I432` | error | A key that is another file's to say: `sold` (a trader's), `loot` (a loot table's), `craft` (a recipe's), `lists` (a patch's). |\n\
 | `I433` | error | A row of `sections` that makes or changes the section of another item asset of the module. |\n\
-| `I434` | warning | A section the item makes (`section`, a row of `sections`) that is not named after the module: the module's id is no word of it. |\n";
+| `I434` | warning | A section the item makes (`section`, a row of `sections`) that is not named after the module: the module's id is no word of it. |\n\
+| `I435` | warning | A word of `holds` or `holds_not` that means nothing to the game, or a key of a container on an item without `holds`. |\n";
 
 const TABLE_CODES: &str = "\
 ## Problems\n\n\
