@@ -205,7 +205,7 @@
   lookups are queries computed INSIDE `Query::fresh` - once, however many files ask: built beside it, a check
   of a folder of 715 items built them 715 times at once and overflowed the IO pool's stacks. The config tree
   the editor reads holds the engine's own overlays (`gz-game`'s `configs.rs`, `OVERLAYS`), laid as the engine
-  lays them (whole sections, then the files whose keys alone are set): without them a key the engine adds
+  lays them (whole sections, those of `configs\engine` last and by name, then the files whose keys alone are set): without them a key the engine adds
   itself read as missing.
 - **The composition is the game's, line for line**: the order a module's files are taken in is one function on
   each side (`gz_base::text::game_order_key`, the game's `PathOrderLess`: cp1251 bytes, ASCII lower-cased, `/`

@@ -19,17 +19,26 @@ pub const SYSTEM_LTX: &str = "configs\\system.ltx";
 pub enum Overlay {
     /// Its sections, whole: one the tree has takes its keys, one it lacks is made.
     Sections(&'static str),
+    /// The same of every `.ltx` below a folder, by name.
+    Folder(&'static str),
     /// Its keys alone, each set on the section of that name as the game's own line; a section the
     /// tree lacks is skipped.
     Keys(&'static str),
 }
 
 impl Overlay {
-    /// The file, under `configs`.
+    /// The file or the folder, under `configs`.
     #[must_use]
     pub const fn path(self) -> &'static str {
         match self {
-            Self::Sections(p) | Self::Keys(p) => p,
+            Self::Sections(p) | Self::Folder(p) | Self::Keys(p) => p,
+        }
+    }
+
+    fn files(self, source: &dyn FileSource) -> Vec<String> {
+        match self {
+            Self::Folder(p) => source.configs_below(p),
+            Self::Sections(p) | Self::Keys(p) => vec![normalize(p)],
         }
     }
 }
@@ -44,6 +53,7 @@ pub const OVERLAYS: &[Overlay] = &[
     Overlay::Sections("configs\\dead_air_x64_animations.ltx"),
     Overlay::Sections("configs\\dead_air_x64_life.ltx"),
     Overlay::Sections("configs\\dead_air_x64_gore.ltx"),
+    Overlay::Folder("configs\\engine"),
     Overlay::Keys("configs\\dead_air_x64_aim_zoom.ltx"),
     Overlay::Keys("configs\\dead_air_x64_lamps.ltx"),
     Overlay::Keys("configs\\dead_air_x64_carried.ltx"),
@@ -55,12 +65,19 @@ pub trait FileSource: Sync {
     /// The bytes of each key ([`normalize`]d path), in order; `None` for a file that is not there
     /// or does not read. Parallel on the caller's pool.
     fn read_keys(&self, keys: &[String]) -> Vec<Option<Vec<u8>>>;
+
+    /// The keys of every `.ltx` below a folder, in their order.
+    fn configs_below(&self, folder: &str) -> Vec<String>;
 }
 
 impl FileSource for GameFiles {
     fn read_keys(&self, keys: &[String]) -> Vec<Option<Vec<u8>>> {
         let refs: Vec<&str> = keys.iter().map(String::as_str).collect();
         self.read_many(&refs).into_iter().map(Result::ok).collect()
+    }
+
+    fn configs_below(&self, folder: &str) -> Vec<String> {
+        self.find(folder, "ltx").iter().map(|f| f.path.to_owned()).collect()
     }
 }
 
@@ -71,6 +88,23 @@ pub struct DiskFolder(pub PathBuf);
 impl FileSource for DiskFolder {
     fn read_keys(&self, keys: &[String]) -> Vec<Option<Vec<u8>>> {
         keys.par_iter().map(|k| std::fs::read(self.0.join(k)).ok()).collect()
+    }
+
+    fn configs_below(&self, folder: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut folders = vec![normalize(folder)];
+        while let Some(below) = folders.pop() {
+            for entry in std::fs::read_dir(self.0.join(&below)).into_iter().flatten().flatten() {
+                let key = normalize(&format!("{below}/{}", entry.file_name().to_string_lossy()));
+                if entry.path().is_dir() {
+                    folders.push(key);
+                } else if key.ends_with(".ltx") {
+                    found.push(key);
+                }
+            }
+        }
+        found.sort_unstable();
+        found
     }
 }
 
@@ -111,7 +145,7 @@ pub fn load_tree(
     let mut frontier = vec![root_key.clone()];
     // the overlays are read with the tree: they and what they include
     let overlays: Vec<(Overlay, String)> = if root_key == normalize(SYSTEM_LTX) {
-        OVERLAYS.iter().map(|o| (*o, normalize(o.path()))).collect()
+        OVERLAYS.iter().flat_map(|o| o.files(source).into_iter().map(|file| (*o, file))).collect()
     } else {
         Vec::new()
     };
@@ -157,7 +191,7 @@ pub fn load_tree(
     let mut warnings = loaded.warnings;
     for (kind, o) in present {
         match kind {
-            Overlay::Sections(_) => b.overlay(o, &loader).map_err(|e| e.to_string())?,
+            Overlay::Sections(_) | Overlay::Folder(_) => b.overlay(o, &loader).map_err(|e| e.to_string())?,
             Overlay::Keys(_) => {
                 let keys = Ltx::assemble(o, &loader, Dialect::Editor).map_err(|e| e.to_string())?;
                 warnings.extend(keys.warnings);
@@ -179,6 +213,14 @@ mod tests {
     impl FileSource for Map {
         fn read_keys(&self, keys: &[String]) -> Vec<Option<Vec<u8>>> {
             keys.iter().map(|k| self.0.get(k).cloned()).collect()
+        }
+
+        fn configs_below(&self, folder: &str) -> Vec<String> {
+            let below = normalize(folder) + "/";
+            let mut found: Vec<String> =
+                self.0.keys().filter(|k| k.starts_with(&below) && k.ends_with(".ltx")).cloned().collect();
+            found.sort_unstable();
+            found
         }
     }
 
@@ -219,6 +261,8 @@ mod tests {
             ("configs/pda_more.ltx", b"[pda_more]\nc = 3\n"),
             ("configs/dead_air_x64_animations.ltx", b"[da_hud_animations]\nhands = x\n"),
             ("configs/dead_air_x64_life.ltx", b"[life_zone]\nceiling_days = 63\n"),
+            ("configs/engine/lightning.ltx", b"[engine_lightning]\nhidden_share = 0.4\n"),
+            ("configs/engine/readme.txt", b"[engine_nothing]\n"),
         ]);
         let tree = load_tree(&src, SYSTEM_LTX, None, "no root").unwrap();
         assert_eq!(tree.ltx.r_string("pda_show_animator", "a").unwrap(), "1");
@@ -226,6 +270,8 @@ mod tests {
         assert_eq!(tree.ltx.r_string("pda_more", "c").unwrap(), "3");
         assert_eq!(tree.ltx.r_string("da_hud_animations", "hands").unwrap(), "x");
         assert_eq!(tree.ltx.r_string("life_zone", "ceiling_days").unwrap(), "63");
+        assert_eq!(tree.ltx.r_string("engine_lightning", "hidden_share").unwrap(), "0.4");
+        assert!(!tree.ltx.section_exist("engine_nothing"));
         assert_eq!(tree.ltx.r_string("actor", "health").unwrap(), "1");
         // another root takes no overlay
         let other = load_tree(&src, "configs\\pda_more.ltx", None, "no root").unwrap();
