@@ -4,8 +4,8 @@ What is proven and how, what no run has proven, and the decisions the contracts 
 the documents `CLAUDE.md` lists; this file is the editor's memory beside them. A decision that becomes a rule moves
 into its contract and leaves this file.
 
-Version 0.8.0, not published: the last public release is 0.7.0 (GitHub `MMadmer/Grizzly-Editor`), and a release is made
-on the author's word alone. What 0.8.0 says of itself is `docs/releases/0.8.0.md`.
+Version 0.8.1 is the last public release (GitHub `MMadmer/Grizzly-Editor`), and a release is made on the author's
+word alone. What 0.8.1 says of itself is `docs/releases/0.8.1.md`.
 
 ## 1. Proven
 
