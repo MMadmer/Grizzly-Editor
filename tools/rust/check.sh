@@ -4,6 +4,7 @@
 # corpus tests), `python tools/qa/run_all.py` (the QA suites against the built editor).
 #   - clippy over the workspace and every target, without a warning;
 #   - `cargo fmt --check` without a difference;
+#   - every crate in its layer, none depending on a higher one (tools/rust/check_layers.py);
 #   - `unsafe` in `crates/gz-win` only (the count inside is printed);
 #   - the editor builds and answers `help` from a shell (the commands document themselves: the
 #     registry's own test in crates/grizzly holds every card to the rules); GRIZZLY_QA_EXE checks
@@ -40,6 +41,12 @@ if cargo fmt --all -- --check > Intermediate/check-fmt.log 2>&1; then
 else
     grep '^Diff in' Intermediate/check-fmt.log | head -20
     echo "fmt: differs (run cargo fmt --all)"
+    bad=1
+fi
+
+echo "== layers"
+if ! python tools/rust/check_layers.py; then
+    echo "layers: a crate is out of its place (docs/ARCHITECTURE.md, section 8)"
     bad=1
 fi
 

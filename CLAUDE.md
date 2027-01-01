@@ -62,6 +62,8 @@ A change of plan is a change of its document first.
   door, what reaches players through the release door.
 - **Everything an author makes is text** an agent edits directly; a save writes only what changed, never the whole
   model printed anew. Problems carry file, line and column.
+- **A subject of its own is a crate of its own**, in its layer of `docs/ARCHITECTURE.md`, section 8
+  (`tools/rust/check_layers.py`); a feature spread over several crates is not finished.
 - **State changes through a store's commands only**; no `static` state, no singleton. `unsafe` only in `gz-win`.
 - **The UI thread never waits** on a file, the network, a lock a job may hold or the GPU. Long work is a job with a
   stage and a Stop.
