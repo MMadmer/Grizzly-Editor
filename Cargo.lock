@@ -1263,14 +1263,20 @@ dependencies = [
  "gz-publish",
  "gz-release",
  "gz-scene",
+ "gz-scene-layers",
+ "gz-scene-sense",
  "gz-screens",
  "gz-task",
  "gz-text",
  "gz-ui",
  "gz-ui-app",
+ "gz-ui-characters",
  "gz-ui-content",
+ "gz-ui-forms",
  "gz-ui-graph",
+ "gz-ui-items",
  "gz-ui-level",
+ "gz-ui-library",
  "gz-ui-mod",
  "gz-ui-pda",
  "gz-ui-previews",
@@ -1509,6 +1515,7 @@ dependencies = [
  "gz-fmt-xr",
  "gz-game",
  "gz-nq",
+ "gz-objlib",
  "gz-project",
  "gz-scene",
  "gz-store",
@@ -1715,6 +1722,7 @@ dependencies = [
  "gz-luadata",
  "gz-media",
  "gz-mod",
+ "gz-objlib",
  "gz-pix",
  "gz-project",
  "gz-scene",
@@ -1869,14 +1877,16 @@ dependencies = [
  "gz-luadata",
  "gz-media",
  "gz-mod",
+ "gz-objlib",
+ "gz-play",
  "gz-project",
  "gz-query",
  "gz-scene",
+ "gz-scene-layers",
  "gz-store",
  "gz-task",
  "gz-terrain",
  "gz-voxel",
- "gz-win",
  "gz-world",
  "parking_lot 0.13.0",
  "rayon",
@@ -1970,6 +1980,7 @@ dependencies = [
  "gz-log",
  "gz-luadata",
  "gz-mod",
+ "gz-objlib",
  "gz-project",
  "gz-query",
  "gz-scene",
@@ -2038,6 +2049,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "gz-objlib"
+version = "0.8.0"
+dependencies = [
+ "glam",
+ "gz-base",
+ "gz-editor",
+ "gz-fmt-level",
+ "gz-fmt-object",
+ "gz-project",
+ "gz-voxel",
+ "parking_lot 0.13.0",
+ "rayon",
+ "rustc-hash 2.1.3",
+ "serde_json",
+]
+
+[[package]]
 name = "gz-particles"
 version = "0.8.0"
 dependencies = [
@@ -2075,6 +2103,27 @@ version = "0.8.0"
 dependencies = [
  "glam",
  "png",
+]
+
+[[package]]
+name = "gz-play"
+version = "0.8.0"
+dependencies = [
+ "glam",
+ "gz-base",
+ "gz-build",
+ "gz-editor",
+ "gz-export-level",
+ "gz-game",
+ "gz-media",
+ "gz-mod",
+ "gz-objlib",
+ "gz-project",
+ "gz-scene",
+ "gz-task",
+ "gz-win",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2130,6 +2179,15 @@ dependencies = [
  "parking_lot 0.13.0",
  "rustc-hash 2.1.3",
  "tokio",
+]
+
+[[package]]
+name = "gz-recovery"
+version = "0.8.0"
+dependencies = [
+ "gz-editor",
+ "parking_lot 0.13.0",
+ "serde_json",
 ]
 
 [[package]]
@@ -2194,7 +2252,6 @@ dependencies = [
 name = "gz-scene"
 version = "0.8.0"
 dependencies = [
- "base64",
  "futures",
  "glam",
  "gz-asset",
@@ -2211,24 +2268,69 @@ dependencies = [
  "gz-ltx",
  "gz-luadata",
  "gz-mod",
- "gz-pix",
+ "gz-objlib",
  "gz-project",
  "gz-query",
+ "gz-recovery",
  "gz-store",
  "gz-task",
  "gz-terrain",
  "gz-vfs",
  "gz-voxel",
- "imbl",
  "parking_lot 0.13.0",
  "rayon",
  "rustc-hash 2.1.3",
  "schemars",
  "serde",
  "serde_json",
- "smol_str 0.3.7",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "gz-scene-layers"
+version = "0.8.0"
+dependencies = [
+ "glam",
+ "gz-base",
+ "gz-editor",
+ "gz-fmt-level",
+ "gz-fmt-object",
+ "gz-fmt-tex",
+ "gz-fmt-xr",
+ "gz-game",
+ "gz-objlib",
+ "gz-scene",
+ "gz-voxel",
+ "parking_lot 0.13.0",
+ "rayon",
+ "rustc-hash 2.1.3",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "gz-scene-sense"
+version = "0.8.0"
+dependencies = [
+ "base64",
+ "glam",
+ "gz-base",
+ "gz-editor",
+ "gz-entities",
+ "gz-fmt-level",
+ "gz-fmt-object",
+ "gz-luadata",
+ "gz-objlib",
+ "gz-pix",
+ "gz-project",
+ "gz-scene",
+ "gz-terrain",
+ "rayon",
+ "rustc-hash 2.1.3",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2356,6 +2458,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gz-ui-characters"
+version = "0.8.0"
+dependencies = [
+ "egui",
+ "gz-app",
+ "gz-base",
+ "gz-characters",
+ "gz-editor",
+ "gz-fmt-tex",
+ "gz-game",
+ "gz-luadata",
+ "gz-mod",
+ "gz-nq",
+ "gz-project",
+ "gz-ui",
+ "gz-ui-forms",
+ "gz-ui-mod",
+ "gz-ui-previews",
+ "parking_lot 0.13.0",
+ "rustc-hash 2.1.3",
+ "schemars",
+ "serde",
+]
+
+[[package]]
 name = "gz-ui-content"
 version = "0.8.0"
 dependencies = [
@@ -2387,6 +2514,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "gz-ui-forms"
+version = "0.8.0"
+dependencies = [
+ "egui",
+ "gz-app",
+ "gz-base",
+ "gz-characters",
+ "gz-editor",
+ "gz-game",
+ "gz-items",
+ "gz-luadata",
+ "gz-nq",
+ "gz-project",
+ "gz-ui",
+ "gz-vfs",
+ "gz-world",
+ "parking_lot 0.13.0",
+ "rustc-hash 2.1.3",
+]
+
+[[package]]
 name = "gz-ui-graph"
 version = "0.8.0"
 dependencies = [
@@ -2410,6 +2558,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "gz-ui-items"
+version = "0.8.0"
+dependencies = [
+ "egui",
+ "gz-app",
+ "gz-base",
+ "gz-characters",
+ "gz-editor",
+ "gz-fmt-sound",
+ "gz-fmt-tex",
+ "gz-game",
+ "gz-items",
+ "gz-ltx",
+ "gz-luadata",
+ "gz-media",
+ "gz-mod",
+ "gz-nq",
+ "gz-project",
+ "gz-ui",
+ "gz-ui-forms",
+ "gz-ui-level",
+ "gz-ui-mod",
+ "gz-ui-previews",
+ "gz-vfs",
+ "parking_lot 0.13.0",
+ "rustc-hash 2.1.3",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gz-ui-level"
 version = "0.8.0"
 dependencies = [
@@ -2430,10 +2610,13 @@ dependencies = [
  "gz-levelbuild",
  "gz-log",
  "gz-media",
+ "gz-objlib",
  "gz-project",
  "gz-query",
+ "gz-recovery",
  "gz-render",
  "gz-scene",
+ "gz-scene-layers",
  "gz-store",
  "gz-task",
  "gz-ui",
@@ -2451,6 +2634,34 @@ dependencies = [
  "tempfile",
  "time",
  "wgpu",
+]
+
+[[package]]
+name = "gz-ui-library"
+version = "0.8.0"
+dependencies = [
+ "egui",
+ "gz-app",
+ "gz-base",
+ "gz-editor",
+ "gz-fmt-sound",
+ "gz-fmt-tex",
+ "gz-fmt-xr",
+ "gz-project",
+ "gz-query",
+ "gz-scene",
+ "gz-store",
+ "gz-task",
+ "gz-ui",
+ "gz-ui-previews",
+ "parking_lot 0.13.0",
+ "rayon",
+ "rustc-hash 2.1.3",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2526,30 +2737,21 @@ dependencies = [
  "gz-fmt-ogf",
  "gz-fmt-sound",
  "gz-fmt-tex",
- "gz-fmt-xr",
  "gz-game",
- "gz-log",
  "gz-luadata",
  "gz-media",
  "gz-pix",
  "gz-project",
- "gz-query",
  "gz-render",
- "gz-scene",
- "gz-store",
  "gz-task",
  "gz-ui",
  "gz-vfs",
  "gz-win",
- "imbl",
  "parking_lot 0.13.0",
- "png",
- "rayon",
  "rustc-hash 2.1.3",
  "schemars",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "wgpu",
 ]
@@ -2621,11 +2823,13 @@ dependencies = [
  "gz-game",
  "gz-ltx",
  "gz-media",
+ "gz-objlib",
  "gz-particles",
  "gz-pix",
  "gz-project",
  "gz-render",
  "gz-scene",
+ "gz-scene-layers",
  "gz-store",
  "gz-task",
  "gz-ui",
@@ -2649,29 +2853,18 @@ dependencies = [
  "egui",
  "gz-app",
  "gz-base",
- "gz-characters",
  "gz-editor",
- "gz-fmt-sound",
- "gz-fmt-tex",
  "gz-game",
- "gz-items",
- "gz-ltx",
- "gz-luadata",
- "gz-media",
  "gz-mod",
- "gz-nq",
  "gz-project",
  "gz-ui",
- "gz-ui-level",
+ "gz-ui-forms",
  "gz-ui-mod",
- "gz-ui-previews",
- "gz-vfs",
  "gz-world",
  "parking_lot 0.13.0",
  "rustc-hash 2.1.3",
  "schemars",
  "serde",
- "serde_json",
 ]
 
 [[package]]

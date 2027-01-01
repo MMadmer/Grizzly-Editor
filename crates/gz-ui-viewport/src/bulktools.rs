@@ -11,9 +11,9 @@ use glam::{Vec2 as G2, Vec3};
 use gz_editor::{Editor, Origin, SmolStr, Value, json};
 use gz_render::Ray;
 use gz_scene::apply::SelectMode;
-use gz_scene::bulk::cmd as bulk;
-use gz_scene::bulk::{ViewAxes, ViewInfo};
 use gz_scene::{ObjClass, SceneService};
+use gz_scene_layers::cmd as bulk;
+use gz_scene_layers::{ViewAxes, ViewInfo};
 use parking_lot::Mutex;
 
 use crate::camera::Buttons;

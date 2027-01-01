@@ -87,7 +87,7 @@ pub struct Request {
 /// game's configs.
 pub(crate) struct Inputs {
     pub snap: Arc<Snap<SceneState>>,
-    pub lib: Arc<gz_scene::library::Library>,
+    pub lib: Arc<gz_objlib::library::Library>,
     pub engine: Arc<Engine>,
     pub settings: Option<Arc<gz_scene::game::GameSettings>>,
 }
@@ -222,7 +222,7 @@ async fn stale_meshes(editor: &Arc<Editor>, dir: PathBuf, written: Vec<String>) 
 async fn lod_pictures(
     editor: &Arc<Editor>,
     scene: &SceneState,
-    lib: &gz_scene::library::Library,
+    lib: &gz_objlib::library::Library,
 ) -> HashMap<String, (Vec<u8>, u32, u32)> {
     let mut names: Vec<String> = Vec::new();
     for o in scene.of_class(ObjClass::SceneObject) {
@@ -271,7 +271,7 @@ async fn textures(editor: &Arc<Editor>, names: Vec<String>) -> HashMap<String, (
 pub(crate) async fn lod_texture_files(
     editor: &Arc<Editor>,
     scene: &SceneState,
-    lib: &gz_scene::library::Library,
+    lib: &gz_objlib::library::Library,
 ) -> HashMap<String, (String, bool)> {
     let mut names: Vec<String> = Vec::new();
     for o in scene.of_class(ObjClass::SceneObject) {
@@ -858,8 +858,8 @@ async fn preflight(cx: &mut StepCx<'_>, plan: &[Step]) -> Result<(), JobError> {
             .editor
             .exec
             .cpu(move || {
-                let ids = gz_scene::bulk::cmd::ai_ground_ids(&work, &lib);
-                !gz_scene::bulk::ground::names(&work, &ids).is_empty()
+                let ids = gz_scene_layers::cmd::ai_ground_ids(&work, &lib);
+                !gz_scene_layers::ground::names(&work, &ids).is_empty()
             })
             .await;
         if !ground {
@@ -1118,8 +1118,8 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
             .editor
             .exec
             .cpu(move || {
-                let ids = gz_scene::bulk::cmd::ai_ground_ids(&work, &lib);
-                let names = gz_scene::bulk::ground::names(&work, &ids);
+                let ids = gz_scene_layers::cmd::ai_ground_ids(&work, &lib);
+                let names = gz_scene_layers::ground::names(&work, &ids);
                 if names.is_empty() {
                     return Err(
                         "The scene has no ground for the AI map to lie on: no static object and no terrain."
@@ -1127,7 +1127,7 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
                     );
                 }
                 let stop = || c.cancel.is_cancelled();
-                let model = gz_scene::bulk::collide::CollideModel::build_until(
+                let model = gz_scene_layers::collide::CollideModel::build_until(
                     &work,
                     &lib,
                     &names,
@@ -1140,7 +1140,7 @@ async fn step_ai_map(cx: &mut StepCx<'_>) -> Result<Made, JobError> {
                     c.fraction(f);
                     !c.cancel.is_cancelled()
                 };
-                gz_scene::bulk::cmd::generate_map(&work, &lib, &model, &keep_going).ok_or_else(|| {
+                gz_scene_layers::cmd::generate_map(&work, &lib, &model, &keep_going).ok_or_else(|| {
                     "The scene has no ground for the AI map to lie on: no static object and no terrain."
                         .to_owned()
                 })
@@ -1807,7 +1807,7 @@ pub(crate) const AI_EDIT_FILE: &str = "overlay.aiedit";
 
 impl LevelEdits {
     /// The scene's cutting terrains over the library objects loaded now.
-    pub fn of(scene: &SceneState, lib: &gz_scene::library::Library) -> Self {
+    pub fn of(scene: &SceneState, lib: &gz_objlib::library::Library) -> Self {
         let cuts = gz_scene::objects::terrain::cuts(scene, lib);
         let mut references: Vec<String> = Vec::new();
         for r in cuts.iter().flat_map(|c| c.references.iter()) {

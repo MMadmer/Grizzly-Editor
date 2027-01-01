@@ -158,7 +158,7 @@ the layer's kind (little-endian 32-bit words), then the layer's data as the edit
     );
     out.push_str(super::voxels::REFERENCE);
     out.push('\n');
-    out.push_str(crate::bulk::ground::REFERENCE);
+    out.push_str(crate::bulk::REFERENCE);
     out.push_str(crate::objtools::zones::REFERENCE);
     out.push_str(
         "## Object groups (.group)\n\n\

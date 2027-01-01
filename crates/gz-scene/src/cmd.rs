@@ -1,7 +1,8 @@
 //! The scene's commands, `scene.*`: open, new, save, convert, info, the objects and their
 //! properties, the selection, the mode, recovery. What makes or removes objects (place, delete,
 //! copy, paste, group, align, attach, motion) is in `cmd_edit`; the way and shape editing in
-//! `objtools::cmd`; the painted layers in `bulk::cmd`.
+//! `objtools::cmd`; the painted layers are `gz-scene-layers`, the questions to the geometry
+//! `gz-scene-sense`.
 //!
 //! Every command that needs the scene loads the project's scene first when none is up and waits
 //! for it (`service::need_scene`). Angles are degrees in every parameter and answer.
@@ -13,14 +14,15 @@ use gz_base::{Origin, SmolStr};
 use gz_editor::{CmdError, Editor, JsonSchema, Registry, Reply, Spec};
 use gz_entities::{PropContext, Settings as _};
 use gz_game::LifeRows;
+use gz_objlib::library;
 use gz_project::{AssetLists, ProjectHooks};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::answer::{bounds_json, r4, size_json, v3};
 use crate::apply::{ReplaceKind, SceneCmd, SelectMode, TransformEdit};
 use crate::class::ObjClass;
 use crate::format::{self, fields, spawn, values};
-use crate::library;
 use crate::life;
 use crate::math::Vec3;
 use crate::model::{ObjData, ObjId, Object, SceneMode, SceneState};
@@ -132,7 +134,6 @@ pub fn register(reg: &mut Registry) {
     );
     crate::cmd_edit::register(reg);
     crate::objtools::cmd::register(reg);
-    crate::bulk::cmd::register(reg);
     crate::voxels_cmd::register(reg);
 }
 
@@ -223,15 +224,6 @@ fn light_anims(ed: &Editor) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------- shared
-
-/// A length or a factor as answers write it.
-pub(crate) fn r4(v: f32) -> f64 {
-    (f64::from(v) * 10_000.0).round() / 10_000.0
-}
-
-pub(crate) fn v3(v: Vec3) -> Value {
-    json!([r4(v.x), r4(v.y), r4(v.z)])
-}
 
 /// Radians as degrees.
 pub(crate) fn deg3(v: Vec3) -> Value {
@@ -827,8 +819,8 @@ fn distance_to(b: Option<&crate::math::Aabb>, o: &Object, at: Vec3) -> f32 {
 fn brief_boxed(s: &SceneState, o: &Object, b: Option<&crate::math::Aabb>, with: bool) -> Value {
     let mut v = brief(s, o);
     if with && let (Value::Object(m), Some(b)) = (&mut v, b) {
-        m.insert("bounds".into(), crate::sense::bounds_json(b));
-        m.insert("size".into(), crate::sense::size_json(b));
+        m.insert("bounds".into(), bounds_json(b));
+        m.insert("size".into(), size_json(b));
     }
     v
 }
@@ -870,7 +862,7 @@ async fn scene_objects(ed: Arc<Editor>, p: ObjectsParams, _o: Origin) -> Reply {
     let boxes: rustc_hash::FxHashMap<ObjId, crate::math::Aabb> = if spatial {
         s.objects
             .values()
-            .filter_map(|o| crate::sense::world_bounds(&s, &svc.library, o).map(|b| (o.id, b)))
+            .filter_map(|o| crate::objects::world_bounds(&s, &svc.library, o).map(|b| (o.id, b)))
             .collect()
     } else {
         rustc_hash::FxHashMap::default()
@@ -1109,9 +1101,9 @@ async fn scene_get(ed: Arc<Editor>, p: GetParams, _o: Origin) -> Reply {
         .map(|o| {
             let mut b = brief(&s, o);
             if let Value::Object(m) = &mut b {
-                if let Some(bx) = crate::sense::world_bounds(&s, &svc.library, o) {
-                    m.insert("bounds".into(), crate::sense::bounds_json(&bx));
-                    m.insert("size".into(), crate::sense::size_json(&bx));
+                if let Some(bx) = crate::objects::world_bounds(&s, &svc.library, o) {
+                    m.insert("bounds".into(), bounds_json(&bx));
+                    m.insert("size".into(), size_json(&bx));
                 }
                 m.insert("label".into(), json!(o.class.desc()));
                 m.insert("properties".into(), Value::Array(pick(rows_of(&s, &svc, o, &ctx))));
@@ -1880,7 +1872,8 @@ async fn restore(ed: &Arc<Editor>, svc: &Arc<SceneService>, linked: bool, o: Ori
     let opened = ed
         .exec
         .io(move || {
-            let file = crate::recovery::Snapshot::scene_file(&d).ok_or("the snapshot holds no scene")?;
+            let file = gz_recovery::Snapshot::scene_file(&d, crate::format::EXT)
+                .ok_or("the snapshot holds no scene")?;
             service::open_files(
                 &root,
                 &file,

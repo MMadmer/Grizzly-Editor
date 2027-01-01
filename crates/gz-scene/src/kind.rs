@@ -557,7 +557,7 @@ fn zones_over_a_level(read: &format::Read, folder: &gz_base::RelPath, out: &mut 
         let crate::model::ObjData::Shape(d) = &o.data else { continue };
         let what = match d.usage {
             crate::objects::SHAPE_LEVEL_BOUND => "the bound of the level",
-            u if u == crate::bulk::ground::SHAPE_AI_MAP_BOUNDS => "the bounds of the AI map",
+            u if u == crate::objects::SHAPE_AI_MAP_BOUNDS => "the bounds of the AI map",
             _ => continue,
         };
         let p = Problem::warning(

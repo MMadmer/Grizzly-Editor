@@ -1044,8 +1044,8 @@ mod tests {
 
         use gz_fmt_object::{Face as MFace, FaceVert, Mesh, Object as EditObject, SurfFaces, Surface};
         use gz_fmt_xr::{GameMaterial, GameMaterials};
+        use gz_objlib::library::LibraryObject;
         use gz_scene::Object;
-        use gz_scene::library::LibraryObject;
         use gz_scene::objects::SceneObjectData;
 
         let corners: Vec<Vec3> = (0..8)

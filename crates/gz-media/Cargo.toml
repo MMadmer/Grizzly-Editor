@@ -21,6 +21,7 @@ gz-project.workspace = true
 gz-mod.workspace = true
 gz-game.workspace = true
 gz-vfs.workspace = true
+gz-objlib.workspace = true
 gz-scene.workspace = true
 gz-fmt-object.workspace = true
 gz-fmt-mesh.workspace = true

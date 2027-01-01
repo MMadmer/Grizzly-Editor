@@ -3,7 +3,7 @@
 ## Characters (the module's own NPCs)
 
 - One `.npcasset` per character (`gz-characters`; `docs/assets/CHARACTER.md`), declarative Lua like a
-  quest. **Mod → Characters** (a tab: a list, then the form; `gz-ui-world`'s `characters.rs`, `char_form.rs`), the
+  quest. **Mod → Characters** (a tab: a list, then the form; `gz-ui-characters`' `characters.rs`, `char_form.rs`), the
   content browser's **Add > Character** (toolbar [+ Add] or the empty-space menu; `file.create kind=character`) -
   and an agent simply writes the file and checks it with `asset.check`: the asset is text, so that path is the
   primary one. `characters.view` drives the tab. The tab shows a problem as a sentence under its field (the code
@@ -18,7 +18,7 @@
 - **`name` and `bio` carry every language at once** (a `gz-luadata` value: a plain string
   is rus, a table is keyed by language) and the tab edits them side by side,
   one row per language: rus and eng, the languages of the module's own text folders and
-  those the text has already (`gz-ui-world`'s `texts.rs`). The game FALLS BACK - an English
+  those the text has already (`gz-ui-forms`' `texts.rs`). The game FALLS BACK - an English
   install with no `eng` string reads the text of the language that stands in - but the FORM must not: it binds to the raw
   stored value, or "not set" and "set to the same text" look alike
   and the author cannot tell them apart. A text that ends up with `rus` alone
@@ -81,7 +81,7 @@
   a module may bring a community of its own, so it is a warning.
 - The same for the rest of a character: `Visual` picks from `meshes\actors` of the
   linked game and the project (Preview opens the model viewer), `Icon` shows
-  the portrait and opens a gallery of portraits (`gz-ui-world`'s `portraits.rs`), `Dialog` lists the dialogs
+  the portrait and opens a gallery of portraits (`gz-ui-characters`' `portraits.rs`), `Dialog` lists the dialogs
   captioned with their first line, `Rank` names the linked game's ranks (Dead Air
   counts to 14000 in eight names - never assume the 0-1000 of the old games) next
   to the number, a kit row picks an item by its in-game name (`picker.rs`). The lists are
@@ -149,7 +149,7 @@
   item (`id`, `section` - `<module>_<id>` when left out -, `base`, `abstract`) or a CHANGE of one that exists
   (`edit`: the game's, or another module's), never both. An agent writes the file and checks it with
   `asset.check`: the asset is text, so that path is the primary one. Mod > Items (a tab: the list, then the
-  form; `gz-ui-world`'s `items.rs`, `item_form.rs`; `items.view`) is the same for a person, the content
+  form; `gz-ui-items`' `items.rs`, `item_form.rs`; `items.view`) is the same for a person, the content
   browser's Add > Item makes one (`file.create kind=item`), and `items.list` / `items.info` answer what the
   module's items resolve to.
 - **The module ships the `.itemasset` and the game makes the item** (`xms_items.cpp` in the game repo;
@@ -167,7 +167,7 @@
   `.lootasset` what the dead carry (`drops`: item, count, chance, by community), a `.recipeasset` recipes
   (`recipes`: makes, count, at, parts). The game reads them after the module's items, traders then loot
   tables then recipes, each kind in path order; the roster composes them the same way, and their check is
-  `validate_table` (the codes are the items'). Mod > Economy (`economy`, `gz-ui-world`'s `economy.rs`: a page
+  `validate_table` (the codes are the items'). Mod > Economy (`economy`, `gz-ui-items`' `economy.rs`: a page
   per kind, the files left, the rows right, saved to the file as they are edited through
   `Items::save_table`) edits them; `economy.view` drives the tab, `economy.list` answers every file; the
   content browser's Add makes one (`file.create kind=trader | loot | recipes`). The item's card shows the rows
@@ -218,8 +218,8 @@
 - The form: what comes from a list is picked (the chooser over the linked game's items, by the names the
   player reads); the value a key inherits is its field's hint and only what the author typed is written; a
   problem is a sentence under its row. The catalog's texts and the check's sentences are Russian through
-  `gz-ui-world`'s `items.ru.lua` (`ctx = "item"`, `"item_help"`), held to the bundled catalog by a test.
-- **In the Hands is shown, not typed** (`gz-ui-previews`' `hands.rs`, `gz-ui-world`'s `item_hands.rs`): the hands
+  `gz-ui-items`' `items.ru.lua` (`ctx = "item"`, `"item_help"`), held to the bundled catalog by a test.
+- **In the Hands is shown, not typed** (`gz-ui-previews`' `hands.rs`, `gz-ui-items`' `item_hands.rs`): the hands
   and the item's HUD model posed by the motion of the row the author is on, hung on the hand's bone with the HUD
   section's offsets exactly as the game places them, at the game's HUD field of view; an offset edited moves the
   picture at once and a motion row plays. The placement is the game's, ported: change both or neither. Models,

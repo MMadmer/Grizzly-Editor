@@ -249,7 +249,7 @@ async fn scene_model_card(ed: &Arc<Editor>, reference: &str) -> Option<Value> {
                 None => lib.fork().load(&r).ok()?,
             };
             let uses = lib.uses(&lo);
-            let (_, facts) = crate::models::facts_json(&lo, &uses, &gz_scene::facts::Limits::default());
+            let (_, facts) = crate::models::facts_json(&lo, &uses, &gz_objlib::facts::Limits::default());
             let source = if lo.file.as_os_str().is_empty() { "made" } else { "library" };
             Some(json!({ "kind": "model", "ref": r, "source": source, "facts": facts }))
         })

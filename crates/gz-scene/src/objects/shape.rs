@@ -9,6 +9,8 @@ pub const CF_BOX: u8 = 1;
 /// The shape flags: common and level bound.
 pub const SHAPE_COMMON: u8 = 0;
 pub const SHAPE_LEVEL_BOUND: u8 = 1;
+/// The shape usage that makes a shape the AI map's bounds volume: generation happens inside it.
+pub const SHAPE_AI_MAP_BOUNDS: u8 = 2;
 /// Snow trodden down: a camp, a path. A sphere is a patch the size of its circle, a box a path
 /// along its longer side as wide as its shorter one; the game packs the snow there itself
 /// (`overlay.things`, `[trodden:]`).

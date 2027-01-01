@@ -45,7 +45,7 @@ pub fn has(scene: &SceneState) -> bool {
 /// What the build reads of the ground, as numbers: all zero for a scene without one, or whose
 /// ground is not made yet.
 #[must_use]
-pub fn stamps(scene: &SceneState, lib: &gz_scene::library::Library) -> GroundStamps {
+pub fn stamps(scene: &SceneState, lib: &gz_objlib::library::Library) -> GroundStamps {
     let (Some((o, spec)), Some(world)) = (voxels::of(scene), lib.ground()) else {
         return GroundStamps::default();
     };
@@ -78,7 +78,7 @@ fn places_stamp(boxes: &[Aabb]) -> u64 {
 /// Why the scene's voxel terrain cannot be built, each a sentence; `states`: the linked game says
 /// [`VOXEL_TERRAIN`].
 #[must_use]
-pub fn refusals(scene: &SceneState, lib: &gz_scene::library::Library, states: bool) -> Vec<String> {
+pub fn refusals(scene: &SceneState, lib: &gz_objlib::library::Library, states: bool) -> Vec<String> {
     let Some((o, spec)) = voxels::of(scene) else { return Vec::new() };
     if !states {
         return vec![format!(
@@ -168,7 +168,7 @@ pub fn level_graph(
 
 /// The terrain of the scene as the library holds it.
 #[must_use]
-pub fn world(scene: &SceneState, lib: &gz_scene::library::Library) -> Option<Arc<World>> {
+pub fn world(scene: &SceneState, lib: &gz_objlib::library::Library) -> Option<Arc<World>> {
     has(scene).then(|| lib.ground()).flatten()
 }
 
@@ -286,7 +286,7 @@ mod tests {
     #[test]
     fn a_game_that_loads_no_terrain_refuses_the_build_by_name() {
         let mut scene = SceneState::default();
-        let lib = gz_scene::library::Library::new(vec![]);
+        let lib = gz_objlib::library::Library::new(vec![]);
         assert!(
             refusals(&scene, &lib, false).is_empty(),
             "a scene without a terrain asks nothing of the game"

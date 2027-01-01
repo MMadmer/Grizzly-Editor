@@ -73,9 +73,14 @@ gz-feedback = { path = "crates/gz-feedback" }
 gz-catalog = { path = "crates/gz-catalog" }
 gz-terrain = { path = "crates/gz-terrain" }
 gz-voxel = { path = "crates/gz-voxel" }
+gz-recovery = { path = "crates/gz-recovery" }
+gz-objlib = { path = "crates/gz-objlib" }
 gz-scene = { path = "crates/gz-scene" }
+gz-scene-layers = { path = "crates/gz-scene-layers" }
+gz-scene-sense = { path = "crates/gz-scene-sense" }
 gz-export-level = { path = "crates/gz-export-level" }
 gz-levelbuild = { path = "crates/gz-levelbuild" }
+gz-play = { path = "crates/gz-play" }
 gz-lc-light = { path = "crates/gz-lc-light" }
 gz-lc = { path = "crates/gz-lc" }
 gz-lc-gpu = { path = "crates/gz-lc-gpu" }

@@ -350,7 +350,6 @@ return {
   { "{help}. Not used: another form of {kind} is set", "{help}. Не используется: задана другая форма {kind}", ctx = "help" },
   { "(unset)", "(не задано)" },
   { "(default: {value})", "(по умолчанию: {value})" },
-  { "Pick from the list", "Выбрать из списка" },
   { "Nothing named '{name}' is in the {list} list: place it first, or pick one that exists", "В списке {list} нет «{name}»: сначала разместите его или выберите существующий" },
   { "(per language)", "(по языкам)" },
   { "Add a text in {language}", "Добавить текст на языке {language}" },

@@ -19,9 +19,9 @@ use gz_entities::{Entity, Settings};
 use gz_fmt_level::{CForm, CompiledLevel, EnvMods, GeomData, LevelGraph};
 use gz_fmt_mesh::OgfPart;
 use gz_fmt_spawn::{SpawnFile, SpawnIndex, peek_packet};
+use gz_objlib::facts::{self, Limits, Soup, mm, v3};
+use gz_objlib::library::{LibraryObject, SolidMesh, SurfaceUse};
 use gz_scene::class::ObjClass;
-use gz_scene::facts::{self, Limits, Soup, mm, v3};
-use gz_scene::library::{LibraryObject, SolidMesh, SurfaceUse};
 use gz_scene::math::Vec3;
 use gz_scene::model::{ObjData, Object, SceneState};
 use gz_scene::objects::{

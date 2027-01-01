@@ -51,6 +51,8 @@ gz-items.workspace = true
 gz-media.workspace = true
 gz-world.workspace = true
 gz-scene.workspace = true
+gz-scene-layers.workspace = true
+gz-scene-sense.workspace = true
 gz-export-level.workspace = true
 gz-levelbuild.workspace = true
 gz-mcp.workspace = true
@@ -60,12 +62,16 @@ gz-ui-app = { path = "../gz-ui-app" }
 gz-ui-mod = { path = "../gz-ui-mod" }
 gz-ui-content = { path = "../gz-ui-content" }
 gz-ui-previews = { path = "../gz-ui-previews" }
+gz-ui-library = { path = "../gz-ui-library" }
 gz-ui-release = { path = "../gz-ui-release" }
 gz-ui-pda = { path = "../gz-ui-pda" }
 gz-ui-level = { path = "../gz-ui-level" }
 gz-ui-viewport = { path = "../gz-ui-viewport" }
 gz-ui-graph = { path = "../gz-ui-graph" }
 gz-ui-world = { path = "../gz-ui-world" }
+gz-ui-forms = { path = "../gz-ui-forms" }
+gz-ui-characters = { path = "../gz-ui-characters" }
+gz-ui-items = { path = "../gz-ui-items" }
 gz-ui-text = { path = "../gz-ui-text" }
 serde_json.workspace = true
 tokio.workspace = true

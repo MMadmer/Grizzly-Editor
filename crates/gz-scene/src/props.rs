@@ -10,12 +10,12 @@
 use gz_base::SmolStr;
 use gz_entities::{ListKind, PropContext, PropKind, PropValue};
 use gz_luadata::Value;
+use gz_objlib::library::Library;
 
 use crate::apply::TransformEdit;
 use crate::class::ObjClass;
 use crate::format::fields::{self, Field, Ty};
 use crate::format::values;
-use crate::library::Library;
 use crate::math::{Vec3, fmt_g};
 use crate::model::{ObjData, Object, SceneState, co};
 use crate::objects::radio::RadioCx;

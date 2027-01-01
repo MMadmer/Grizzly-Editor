@@ -46,13 +46,8 @@
 //! - [`compile`] - the level compilers in the editor's process (`gz_lc::compile`,
 //!   `gz_lc::compile_details`) on a level folder, every core, the compiler's phases as the
 //!   job's stage.
-//! - [`play_root`] - what may be Play's game root; [`play`] - the root made and refreshed (the
-//!   game's loose gamedata mirrored as hard links), the level staged - or, on a level the game has,
-//!   the module installed into its `modules\` ([`module_play`]: Play's Player Start, the new game's
-//!   mode); the installed engine runs in place on the root's fs config, and an engine that does not
-//!   say it can is refused before anything is built.
-//! - [`process`] - the game as a `tokio::process` child: its output followed into the job's
-//!   stage, Stop ends the whole process tree.
+//! - `level.play` builds what is stale and runs the game: the root, what is staged in it and the
+//!   process are `gz-play`'s.
 //! - [`register`] - the `level` area: `level.build`, `level.status`, `level.problems`, `level.clean`,
 //!   `level.validate`, `level.play`, `level.export`, `level.compile`.
 //!
@@ -74,13 +69,9 @@ mod hemi;
 mod inspect;
 pub mod libs;
 pub mod merge;
-pub mod module_play;
 pub mod nav;
 mod pipeline;
-pub mod play;
-pub mod play_root;
 pub mod prj;
-pub mod process;
 pub mod report;
 pub mod service;
 pub mod sources;

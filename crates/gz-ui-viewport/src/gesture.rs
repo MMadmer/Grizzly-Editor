@@ -329,7 +329,7 @@ fn scene_diff(before: &SceneState, after: &SceneState) -> serde_json::Map<String
         s.bulk
             .ai_map
             .as_ref()
-            .map_or((0, 0), |a| (a.node_count(), gz_scene::bulk::cmd::selected_nodes(s).len()))
+            .map_or((0, 0), |a| (a.node_count(), gz_scene_layers::cmd::selected_nodes(s).len()))
     };
     let (ai_b, ai_a) = (ai(before), ai(after));
     if ai_b != ai_a {

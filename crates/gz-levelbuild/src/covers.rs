@@ -14,9 +14,9 @@ use glam::Vec3;
 use gz_fmt_level::{AiMapNode, NodeCover, RayHit, compress_cover};
 use gz_fmt_xr::ShadersXrlc;
 use gz_lc_light::{NO_TRI, Opacity, RayFace, RayModel};
+use gz_objlib::library::Library;
 use gz_scene::SceneState;
-use gz_scene::bulk::collide::CollideModel;
-use gz_scene::library::Library;
+use gz_scene_layers::collide::CollideModel;
 use gz_voxel::World;
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
@@ -70,8 +70,8 @@ pub fn solid(
     stop: Stop<'_>,
 ) -> Result<RayModel> {
     // the author's own list narrows where nodes lie, never what hides them
-    let ids = gz_scene::bulk::ground::objects(scene, lib, None, None);
-    let names = gz_scene::bulk::ground::names(scene, &ids);
+    let ids = gz_scene_layers::ground::objects(scene, lib, None, None);
+    let names = gz_scene_layers::ground::names(scene, &ids);
     let mut tris =
         CollideModel::build_until(scene, lib, &names, shaders, stop).ok_or_else(BuildError::stopped)?.tris;
     if let Some(world) = crate::voxels::world(scene, lib) {

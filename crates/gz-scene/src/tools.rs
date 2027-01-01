@@ -5,7 +5,9 @@
 use std::sync::Arc;
 
 use gz_base::{Blob, SmolStr};
-use gz_fmt_level::{AiMapNode, SceneAiMap, SceneAiNode, SceneDetails};
+use gz_fmt_level::{
+    Aabb, AiMapNode, AiParams, INVALID_NODE, PackedPos, SceneAiMap, SceneAiNode, SceneDetails, pv_compress,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::SceneError;
@@ -366,7 +368,7 @@ impl AiMapPart {
         let same_packing =
             base.is_some_and(|b| b.header.bbox == header.bbox && b.header.params == header.params);
         let pack = |chunk: &[AiMapNode]| -> Arc<[SceneAiNode]> {
-            chunk.iter().map(|n| crate::bulk::aimap::encode(n, &header.bbox, &header.params)).collect()
+            chunk.iter().map(|n| encode(n, &header.bbox, &header.params)).collect()
         };
         let mut exact = Vec::with_capacity(nodes.len().div_ceil(AI_TILE));
         let mut packed = Vec::with_capacity(exact.capacity());
@@ -419,6 +421,16 @@ impl AiMapPart {
     }
 }
 
+/// A node packed over a box.
+fn encode(n: &AiMapNode, bbox: &Aabb, params: &AiParams) -> SceneAiNode {
+    SceneAiNode {
+        links: n.links.map(|l| l.unwrap_or(INVALID_NODE)),
+        plane: pv_compress(n.normal),
+        pos: PackedPos::pack(n.pos, bbox, params),
+        flags: n.flags,
+    }
+}
+
 /// The detail objects' data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetailsPart {
@@ -445,25 +457,25 @@ pub struct WallmarkPart {
     pub raw: Blob,
     /// Wallmarks in it.
     pub count: usize,
-    pub model: Option<Arc<crate::bulk::wallmark::Wallmarks>>,
+    pub model: Option<Arc<crate::wallmark::Wallmarks>>,
 }
 
 impl WallmarkPart {
     pub fn read(bytes: &[u8]) -> Result<Self, SceneError> {
-        let model = crate::bulk::wallmark::Wallmarks::read(bytes)?;
+        let model = crate::wallmark::Wallmarks::read(bytes)?;
         Ok(Self { raw: Blob::from(bytes), count: model.count(), model: Some(Arc::new(model)) })
     }
 
     /// The part of an edited model: its data written again.
     #[must_use]
-    pub fn of_model(model: crate::bulk::wallmark::Wallmarks) -> Self {
+    pub fn of_model(model: crate::wallmark::Wallmarks) -> Self {
         Self { raw: Blob::from(model.write()), count: model.count(), model: Some(Arc::new(model)) }
     }
 
     /// What empty wallmarks write.
     #[must_use]
     pub fn empty_stream() -> Vec<u8> {
-        crate::bulk::wallmark::Wallmarks::default().write()
+        crate::wallmark::Wallmarks::default().write()
     }
 }
 

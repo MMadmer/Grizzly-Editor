@@ -458,10 +458,10 @@ async fn read_game_levels(editor: &Arc<Editor>) -> (Vec<String>, bool) {
         && editor
             .exec
             .io(move || {
-                crate::play::game_states(
+                gz_play::play::game_states(
                     std::path::Path::new(&game),
-                    &crate::play::LINKED_GAME,
-                    crate::play::PIECES,
+                    &gz_play::play::LINKED_GAME,
+                    gz_play::play::PIECES,
                 )
             })
             .await;
@@ -507,7 +507,7 @@ pub(crate) async fn game_states(editor: &Arc<Editor>, word: &'static str) -> boo
         && editor
             .exec
             .io(move || {
-                crate::play::game_states(std::path::Path::new(&game), &crate::play::LINKED_GAME, word)
+                gz_play::play::game_states(std::path::Path::new(&game), &gz_play::play::LINKED_GAME, word)
             })
             .await
 }

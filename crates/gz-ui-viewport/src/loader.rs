@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gz_objlib::library::Library;
 use gz_render::{AssetBytes, AssetLoader, AssetRef};
-use gz_scene::library::Library;
 use gz_vfs::GameFiles;
 use smol_str::SmolStr;
 

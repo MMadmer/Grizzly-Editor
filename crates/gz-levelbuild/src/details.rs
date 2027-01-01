@@ -11,7 +11,7 @@ use gz_fmt_object::VMapKind;
 use gz_fmt_tex::{
     Image, MipFilterId, TextureFlags, TextureFormat, TextureParams, TextureType, make_game_texture,
 };
-use gz_scene::library::LibraryObject;
+use gz_objlib::library::LibraryObject;
 
 use crate::merge::{self, SourceImage};
 use crate::{BuildError, Result};

@@ -1371,7 +1371,7 @@ impl Viewport {
                 let mut baked: Option<(u32, usize)> = None;
                 let mut gathered: Option<(Vec<GameLight>, usize)> = None;
                 let empty_state = gz_scene::SceneState::default();
-                let empty_lib = gz_scene::library::Library::new(Vec::new());
+                let empty_lib = gz_objlib::library::Library::new(Vec::new());
                 let state = posed.as_ref().or(snap.as_ref().map(|s| &s.state)).unwrap_or(&empty_state);
                 let library = lib.as_deref().unwrap_or(&empty_lib);
                 let game = if st.game.active() {

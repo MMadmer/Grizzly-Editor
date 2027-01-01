@@ -507,7 +507,7 @@ fn a_model_asset_lays_its_transform_and_surfaces_over_its_source() {
     assert_ne!(resolve::model(&d.0, "models/cube.meshasset", &resolve::no_game()).unwrap().stamp, first);
 
     // the scene's library takes it from the provider by its project path, any case
-    let lib = gz_scene::library::Library::new(vec![d.0.join("rawdata").join("objects")]);
+    let lib = gz_objlib::library::Library::new(vec![d.0.join("rawdata").join("objects")]);
     lib.add_provider(crate::provider(d.0.clone(), resolve::no_game()));
     let o = lib.load("Models/Cube.meshasset").unwrap();
     assert!(o.file.as_os_str().is_empty() && !o.tris.is_empty() && o.stamp != 0);

@@ -64,7 +64,7 @@ impl Models for NoModels {
     }
 }
 
-impl Models for gz_scene::library::Library {
+impl Models for gz_objlib::library::Library {
     fn published(&self, reference: &str) -> Option<String> {
         self.load(reference).ok()?.published.as_ref().map(ToString::to_string)
     }

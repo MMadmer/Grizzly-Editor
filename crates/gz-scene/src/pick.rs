@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use gz_fmt_level::Ray;
+use gz_objlib::library::{Library, LibraryObject, NO_SURFACE};
 
 use crate::class::ObjClass;
-use crate::library::{Library, LibraryObject, NO_SURFACE};
 use crate::math::{Aabb, Vec3, ray_box, ray_point, tri_normal};
 use crate::model::{ObjData, ObjId, Object, SceneState};
 use crate::objects::{self, PSOBJECT_SIZE, VIS_RADIUS};
@@ -23,7 +23,7 @@ pub struct PickHit {
     pub normal: Option<Vec3>,
     pub surface: Option<u32>,
     /// The triangle of the object's own collision mesh that was hit
-    /// ([`crate::library::SolidMesh`]): a ray against what is solid, an object that has one.
+    /// ([`gz_objlib::library::SolidMesh`]): a ray against what is solid, an object that has one.
     pub solid: Option<u32>,
 }
 
@@ -333,7 +333,7 @@ fn ray_library_at(
     start: Vec3,
     dir: Vec3,
     range: f32,
-    solid: Option<&[crate::library::SurfaceUse]>,
+    solid: Option<&[gz_objlib::library::SurfaceUse]>,
 ) -> Option<PickHit> {
     let world = *world;
     let inv = gz_fmt_object::Mat4::invert_43(&world);

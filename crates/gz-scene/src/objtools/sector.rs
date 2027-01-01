@@ -6,11 +6,11 @@ use glam::Vec4;
 use gz_base::{Finding, Findings, SmolStr};
 use gz_editor::{CmdError, Value, json};
 use gz_fmt_xr::{ShaderXrlc, ShadersXrlc};
+use gz_objlib::library::{Library, LibraryObject};
 
 use super::geom::{self, box_holds, box_sphere, boxes_meet, is_static_any};
 use super::{Batch, NameRule, Outcome, selected_of};
 use crate::class::ObjClass;
-use crate::library::{Library, LibraryObject};
 use crate::math::{Aabb, Vec3};
 use crate::model::{ObjData, ObjId, Object, SceneState};
 use crate::objects::{PortalData, SectorData, fcolor_from};

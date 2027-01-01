@@ -697,7 +697,7 @@ impl Thumbs {
         let files: Vec<std::path::PathBuf> = match kind {
             Kind::Object => {
                 let svc = editor.project_opt().and_then(|s| s.services.get::<SceneService>())?;
-                let rel = format!("{}.thm", gz_scene::library::normalize(&item.detail));
+                let rel = format!("{}.thm", gz_objlib::library::normalize(&item.detail));
                 svc.library.roots().iter().map(|r| r.join(&rel)).collect()
             }
             Kind::Group => {

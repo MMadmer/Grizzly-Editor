@@ -274,7 +274,7 @@ impl HashCache {
 /// scene's library is made so), read now. Blocking for an object the library has not read yet:
 /// off the UI thread.
 #[must_use]
-pub fn library_stamp(scene: &SceneState, lib: &gz_scene::library::Library) -> u64 {
+pub fn library_stamp(scene: &SceneState, lib: &gz_objlib::library::Library) -> u64 {
     let project = project_of(lib);
     let index = project.as_deref().map(gz_media::scan);
     library_stamp_with(scene, lib, index.as_ref().zip(project.as_deref()))
@@ -295,7 +295,7 @@ pub fn known_media(editor: &gz_editor::Editor) -> Option<KnownMedia> {
 #[must_use]
 pub fn library_stamp_known(
     scene: &SceneState,
-    lib: &gz_scene::library::Library,
+    lib: &gz_objlib::library::Library,
     media: Option<&KnownMedia>,
 ) -> u64 {
     match media {
@@ -306,7 +306,7 @@ pub fn library_stamp_known(
 
 /// The project a scene's library belongs to: the folder two above its first root,
 /// `<project>\rawdata\objects`.
-fn project_of(lib: &gz_scene::library::Library) -> Option<std::path::PathBuf> {
+fn project_of(lib: &gz_objlib::library::Library) -> Option<std::path::PathBuf> {
     let first = lib.roots().first()?;
     let named = |p: &std::path::Path, n: &str| p.file_name().is_some_and(|f| f.eq_ignore_ascii_case(n));
     let rawdata = first.parent()?;
@@ -322,7 +322,7 @@ fn project_of(lib: &gz_scene::library::Library) -> Option<std::path::PathBuf> {
 #[must_use]
 pub fn library_stamp_with(
     scene: &SceneState,
-    lib: &gz_scene::library::Library,
+    lib: &gz_objlib::library::Library,
     media: Option<(&gz_media::Index, &std::path::Path)>,
 ) -> u64 {
     let mut refs: Vec<&str> = Vec::new();
@@ -633,7 +633,7 @@ mod tests {
     /// A project with a model asset of `parts` whose surface wears the texture asset `od\wall`,
     /// and a scene that places it; the scene's library made as the scene service makes it.
     #[allow(clippy::unwrap_used)]
-    fn project() -> (tempfile::TempDir, SceneState, gz_scene::library::Library) {
+    fn project() -> (tempfile::TempDir, SceneState, gz_objlib::library::Library) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
         let put = |rel: &str, bytes: &[u8]| {
@@ -652,7 +652,7 @@ mod tests {
         put("art\\wall.texasset", b"return { tex = 1 }\n");
         put("art\\other.tga", &crate::compile::tests::tga(4, 4, [1, 2, 3, 255]));
         put("art\\other.texasset", b"return { tex = 1 }\n");
-        let lib = gz_scene::library::Library::new(vec![root.join("rawdata").join("objects")]);
+        let lib = gz_objlib::library::Library::new(vec![root.join("rawdata").join("objects")]);
         lib.add_provider(gz_media::provider(root.clone(), gz_media::resolve::no_game()));
         let mut scene = SceneState::default();
         for (name, r) in [("crate_1", "models/crate.meshasset"), ("wall_1", "models/wall.meshasset")] {
@@ -702,7 +702,7 @@ mod tests {
         std::fs::write(dir.path().join("art\\wall.texasset"), b"return { tex = 1, mips = false }\n").unwrap();
         assert_ne!(library_stamp(&scene, &lib), picture);
         // a library that belongs to no project reads no texture asset: the number it always had
-        let bare = gz_scene::library::Library::new(Vec::new());
+        let bare = gz_objlib::library::Library::new(Vec::new());
         assert_eq!(library_stamp(&scene, &bare), library_stamp_with(&scene, &bare, None));
     }
 

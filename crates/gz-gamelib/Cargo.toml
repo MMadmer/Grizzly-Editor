@@ -18,6 +18,7 @@ gz-project.workspace = true
 gz-game.workspace = true
 gz-vfs.workspace = true
 gz-chunk.workspace = true
+gz-objlib.workspace = true
 gz-scene.workspace = true
 gz-media.workspace = true
 gz-mod.workspace = true

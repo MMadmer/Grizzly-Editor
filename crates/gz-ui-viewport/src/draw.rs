@@ -7,11 +7,11 @@ use std::sync::Arc;
 
 use glam::{Mat4, Quat, Vec3};
 use gz_fmt_object::Mat4 as XMat;
+use gz_objlib::library::Library;
 use gz_render::{
     Aabb, Assets, Color, DrawList, Environment, Helpers, Instance, InstanceFlags, Light, ShapeKind,
     Visibility,
 };
-use gz_scene::library::Library;
 use gz_scene::objects::{
     self, CF_SPHERE, FV_OCCLUSION, LT_POINT, LT_SPOT, PLAYERSTART_HALF_WIDTH, PointKind, ShapeData,
     VIS_RADIUS, WAYPOINT_RADIUS, WAYPOINT_SIZE, light_flags,

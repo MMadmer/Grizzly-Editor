@@ -53,7 +53,7 @@
 - A project's tabs live in this machine's state of it and come back lazily (a placeholder until
   activated; "File not found" / `missing` when the file is gone). The layout lives in the kit's layout store in
   the editor's settings file `grizzly_editor.ltx` (`gz-app`'s `settings.rs`).
-- The libraries are tabs too (Libraries menu, `library.view`; `gz-ui-previews`). Their files are binary (`.thm`,
+- The libraries are tabs too (Libraries menu, `library.view`; `gz-ui-library`). Their files are binary (`.thm`,
   `lanims.xr`), so what they edit has commands: `library.set` (a texture's description, a sound's parameters, a
   light animation's keys), `library.play`, `library.import`, `library.rebuild`, and every toolbar button is an
   action over one. The pending edits are a service (`LibraryStores`), not the tab's, and unsaved work of

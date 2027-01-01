@@ -17,7 +17,7 @@ use gz_editor::{Editor, Value, json};
 use gz_fmt_level::{node_flags, tool_flags};
 use gz_query::Query;
 use gz_scene::bulk::LinkMode;
-use gz_scene::bulk::wallmark::flags as wm_flags;
+use gz_scene::wallmark::flags as wm_flags;
 use gz_scene::{ObjClass, ObjData, SceneState};
 use gz_ui::text::{self, Clip};
 use gz_ui::{
@@ -101,9 +101,7 @@ fn act(editor: &Arc<Editor>, cmd: &'static str, action: &str, extra: &[(&str, Va
 /// The level's AI Map Bounds volume, when it has one.
 fn bounds_volume(snap: &SceneState) -> Option<&str> {
     snap.of_class(ObjClass::Shape)
-        .find(|o| {
-            matches!(&o.data, ObjData::Shape(s) if s.usage == gz_scene::bulk::ground::SHAPE_AI_MAP_BOUNDS)
-        })
+        .find(|o| matches!(&o.data, ObjData::Shape(s) if s.usage == gz_scene::objects::SHAPE_AI_MAP_BOUNDS))
         .map(|o| o.name.as_str())
 }
 
@@ -427,7 +425,7 @@ fn aimap_more(
         if let Some((key, v)) = send {
             act(editor, "scene.ai_map", "set", &[(key, Value::from(v))]);
         }
-        let mut draw = h.flags & gz_scene::bulk::aimap::flags::HIDE_NODES == 0;
+        let mut draw = h.flags & gz_scene_layers::aimap::flags::HIDE_NODES == 0;
         if Switch::new(&mut draw, "Draw Nodes").tip("The viewport draws the nodes").show(ui).changed() {
             act(editor, "scene.ai_map", "set", &[("draw_nodes", Value::Bool(draw))]);
         }

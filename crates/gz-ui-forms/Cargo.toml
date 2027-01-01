@@ -1,0 +1,28 @@
+[package]
+name = "gz-ui-forms"
+description = "What the forms of the module's tabs are made of: the linked game's lists, their pickers, the fields the kit lacks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gz-base.workspace = true
+gz-editor.workspace = true
+gz-project.workspace = true
+gz-vfs.workspace = true
+gz-game.workspace = true
+gz-nq.workspace = true
+gz-luadata.workspace = true
+gz-characters.workspace = true
+gz-world.workspace = true
+gz-items.workspace = true
+gz-ui.workspace = true
+gz-app.workspace = true
+egui.workspace = true
+parking_lot.workspace = true
+rustc-hash.workspace = true

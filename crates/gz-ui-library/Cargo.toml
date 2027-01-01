@@ -1,0 +1,37 @@
+[package]
+name = "gz-ui-library"
+description = "The libraries' tabs: Light Animations, the Texture Library and the Sound Library, and what keeps the editor's libraries in order."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gz-base.workspace = true
+gz-task.workspace = true
+gz-store.workspace = true
+gz-query.workspace = true
+gz-editor.workspace = true
+gz-project.workspace = true
+gz-fmt-tex.workspace = true
+gz-fmt-xr.workspace = true
+gz-fmt-sound.workspace = true
+gz-scene.workspace = true
+gz-ui.workspace = true
+gz-app.workspace = true
+gz-ui-previews = { path = "../gz-ui-previews" }
+egui.workspace = true
+rayon.workspace = true
+parking_lot.workspace = true
+rustc-hash.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+serde.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -12,12 +12,12 @@ use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
 use gz_fmt_level::{DETAIL_SLOT_SIZE, DetailSlot, SceneDetails, tool_flags};
+use gz_objlib::library::Library;
 use gz_particles::Rng;
 use gz_render::{
     Aabb, Assets, Batch, BatchInstance, Color, Frustum, Instance, InstanceFlags, MaterialDesc, MeshData,
     MeshVertex, ShapeKind, SubMesh,
 };
-use gz_scene::library::Library;
 use gz_scene::{ObjClass, ObjId, SceneState};
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
@@ -295,7 +295,7 @@ impl DetailCache {
             // the details' ground: every static object, or the layer's own list
             let local = |r: &str| p.lib.box_of(r);
             self.ground = Arc::new(
-                gz_scene::bulk::cmd::details_ground_ids(p.state, p.lib)
+                gz_scene_layers::cmd::details_ground_ids(p.state, p.lib)
                     .into_iter()
                     .filter_map(|id| {
                         let o = p.state.get(id)?;

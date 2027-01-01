@@ -235,7 +235,7 @@ pub async fn play(editor: &Arc<Editor>, names: &[String], on: bool) -> Result<Ve
 /// plane y = 0 the editor falls back to.
 struct SceneCollider<'a> {
     state: &'a SceneState,
-    lib: &'a gz_scene::library::Library,
+    lib: &'a gz_objlib::library::Library,
     pick: Option<&'a ScenePick>,
 }
 
@@ -266,7 +266,7 @@ fn emitter_box(p: Vec3) -> Aabb {
 /// What a scene pass needs to step and draw the systems.
 pub(crate) struct Pass<'a> {
     pub state: &'a SceneState,
-    pub lib: &'a gz_scene::library::Library,
+    pub lib: &'a gz_objlib::library::Library,
     pub pick: Option<&'a ScenePick>,
     pub library: Option<Arc<Library>>,
     pub assets: &'a Assets,
@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn the_editor_falls_back_to_the_ground_plane() {
         let state = SceneState::default();
-        let lib = gz_scene::library::Library::new(Vec::new());
+        let lib = gz_objlib::library::Library::new(Vec::new());
         let c = SceneCollider { state: &state, lib: &lib, pick: None };
         let hit = c.ray_pick(Vec3::new(0.0, 2.0, 0.0), Vec3::new(0.0, -1.0, 0.0), 5.0);
         assert_eq!(hit, Some((Vec3::ZERO, Vec3::new(0.0, -1.0, 0.0))));

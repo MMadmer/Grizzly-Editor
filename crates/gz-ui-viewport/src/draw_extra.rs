@@ -6,11 +6,11 @@
 use std::sync::Arc;
 
 use glam::Vec3;
+use gz_objlib::library::Library;
 use gz_render::{
     Assets, Camera, Color, InstanceFlags, MaterialDesc, Sprite, SpriteAlign, SpriteBatch, SpriteCull,
     SpriteSize,
 };
-use gz_scene::library::Library;
 use gz_scene::objects::VIS_RADIUS;
 use gz_scene::pick::{ScenePick, ray_scene_objects};
 use gz_scene::{ObjClass, ObjData, SceneState};

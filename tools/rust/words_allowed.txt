@@ -12,7 +12,7 @@ crates/gz-ui-level/src/actions.rs | open_scene|reload_configs | A dialog id and 
 crates/gz-ui-level/src/cmd.rs | open_scene | A value of the `window` parameter of `level.show`: a window id.
 crates/gz-ui-level/src/level_cmds.rs | scene_summary | The id of the Summary Info dialog.
 crates/gz-ui-app/src/launch.rs | open_project | The id of the unsaved-changes question raised before a project opens.
-crates/gz-scene/src/bulk/cmd.rs | deselect_all | A value of the selection `which` word.
+crates/gz-scene-layers/src/cmd.rs | deselect_all | A value of the selection `which` word.
 crates/gz-scene/src/sdk/mod.rs | snap_objects | A key of the X-Ray SDK `.level` scene file format.
 crates/gz-app/src/contract.rs | view_mode | The id of the viewport's View Mode menu.
 crates/gz-ui-viewport/src/pane.rs | view_mode | The id of the viewport's View Mode menu.

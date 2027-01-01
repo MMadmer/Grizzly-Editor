@@ -27,7 +27,7 @@ use gz_base::{Finding, Findings};
 use gz_fmt_object::ObjectFlags;
 use gz_fmt_object::xmath::{EPS_L, similar};
 use gz_fmt_xr::ShaderXrlc;
-use gz_scene::library::{Library, LibraryObject, normalize};
+use gz_objlib::library::{Library, LibraryObject, normalize};
 use gz_scene::objtools::sector;
 use gz_scene::{ObjClass, ObjData, SceneState};
 

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use gz_base::{Finding, Origin, SmolStr};
 use gz_editor::{CmdError, Editor, JsonSchema, Registry, Reply, Spec, Value, json};
 use gz_fmt_xr::ShadersXrlc;
+use gz_objlib::library::Library;
 use rustc_hash::FxHashSet;
 use serde::Deserialize;
 
@@ -19,7 +20,6 @@ use super::portal;
 use super::sector::{self, DEFAULT_SECTOR};
 use super::{Batch, NameRule, Outcome, commit, commit_job, set_state};
 use crate::class::ObjClass;
-use crate::library::Library;
 use crate::model::{ObjData, ObjId, Object, SceneState};
 
 /// The section of the scene's reference (`docs/assets/SCENE.md`) on what the build does with

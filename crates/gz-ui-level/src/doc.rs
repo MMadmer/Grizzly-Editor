@@ -286,7 +286,7 @@ impl LevelDoc {
         let Some(svc) = self.scene() else { return };
         let settings = gz_app::EditorSettings::of(&self.editor);
         let get = |key: &str, default: f64| settings.pref(key).unwrap_or(default);
-        let prefs = gz_scene::recovery::RecoveryPrefs {
+        let prefs = gz_recovery::RecoveryPrefs {
             enabled: get("recovery_enabled", 1.0) != 0.0,
             interval_minutes: get("recovery_interval_minutes", 10.0) as u32,
             interaction_delay_seconds: get("recovery_interaction_delay_seconds", 15.0) as u32,

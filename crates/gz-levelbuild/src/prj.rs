@@ -10,7 +10,7 @@ use gz_fmt_level::{
     XRCL_CURRENT_VERSION, i_floor,
 };
 use gz_fmt_object::{Mesh, ObjectFlags, Surface, SurfaceFlags, VMapKind};
-use gz_scene::library::LibraryObject;
+use gz_objlib::library::LibraryObject;
 use gz_scene::math::{Mat4, xform_box};
 use gz_scene::objects::{FLICKER_NONE, LT_POINT, SO_USE_SURFACE, light_flags, terrain};
 use gz_scene::{ObjClass, ObjData, Object, SceneState};
@@ -1549,7 +1549,7 @@ mod obj_tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(crate) mod terrain_fixture {
-    use gz_scene::library::Library;
+    use gz_objlib::library::Library;
     use gz_scene::objects::SceneObjectData;
     use gz_terrain::{Base, Edit, Look, Looks, Spec, Terrain};
 
@@ -1597,12 +1597,12 @@ pub(crate) mod terrain_fixture {
         let (weak, s) = (Arc::downgrade(&lib), state.clone());
         lib.add_provider(Arc::new(move |k: &str| {
             let lib = weak.upgrade()?;
-            if let Some(name) = k.strip_prefix(terrain::TERRAIN_PREFIX) {
+            if let Some(name) = k.strip_prefix(gz_objlib::library::TERRAIN_PREFIX) {
                 let o = s.find(ObjClass::Terrain, name)?;
                 let made = terrain::make(&s, &lib, o).ok()?;
                 return Some(Arc::new(LibraryObject::provided(k, made.mesh())));
             }
-            let name = k.strip_prefix(terrain::CUT_PREFIX)?;
+            let name = k.strip_prefix(gz_objlib::library::CUT_PREFIX)?;
             let o = s.find(ObjClass::SceneObject, name)?;
             let regions: Vec<_> = terrain::cuts(&s, &lib).into_iter().map(|c| c.region).collect();
             let ground = lib.cached("ground\\flat")?;

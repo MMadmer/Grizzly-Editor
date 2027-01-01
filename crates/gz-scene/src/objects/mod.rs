@@ -20,8 +20,8 @@ pub use decor::{CameraData, DecorData, decor_ref};
 pub use life::TerrainLife;
 pub use link::LinkData;
 pub use shape::{
-    CF_BOX, CF_SPHERE, FV_EMITTER, FV_OCCLUSION, FogData, SHAPE_COMMON, SHAPE_LEVEL_BOUND,
-    SHAPE_TRODDEN_SNOW, ShapeData, ShapeDef, SoundEnvData, entity_shapes, shape_defs,
+    CF_BOX, CF_SPHERE, FV_EMITTER, FV_OCCLUSION, FogData, SHAPE_AI_MAP_BOUNDS, SHAPE_COMMON,
+    SHAPE_LEVEL_BOUND, SHAPE_TRODDEN_SNOW, ShapeData, ShapeDef, SoundEnvData, entity_shapes, shape_defs,
 };
 pub use simple::{
     FLICKER_FIRE, FLICKER_NONE, Fuzzy, GlowData, GlowShader, KeptObject, LT_DIRECT, LT_POINT, LT_SPOT,
@@ -198,6 +198,12 @@ pub fn world_box(state: &SceneState, obj: &Object, local_ref: &dyn Fn(&str) -> O
         ObjData::Link(d) => Some(d.world_box(p)),
         ObjData::Kept(_) => Some(point_box(p, VIS_RADIUS)),
     }
+}
+
+/// An object's world box, its library object as far as it is loaded.
+#[must_use]
+pub fn world_bounds(state: &SceneState, lib: &gz_objlib::library::Library, o: &Object) -> Option<Aabb> {
+    world_box(state, o, &|r: &str| lib.box_of(r)).filter(Aabb::is_valid)
 }
 
 /// A spawn's box from its shape: the shapes' extents carried by the shape's transform.

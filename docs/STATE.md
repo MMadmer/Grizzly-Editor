@@ -57,7 +57,7 @@ What the suites hold, beyond what their names say:
   CPU matches its records byte for byte (`tools/qa/golden/compile`: two levels at draft, one with lightmaps), and
   the same level lit on the graphics card has the CPU's structure hash, collision and `level.geomx`.
 - **The same level from a faster build**: the AI map generated over Cordon's ground has the nodes of the editor
-  before the speed-up, byte for byte (2 480 021 nodes; `level.ai` without its guid); `gz-scene`'s tests pin a
+  before the speed-up, byte for byte (2 480 021 nodes; `level.ai` without its guid); `gz-scene-layers`' tests pin a
   generated map on one thread and on eight; `gz-lc`'s and `gz-fmt-ogf`'s tests hold the weld, the count of
   junctions and long edges, the mend of the tangent basis, the strips, the progressive meshes' ratings and the
   vertex order to what the code they replaced gave, a compile to the same bytes on one thread and on eight, and
@@ -112,7 +112,7 @@ What the suites hold, beyond what their names say:
   four cases with the engine's numbers, the `overlay.cut` and `overlay.aiedit` writers and readers), `gz-fmt-mesh`
   (glTF with data-URI buffers and `.glb`, sparse accessors, skins and clips through the OGF and OMF export, OBJ
   n-gons, hostile files as errors), `gz-media` (the three kinds' keys, references, checks, the bake twice the same
-  bytes, the migration chains), `gz-scene`'s `sense` and `audit` tests (every action, cap and code, with a scene
+  bytes, the migration chains), `gz-scene-sense`'s tests (every action, cap and code, with a scene
   that trips each and one that does not). What one full read of the work found is fixed and held by tests: a
   change made while a part file does not read goes over the file when it reads again, and a recovery snapshot
   holds that file's objects (`gz-scene`'s service tests; the suite's phase B drives the first through the editor);
@@ -128,7 +128,7 @@ What the suites hold, beyond what their names say:
   piece and plays on without a fatal line (40 of 40). A static model asset marked `authored` is the piece's and no
   object of the spawn layer; a dynamic one is spawned under its published name (`gz-export-level`'s test).
   `--scene l01_escape_piece` builds the piece at the first try (39 of 39): the build reads a library of its own, so
-  a watcher that lost count of the files changes nothing under it (`gz-scene`'s `library` tests: the fork, the
+  a watcher that lost count of the files changes nothing under it (`gz-objlib`'s `library` tests: the fork, the
   rescan that drops only what changed).
 - **The updater** (`gz-update`'s end-to-end test with an HTTP server of its own, `test_update` against the mock): the
   check reads only the archive's end and its manifest; only the delta's ranges are asked for; a cut download resumes
@@ -253,7 +253,7 @@ What the suites hold, beyond what their names say:
   with the game's keys, a model on a bone placed against the bone's rest pose, a model asset by the name it is
   published under. The linked game of the run did not state `level-models`, so the build left both out and
   said so by name; the blocks a game that states it reads are proven by the unit test alone.
-- **AI links** (`gz-scene`'s, `gz-export-level`'s and `gz-ui-viewport`'s tests, `test_scene_tools` I,
+- **AI links** (`gz-scene`'s, `gz-scene-sense`'s, `gz-export-level`'s and `gz-ui-viewport`'s tests, `test_scene_tools` I,
   `test_level_commands` E): two places written into `links.lua`, placed with both ends on the ground, an end
   picked, moved and undone by itself, the audit's `S236` and `S237`, `[link:]` with the game's keys on both kinds
   of level, left out by name for a game that does not state `level-links`. What a creature does with one is the
@@ -314,7 +314,7 @@ What the suites hold, beyond what their names say:
 ## 2. Not proven by a run
 
 - **The game library and a scene over a level** (`docs/GAME_LIBRARY.md`) are proven by unit tests (`gz-scene`'s
-  `base.rs`, `facts.rs`, the audit's; `gz-pix`'s `raster.rs`; `gz-export-level`'s `things.rs`; `gz-fmt-mesh`'s
+  `base.rs`, `gz-objlib`'s `facts.rs`, the audit's; `gz-pix`'s `raster.rs`; `gz-export-level`'s `things.rs`; `gz-fmt-mesh`'s
   compiled model), by a run over the real game (the first reading of 62 thousand files in about 19 s, 33 levels
   with passports) and by one module (`agro_base`: a base in Agroprom's east wing, 67 objects of its own over
   `l03_agroprom`, an audit with no finding, built and started in the game with its 9 characters, 12 spawn points
@@ -779,7 +779,7 @@ What the suites hold, beyond what their names say:
   (`.ltxp`); a typed place for them would need the game to resolve a trader's price sections when its config is
   read, which the patch machinery does not do today.
 - Every pick list of items (a kit, a stock, a recipe, the mode's start kit) offers the module's own items after the
-  game's (the roster's new items, `gz-ui-world`'s `lists.rs`), and so does the Items tab's chooser where a key or a
+  game's (the roster's new items, `gz-ui-forms`' `lists.rs`), and so does the Items tab's chooser where a key or a
   base names an item; New Item and Change a Game Item list the game's.
 
 ### The updater

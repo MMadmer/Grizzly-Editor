@@ -8,11 +8,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glam::{Mat4, Vec3};
+use gz_objlib::library::Library;
 use gz_render::{
     Aabb, Assets, EditorMaterial, Instance, InstanceFlags, MaterialDesc, MeshData, MeshHandle, MeshVertex,
     SubMesh, TextureData, VOXEL_PATCH, VoxelLook, VoxelPatch, VoxelSurface,
 };
-use gz_scene::library::Library;
 use gz_scene::{ObjClass, ObjId, SceneState};
 use gz_task::Executors;
 use gz_voxel::{Material, UNIT, VoxelBox, VoxelDesc, VoxelField, VoxelMesh, VoxelStream};

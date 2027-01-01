@@ -85,7 +85,7 @@ fn way_json(s: &SceneState, o: &Object, w: &WayData) -> Value {
             json!({
                 "name": p.name.as_str(),
                 "selected": p.selected,
-                "position": crate::cmd::v3(p.position),
+                "position": crate::answer::v3(p.position),
                 "links": links,
             })
         })

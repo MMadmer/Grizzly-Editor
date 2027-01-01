@@ -523,7 +523,7 @@ pub fn object_box(o: &Object, lib: Lookup<'_>) -> Option<Aabb> {
 
 /// A shared library lookup over a cache.
 pub fn lookup(
-    lib: Arc<gz_scene::library::Library>,
-) -> impl Fn(&str) -> Option<Arc<gz_scene::library::LibraryObject>> + Sync {
+    lib: Arc<gz_objlib::library::Library>,
+) -> impl Fn(&str) -> Option<Arc<gz_objlib::library::LibraryObject>> + Sync {
     move |n: &str| lib.cached(n)
 }

@@ -1220,7 +1220,7 @@ impl MixDoc {
         let split = gz_ui::splitter::splitter(ui, "mix.list", true, LIST_MIN, STRIPS_MIN, LIST_W);
         let left = Rect::from_min_max(full.min, pos2((full.min.x + split.size).min(full.max.x), full.max.y));
         let right = Rect::from_min_max(pos2((left.max.x + gap).min(full.max.x), full.min.y), full.max);
-        crate::library::pane(ui, left, "mix.states", false, true, |ui| self.list(ui, &l, &m));
+        crate::local::pane(ui, left, "mix.states", false, true, |ui| self.list(ui, &l, &m));
         let strips = UiBuilder::new().id_salt("mix.strips").max_rect(right.shrink(8.0));
         let mut child = ui.new_child(strips.layout(Layout::top_down(Align::Min)));
         ScrollArea::vertical().id_salt("gz-ui-previews.mix_scroll").auto_shrink([false, false]).show(

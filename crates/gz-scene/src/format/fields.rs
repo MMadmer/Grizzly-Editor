@@ -1354,7 +1354,7 @@ static SHAPE: &[Field<Object>] = &[
 const SHAPE_USAGES: &[(&str, u32)] = &[
     ("common", SHAPE_COMMON as u32),
     ("level_bound", SHAPE_LEVEL_BOUND as u32),
-    ("ai_map_bounds", crate::bulk::ground::SHAPE_AI_MAP_BOUNDS as u32),
+    ("ai_map_bounds", crate::objects::SHAPE_AI_MAP_BOUNDS as u32),
     ("trodden_snow", SHAPE_TRODDEN_SNOW as u32),
 ];
 

@@ -13,8 +13,8 @@ use gz_fmt_object::{
 };
 use gz_fmt_tex::{Image, TextureParams};
 use gz_luadata::Seg;
+use gz_objlib::library::LibraryObject;
 use gz_project::asset_kind::MediaKind;
-use gz_scene::library::LibraryObject;
 
 use crate::files::{self, FNV0, fnv};
 use crate::kind;

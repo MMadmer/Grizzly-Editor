@@ -30,16 +30,15 @@ use gz_ui::{
     Tx, icon_button, metrics, palette, segmented, tr,
 };
 use gz_ui::{Col, ItemRows};
+use gz_ui_forms::call::{self, args, s};
+use gz_ui_forms::lists::{Lists, ListsView};
+use gz_ui_forms::local::{drawer_height, local_cell, local_number_text, local_problems_drawer};
+use gz_ui_forms::picker::{item_picker, row_combo};
 use gz_world::{
     GameWorld, KitItem, MAX_PLAYER_CHOICES, RULES, SceneStarts, Start, StartKit, World, WorldService,
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
-
-use crate::call::{self, args, s};
-use crate::lists::{Lists, ListsView};
-use crate::local::{drawer_height, local_cell, local_number_text, local_problems_drawer};
-use crate::picker::{item_picker, row_combo};
 
 /// The tab's id and kind.
 pub const TAB: &str = "world_rules";
@@ -49,7 +48,7 @@ pub const SAVED: &str = "Saved to mod.ltx as you edit";
 const MORE: &str = "world.more";
 /// The three states of a rule, as its segmented control names them.
 const RULE_STATES: [&str; 3] = ["Remove", "Keep", "Player Decides"];
-const HOST: &str = crate::characters::HOST;
+const HOST: &str = "###doc.host";
 const COLUMN_W: f32 = 900.0;
 const TABLE_ROW: f32 = 26.0;
 

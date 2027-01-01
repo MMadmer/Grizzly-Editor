@@ -2,11 +2,34 @@
 //! (docs/UI_DESIGN.md, section 4).
 
 use egui::{
-    Align2, Context, CornerRadius, EventFilter, Id, Key, Modifiers, Painter, Rect, Sense, Stroke, StrokeKind,
-    Ui, Vec2, WidgetInfo, pos2,
+    Align, Align2, Context, CornerRadius, EventFilter, Id, Key, Layout, Modifiers, Painter, Rect, ScrollArea,
+    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
 };
 use gz_ui::text::{self, Clip};
 use gz_ui::{Font, TipExt, Tx, audit, metrics, palette};
+
+/// A pane: its padding, its fill, and a vertical scroll when `scroll`.
+pub fn pane<R>(
+    ui: &mut Ui,
+    rect: Rect,
+    salt: &str,
+    canvas: bool,
+    scroll: bool,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    if canvas {
+        let p = palette(ui.ctx());
+        ui.painter().rect_filled(rect, CornerRadius::ZERO, p.canvas);
+    }
+    let mut child = ui.new_child(
+        UiBuilder::new().id_salt(salt).max_rect(rect.shrink(8.0)).layout(Layout::top_down(Align::Min)),
+    );
+    if scroll {
+        ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]).show(&mut child, add).inner
+    } else {
+        add(&mut child)
+    }
+}
 
 /// A preview's title (Title type, ellipsized) and its facts under it (Small, muted).
 pub fn local_heading(ui: &mut Ui, title: Tx<'_>, title_clip: Clip, facts: &[(Tx<'_>, Clip)]) {

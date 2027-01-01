@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gz_base::{Finding, Findings};
 use gz_fmt_tex::{BumpMode, TextureFlags, TextureParams};
+use gz_objlib::library::Library;
 
 use crate::class::ObjClass;
-use crate::library::Library;
 use crate::math::{Aabb, Vec3};
 use crate::model::{ObjData, SceneState};
 use crate::objects::{self, LT_POINT, LT_SPOT, light_flags};

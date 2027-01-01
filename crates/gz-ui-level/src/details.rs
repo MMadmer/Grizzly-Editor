@@ -76,7 +76,7 @@ pub struct Prepared {
 #[must_use]
 pub fn rows(
     state: &SceneState,
-    lib: &gz_scene::library::Library,
+    lib: &gz_objlib::library::Library,
     target: usize,
     ctx: &PropContext,
     radio: &RadioCx,
@@ -240,7 +240,7 @@ pub fn reset_text(row: &Row, default: &str) -> Option<String> {
 #[must_use]
 pub fn prepare(
     state: &SceneState,
-    lib: &gz_scene::library::Library,
+    lib: &gz_objlib::library::Library,
     target: usize,
     filter: &str,
     ctx: &PropContext,

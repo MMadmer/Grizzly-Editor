@@ -8,6 +8,7 @@ use std::sync::Arc;
 use gz_base::Origin;
 use gz_editor::{CmdError, Editor, JobError, JsonSchema, ProjectSession, Registry, Reply, Spec, Value, json};
 use gz_game::GameLink;
+use gz_play::process::{self, Ended};
 use gz_project::DeleteContext;
 use gz_scene::SceneService;
 use gz_task::JobCtx;
@@ -15,7 +16,6 @@ use serde::Deserialize;
 
 use crate::compile;
 use crate::pipeline::{self, Request, write_guard};
-use crate::process::{self, Ended};
 use crate::service::{self, LevelBuild, Running};
 use crate::steps::{Options, Quality, Step};
 
@@ -691,13 +691,13 @@ async fn play(ed: Arc<Editor>, p: PlayParams, _o: Origin) -> Reply {
             // stages them as one of its own
             let layers = session.root.join("levels").join(&level);
             let l1 = layers.clone();
-            let with_layers = ed.exec.io(move || crate::play::has_module_layers(&l1)).await;
-            let module = with_layers.then(|| crate::play::PLAY_PIECES_MODULE.to_owned());
+            let with_layers = ed.exec.io(move || gz_play::play::has_module_layers(&l1)).await;
+            let module = with_layers.then(|| gz_play::play::PLAY_PIECES_MODULE.to_owned());
             let root = prepare_root(&ed, &place, Some((level.clone(), dir.clone(), spawn)), module).await?;
             if with_layers {
                 let (r2, l2) = (root.root.clone(), level.clone());
                 ed.exec
-                    .io(move || crate::play::stage_pieces(&r2, &l2, &layers))
+                    .io(move || gz_play::play::stage_pieces(&r2, &l2, &layers))
                     .await
                     .map_err(|e| CmdError::new("refused", e))?;
             }
@@ -706,7 +706,7 @@ async fn play(ed: Arc<Editor>, p: PlayParams, _o: Origin) -> Reply {
             let models = gz_media::GameModels::reader(&ed, &project);
             let (_, unbaked) = ed
                 .exec
-                .io(move || crate::play::stage_media(&r3, &project, &models))
+                .io(move || gz_play::play::stage_media(&r3, &project, &models))
                 .await
                 .map_err(|e| CmdError::new("refused", e))?;
             for why in unbaked {
@@ -777,7 +777,7 @@ async fn play_place(
         // an editor with a home of its own (-home, GRIZZLY_HOME) plays under it
         None => {
             let home = (editor.paths.home != editor.paths.root).then_some(editor.paths.home.as_path());
-            crate::play_root::default_root(&session.root, home)
+            gz_play::play_root::default_root(&session.root, home)
         }
     };
     let game = PathBuf::from(linked_game(editor)?);
@@ -786,8 +786,8 @@ async fn play_place(
     editor
         .exec
         .io(move || {
-            crate::play::ready_engine(&g, &crate::play::LINKED_GAME)?;
-            crate::play_root::check_root(&cx, &r)
+            gz_play::play::ready_engine(&g, &gz_play::play::LINKED_GAME)?;
+            gz_play::play_root::check_root(&cx, &r)
         })
         .await
         .map_err(|e| CmdError::new("refused", e))?;
@@ -818,7 +818,7 @@ async fn prepare_root(
     place: &PlayPlace,
     level: Option<(String, PathBuf, PathBuf)>,
     module: Option<String>,
-) -> Result<crate::play::PlayRoot, CmdError> {
+) -> Result<gz_play::play::PlayRoot, CmdError> {
     let archived = longest_game_path(editor).await;
     let (root, guard, context, game) =
         (place.root.clone(), place.guard.clone(), place.context.clone(), place.game.clone());
@@ -826,7 +826,7 @@ async fn prepare_root(
         .exec
         .io(move || {
             guard.check(&root).map_err(|e| e.to_string())?;
-            let r = crate::play::prepare(&crate::play::PlayInput {
+            let r = gz_play::play::prepare(&gz_play::play::PlayInput {
                 game: &game,
                 root: &root,
                 context: &context,
@@ -835,7 +835,7 @@ async fn prepare_root(
                 module: module.as_deref(),
             })?;
             if let Some((l, d, spawn)) = &level {
-                crate::play::stage_level(&r.root, l, d, spawn)?;
+                gz_play::play::stage_level(&r.root, l, d, spawn)?;
             }
             Ok::<_, String>(r)
         })
@@ -848,7 +848,7 @@ async fn prepare_root(
 fn start_game(
     editor: &Arc<Editor>,
     session: &Arc<ProjectSession>,
-    root: &crate::play::PlayRoot,
+    root: &gz_play::play::PlayRoot,
     params: &str,
 ) -> Reply {
     let mut args = root.fsltx_args();
@@ -892,7 +892,7 @@ fn start_game(
 }
 
 /// What a Play that starts nothing (`dry_run`) answers: the root and the command line it would run.
-fn dry_answer(root: &crate::play::PlayRoot, params: &str) -> Value {
+fn dry_answer(root: &gz_play::play::PlayRoot, params: &str) -> Value {
     let mut args = root.fsltx_args();
     args.extend(process::arguments(params));
     let line = process::command_line(&root.exe, &args);
@@ -923,7 +923,7 @@ async fn play_module(
     let m = manifest.snapshot().manifest().cloned().ok_or_else(|| {
         CmdError::new("refused", "The project has no mod.ltx: Play builds the module from it.")
     })?;
-    let mode = crate::module_play::new_game_mode(
+    let mode = gz_play::module_play::new_game_mode(
         &m.target,
         &m.mode,
         m.provides_modes.first().map(|p| p.id.as_str()),
@@ -1051,9 +1051,9 @@ async fn play_module(
                         svc2.prefetch_library(&e2, &snap).await;
                         let (lib, camera, lv2) = (svc2.library.clone(), gz_editor::ViewCamera::of(&e2).get(), lv.clone());
                         let (start, how) =
-                            e2.exec.cpu(move || crate::module_play::camera_start(&snap, &lib, camera.as_ref(), &lv2)).await;
+                            e2.exec.cpu(move || gz_play::module_play::camera_start(&snap, &lib, camera.as_ref(), &lv2)).await;
                         let (r2, id2, st2) = (root.root.clone(), id.clone(), start.clone());
-                        let dropped = e2.exec.io(move || crate::play::place_start(&r2, &id2, &st2)).await.map_err(JobError::new)?;
+                        let dropped = e2.exec.io(move || gz_play::play::place_start(&r2, &id2, &st2)).await.map_err(JobError::new)?;
                         json!({ "placed": true, "source": how, "position": start.position, "direction": start.direction, "replaced": dropped })
                     } else {
                         json!({ "placed": false, "source": "scene" })
@@ -1063,7 +1063,7 @@ async fn play_module(
             };
             let (r3, game, m3) = (root.root.clone(), pl.game.clone(), mode2.clone());
             e2.exec
-                .io(move || crate::play::write_game_options(&r3, &game, m3.as_deref()))
+                .io(move || gz_play::play::write_game_options(&r3, &game, m3.as_deref()))
                 .await
                 .map_err(JobError::new)?;
             Ok(json!({
@@ -1077,7 +1077,7 @@ async fn play_module(
         })
         .map_err(|b| CmdError::busy(format!("{} is still running", b.title)).with_data(json!({ "job": b.id.0 })))?;
     let built = answer_job(ed, job, None).await?;
-    let root = crate::play::PlayRoot {
+    let root = gz_play::play::PlayRoot {
         root: place.root.clone(),
         exe: PathBuf::from(built["exe"].as_str().unwrap_or_default().replace('/', "\\")),
         path_limit: 0,
@@ -1087,7 +1087,7 @@ async fn play_module(
         linked: 0,
         copied: 0,
     };
-    let params = format!("{} {}", crate::module_play::PARAMS, place.params);
+    let params = format!("{} {}", gz_play::module_play::PARAMS, place.params);
     let mut out = if p.dry_run {
         dry_answer(&root, params.trim_end())
     } else {
@@ -1107,7 +1107,7 @@ async fn play_module(
 }
 
 /// `action=root`'s answer: the root, what it was, the installed engine it runs.
-fn root_answer(r: &crate::play::PlayRoot) -> Value {
+fn root_answer(r: &gz_play::play::PlayRoot) -> Value {
     json!({
         "root": r.root.display().to_string().replace('\\', "/"),
         "was": r.was,

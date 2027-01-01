@@ -1,6 +1,6 @@
 [package]
 name = "gz-ui-world"
-description = "The Characters, Items and World Rules tabs, their pickers and the one item picker."
+description = "The World Rules tab: what the mode keeps of the original game, its Player Start, starting kit and transitions."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,26 +14,15 @@ workspace = true
 gz-base.workspace = true
 gz-editor.workspace = true
 gz-project.workspace = true
-gz-vfs.workspace = true
 gz-game.workspace = true
 gz-mod.workspace = true
-gz-nq.workspace = true
-gz-luadata.workspace = true
-gz-characters.workspace = true
 gz-world.workspace = true
-gz-fmt-tex.workspace = true
-gz-fmt-sound.workspace = true
-gz-items.workspace = true
-gz-ltx.workspace = true
-gz-media.workspace = true
-gz-ui-level = { path = "../gz-ui-level" }
+gz-ui-forms = { path = "../gz-ui-forms" }
 gz-ui.workspace = true
 gz-app.workspace = true
 gz-ui-mod = { path = "../gz-ui-mod" }
-gz-ui-previews = { path = "../gz-ui-previews" }
 egui.workspace = true
 parking_lot.workspace = true
 rustc-hash.workspace = true
-serde_json.workspace = true
 serde.workspace = true
 schemars.workspace = true

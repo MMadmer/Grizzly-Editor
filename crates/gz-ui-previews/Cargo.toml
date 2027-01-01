@@ -13,10 +13,7 @@ workspace = true
 [dependencies]
 gz-base.workspace = true
 gz-task.workspace = true
-gz-log.workspace = true
 gz-win.workspace = true
-gz-store.workspace = true
-gz-query.workspace = true
 gz-editor.workspace = true
 gz-project.workspace = true
 gz-game.workspace = true
@@ -25,11 +22,9 @@ gz-chunk.workspace = true
 gz-fmt-ogf.workspace = true
 gz-fmt-object.workspace = true
 gz-fmt-tex.workspace = true
-gz-fmt-xr.workspace = true
 gz-fmt-sound.workspace = true
 gz-render.workspace = true
 gz-pix.workspace = true
-gz-scene.workspace = true
 gz-media.workspace = true
 gz-asset.workspace = true
 gz-luadata.workspace = true
@@ -39,8 +34,6 @@ egui.workspace = true
 egui-wgpu.workspace = true
 wgpu.workspace = true
 glam.workspace = true
-imbl.workspace = true
-rayon.workspace = true
 parking_lot.workspace = true
 rustc-hash.workspace = true
 serde_json.workspace = true
@@ -49,9 +42,5 @@ serde.workspace = true
 tokio.workspace = true
 crossbeam-channel.workspace = true
 base64.workspace = true
-png.workspace = true
-# the Sound Library's playback, on an audio thread of its own
+# the sounds' playback, on an audio thread of its own
 cpal.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true

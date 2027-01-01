@@ -7,7 +7,7 @@ use gz_base::{Finding, Findings};
 use gz_fmt_level::{Aabb, VisualsWriter, XcForm, XcTri, append_cuts, unique_visual_name};
 use gz_fmt_object::Object as EditObject;
 use gz_fmt_ogf::{ExportOptions, export_static};
-use gz_scene::library::LibraryObject;
+use gz_objlib::library::LibraryObject;
 use gz_scene::objects::terrain;
 use gz_scene::{ObjClass, ObjData, Object, SceneState};
 use rayon::prelude::*;

@@ -9,16 +9,14 @@ use std::sync::Arc;
 
 use gz_editor::Editor;
 use gz_game::GameLink;
-use gz_voxel::{Edit, Missing, Spec, Voxels, World};
+use gz_objlib::library::{GROUND_REFERENCE, Library};
+use gz_voxel::{Edit, Missing, Spec, Voxels};
 use parking_lot::Mutex;
 
 use crate::class::ObjClass;
-use crate::library::Library;
 use crate::math::{Aabb, Vec3};
 use crate::model::{ObjData, Object, SceneState};
 
-/// The library reference the ground's box is asked under ([`Library::box_of`]).
-pub const REFERENCE: &str = "@voxels";
 /// The size and the palette a terrain placed by hand starts with.
 pub const START_MATERIALS: [[&str; 5]; 3] = [
     ["grass", "grnd\\grnd_dry_gr", "materials\\grass", "dirt", "rock"],
@@ -77,16 +75,10 @@ pub fn refused(state: &SceneState) -> Option<&'static str> {
 /// The ground's box while the library has it, else the box it may fill.
 #[must_use]
 pub fn world_box(o: &Object, spec: &Spec, local_ref: &dyn Fn(&str) -> Option<Aabb>) -> Aabb {
-    local_ref(REFERENCE).unwrap_or_else(|| {
+    local_ref(GROUND_REFERENCE).unwrap_or_else(|| {
         let (lo, hi) = spec.room(o.position());
         Aabb::new(lo, hi)
     })
-}
-
-/// The ground of a world as a box of the scene's.
-#[must_use]
-pub fn bounds(w: &World) -> Aabb {
-    Aabb::new(Vec3::from(w.bounds.lo), Vec3::from(w.bounds.hi))
 }
 
 /// The triangle of a hit, corners in the order its front is seen.

@@ -298,7 +298,7 @@ async fn info(ed: &Arc<Editor>, svc: &Arc<SceneService>, p: &VoxelsParams) -> Re
         m.insert(
             "ground".into(),
             json!({
-                "box": crate::facts::box_json(&voxels::bounds(&w)),
+                "box": gz_objlib::facts::box_json(&gz_objlib::library::ground_box(&w)),
                 "columns": w.field.desc().size,
                 "blocks": s.bricks,
                 "bytes": s.bytes,

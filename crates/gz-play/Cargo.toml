@@ -1,0 +1,30 @@
+[package]
+name = "gz-play"
+description = "Running the linked game from the editor: Play's game root, what is staged in it, the game as a process."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gz-base.workspace = true
+gz-task.workspace = true
+gz-editor.workspace = true
+gz-objlib.workspace = true
+gz-scene.workspace = true
+gz-game.workspace = true
+gz-build.workspace = true
+gz-project.workspace = true
+gz-win.workspace = true
+gz-export-level.workspace = true
+gz-mod.workspace = true
+gz-media.workspace = true
+glam.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

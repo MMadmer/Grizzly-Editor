@@ -130,6 +130,7 @@ return {
   { "and {n} more {n:warning|warnings}", "и ещё {n} {n:предупреждение|предупреждения|предупреждений}" },
 
   -- words many surfaces share (added from the areas' work)
+  { "Pick from the list", "Выбрать из списка" },
   { "Copy", "Копировать" },
   { "Create", "Создать" },
   { "Change", "Изменить" },

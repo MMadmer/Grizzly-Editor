@@ -487,7 +487,7 @@ impl GameModels {
 /// The provider of a project's model assets for the scene's library: a reference ending in
 /// `.meshasset` is a project path, made into its model when it is first asked for.
 #[must_use]
-pub fn provider(root: PathBuf, game: resolve::GameModel) -> gz_scene::library::Provider {
+pub fn provider(root: PathBuf, game: resolve::GameModel) -> gz_objlib::library::Provider {
     Arc::new(move |key: &str| {
         if !key.ends_with(MediaKind::Model.extension()) {
             return None;

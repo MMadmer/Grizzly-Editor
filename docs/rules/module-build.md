@@ -162,14 +162,14 @@
   copy nobody goes back for. One choke point, the content operations of `gz-project`'s `ops.rs`, and it
   refuses the project root. Say so in the wording: "deleted for good", never
   "restorable".
-- **Play starts the installed game where it is** (`gz-levelbuild`'s `play.rs`): `<game>\xrEngine.exe -fsltx
+- **Play starts the installed game where it is** (`gz-play`'s `play.rs`): `<game>\xrEngine.exe -fsltx
   <root>\fsgame.ltx`, the root holding the marker, the fs config, the staged gamedata (a mirror of the
   game's: hard links where the volume allows, copies otherwise), an app data and `modules\` (the module a stock
   level's Play installed, named in the marker by a `module = ` line) - no program.
   A linked game that does not state the ability (`fsltx-in-place`, in the version resources of the
   engine and of its libraries) is refused before anything is built, naming the program: Play never copies a
   program to run it. `test_play_game` lists the installed game before and after and wants it equal.
-- **Play clears only a root it made** (`gz-levelbuild`'s `play_root.rs`): the checks of a project's deletion stand
+- **Play clears only a root it made** (`gz-play`'s `play_root.rs`): the checks of a project's deletion stand
   in front of every Play root - never a project, the editor, a game, a user folder, a drive or a link, judged as
   written and where the path really is; only a missing or empty folder becomes a root and gets Play's marker
   (`play_root.txt`) first, with every entry's name written into it before the entry; Play removes from a root only

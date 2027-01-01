@@ -139,6 +139,7 @@ mod tests {
             gz_ui_app::RU,
             gz_ui_content::RU,
             include_str!("../../gz-ui-previews/src/ru.lua"),
+            include_str!("../../gz-ui-library/src/ru.lua"),
             include_str!("../../gz-ui-mod/src/ru.lua"),
             include_str!("../../gz-ui-release/src/ru.lua"),
             gz_ui_viewport::actions::RU,

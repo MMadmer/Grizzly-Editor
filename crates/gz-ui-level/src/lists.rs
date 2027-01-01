@@ -430,7 +430,7 @@ async fn read(editor: &Arc<Editor>, key: &ListKey) -> Vec<String> {
         },
         ListKey::Groups => {
             let root = gz_project::library_root(editor).join("rawdata").join("groups");
-            editor.exec.io(move || gz_scene::library::list_groups(&root)).await
+            editor.exec.io(move || gz_objlib::library::list_groups(&root)).await
         }
         ListKey::BaseScenes => {
             let root = gz_project::library_root(editor);

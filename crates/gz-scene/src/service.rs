@@ -9,18 +9,18 @@ use std::time::Duration;
 
 use gz_base::{Origin, Problem, RelPath, Rev, SmolStr};
 use gz_editor::{CmdError, DirtyDoc, DirtySource, Editor, JobError, ProjectSession};
+use gz_objlib::library::Library;
 use gz_project::Filter;
 use gz_query::Derived;
+use gz_recovery::{Recovery, Snapshot};
 use gz_store::{Store, StoreOptions};
 use parking_lot::Mutex;
 
 use crate::apply::{ReplaceKind, SceneCmd};
 use crate::format::{self, SceneFiles, Texts};
-use crate::library::Library;
 use crate::model::{ObjData, SceneState};
 use crate::objects::radio::{RadioCx, Radios};
 use crate::pick::ScenePick;
-use crate::recovery::{Recovery, Snapshot};
 use crate::sdk;
 
 /// What `scene.info` answers about the last load.
@@ -161,12 +161,12 @@ impl SceneService {
             editor_root.join("rawdata").join("objects"),
         ]));
         // the models that are no files of the library: every crate that makes some adds them
-        crate::library::ProviderMakers::of(editor).provide(editor, &root, &library);
+        gz_objlib::library::ProviderMakers::of(editor).provide(editor, &root, &library);
         let svc = session.services.get_or_init(|| SceneService {
             store: Store::spawn("scene", SceneState::default(), &editor.exec, StoreOptions::default()),
             library,
             terrains: Arc::default(),
-            recovery: Arc::new(Recovery::new()),
+            recovery: Arc::new(Recovery::new(format::EXT)),
             pick: Derived::new(editor.exec.clone()),
             load: Mutex::new(LoadStatus::default()),
             view: Mutex::new(InspectorView::default()),
@@ -453,7 +453,7 @@ pub fn library_reference(path: &RelPath) -> Option<String> {
     }
     let rest = &p[head.len()..];
     let ext = rest.rsplit_once('.').map(|(_, e)| e)?;
-    ext.eq_ignore_ascii_case("object").then(|| crate::library::normalize(rest))
+    ext.eq_ignore_ascii_case("object").then(|| gz_objlib::library::normalize(rest))
 }
 
 /// The library hears the project's watcher: a library object changed on the disk is read again
@@ -461,9 +461,9 @@ pub fn library_reference(path: &RelPath) -> Option<String> {
 /// A surface's use as the compiler shaders tell it: `flags` by shader name, lower case.
 /// A helper object or the occluder material is neither drawn nor solid whatever its shader
 /// says; a shader the list lacks is taken for one that does both.
-pub fn use_rule(flags: rustc_hash::FxHashMap<String, u32>) -> crate::library::UseRule {
-    use crate::library::{SurfaceUse, default_use};
+pub fn use_rule(flags: rustc_hash::FxHashMap<String, u32>) -> gz_objlib::library::UseRule {
     use gz_fmt_xr::ShaderXrlc;
+    use gz_objlib::library::{SurfaceUse, default_use};
     Arc::new(move |object, surface| {
         let base = default_use(object, surface);
         if base == SurfaceUse::NEITHER {

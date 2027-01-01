@@ -1,0 +1,24 @@
+[package]
+name = "gz-objlib"
+description = "The object library: models by their reference name, read on demand, parsed once and shared, and what can be measured of one."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gz-base.workspace = true
+gz-editor.workspace = true
+gz-project.workspace = true
+gz-fmt-object.workspace = true
+gz-fmt-level.workspace = true
+gz-voxel.workspace = true
+glam.workspace = true
+parking_lot.workspace = true
+rayon.workspace = true
+rustc-hash.workspace = true
+serde_json.workspace = true

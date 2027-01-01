@@ -11,7 +11,7 @@ use gz_build::BuildChecks;
 use gz_editor::fsx::WriteGuard;
 use gz_editor::{CmdError, Editor, ProjectSession, Reply, Value, json};
 use gz_game::GameLink;
-use gz_scene::library::{Library, LibraryObject};
+use gz_objlib::library::{Library, LibraryObject};
 use gz_scene::{Object, SceneService, SceneState};
 use gz_store::Snap;
 
@@ -304,7 +304,7 @@ async fn run_spawn(
 }
 
 /// The open scene's library, which the decor models' models are read through.
-fn library_of(c: &Ctx) -> Option<Arc<gz_scene::library::Library>> {
+fn library_of(c: &Ctx) -> Option<Arc<gz_objlib::library::Library>> {
     c.session.services.get::<gz_scene::SceneService>().map(|svc| svc.library.clone())
 }
 

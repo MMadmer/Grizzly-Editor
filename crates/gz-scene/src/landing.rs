@@ -1,8 +1,9 @@
 //! The drop to ground (the End key): where objects land, computed from a
 //! snapshot and applied as one transform command.
 
+use gz_objlib::library::Library;
+
 use crate::class::ObjClass;
-use crate::library::Library;
 use crate::math::{Aabb, EPS_L, EPS_S, Mat4, Vec3, clip_triangle_xz, normal_align, rotation_matrix};
 use crate::model::{ObjId, SceneState};
 use crate::objects;

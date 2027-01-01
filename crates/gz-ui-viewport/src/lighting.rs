@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use glam::Vec3;
 use gz_ltx::{Ltx, LtxDoc};
+use gz_objlib::library::Library;
 use gz_render::{Environment, Frustum, Light, LightKind, RoofMap};
-use gz_scene::library::Library;
 use gz_scene::objects::{LT_POINT, light_flags};
 use gz_scene::{ObjClass, ObjData, SceneState};
 use rayon::prelude::*;
@@ -416,7 +416,7 @@ pub fn bake_roof(state: &SceneState, lib: &Library, eye: Vec3, revision: u64) ->
     let (x1, z1) = (origin[0] + cells as f32 * cell, origin[1] + cells as f32 * cell);
     struct Candidate {
         object: Arc<gz_scene::Object>,
-        lib: Arc<gz_scene::library::LibraryObject>,
+        lib: Arc<gz_objlib::library::LibraryObject>,
         min: Vec3,
         max: Vec3,
     }

@@ -24,11 +24,11 @@ use std::sync::Arc;
 
 use gz_base::{Origin, SmolStr};
 use gz_editor::{CmdError, Editor, JobCtx, JobError};
+use gz_objlib::library::Library;
 use gz_store::Apply;
 
 use crate::apply::{SceneCmd, SceneReply, SelectMode};
 use crate::class::ObjClass;
-use crate::library::Library;
 use crate::math::Vec3;
 use crate::model::{ObjData, ObjId, Object, SceneState};
 use crate::objects::{SHAPE_LEVEL_BOUND, points};

@@ -2,8 +2,8 @@
 //! (`docs/GAME_LIBRARY.md`, 3.1).
 
 use gz_fmt_ogf::{MT, Skeleton, Visual};
-use gz_scene::facts::{self, Limits, ModelFacts, mm, v3};
-use gz_scene::library::{LibraryObject, SurfaceUse};
+use gz_objlib::facts::{self, Limits, ModelFacts, mm, v3};
+use gz_objlib::library::{LibraryObject, SurfaceUse};
 use serde_json::{Map, Value, json};
 
 /// The version of what a model's card states.

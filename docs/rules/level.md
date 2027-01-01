@@ -1,6 +1,6 @@
 # Levels: text, terrain, the Level tab
 
-## Level design by text (gz-scene's `sense`, `docs/LEVEL_DESIGN.md`)
+## Level design by text (`gz-scene-sense`, `docs/LEVEL_DESIGN.md`)
 
 - **Whoever writes a scene as text cannot see it; the editor answers what it is like.** `scene.query` answers the
   geometry in numbers (`ground` under points with the normal, the object and its surface; `heights` over an area;

@@ -2,10 +2,10 @@
 //! detaching a shape's parts into shapes of their own, and the level bound.
 
 use gz_editor::{CmdError, json};
+use gz_objlib::library::Library;
 
 use super::{Batch, NameRule, ObjToolState, Outcome, selected_of};
 use crate::class::ObjClass;
-use crate::library::Library;
 use crate::math::{Aabb, Mat4, Transform, Vec3};
 use crate::model::{ObjData, ObjId, Object, SceneState};
 use crate::objects::{CF_SPHERE, SHAPE_LEVEL_BOUND, ShapeData, ShapeDef};

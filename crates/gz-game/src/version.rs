@@ -40,7 +40,7 @@ pub fn exe_version(exe: &[u8]) -> Option<String> {
 /// game build says its engine can do, space-separated. The engine carries it. Dead Air Refined
 /// before 1.7.0 was an engine of several files, and every library that implements a word
 /// (`xrEngine.dll`, `xrCore.dll`, `xrGame.dll`) carries it too: a word holds only when the engine
-/// and each of these that lies beside it state it (`gz-levelbuild`'s `play::ability_of`), so a
+/// and each of these that lies beside it state it (`gz-play`'s `play::ability_of`), so a
 /// library of an older build makes a mixed installation one that cannot. Dead Air Refined's words
 /// are written down in its `ProductVersion.h`:
 /// `fsltx-in-place` (on another fs config it writes nothing into its own folder and takes the

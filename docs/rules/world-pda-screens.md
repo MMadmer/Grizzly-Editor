@@ -27,7 +27,7 @@
   at once; `world.set start_kit= start_money= start_perks= start_kit_remove=`. The game
   half (`xms_world.script`) makes a NEW game's inventory exactly the kit on the first
   update, before the first quest; the PDA and the bolt always stay. Its item picker is
-  the Characters tab's (`gz-ui-world`'s `picker.rs`), never a second one.
+  the Characters tab's (`gz-ui-forms`' `picker.rs`), never a second one.
 - **Way paths ship as `[path:<name>]`** (points, flags, point names, links) and the
   engine registers them as patrol paths when the level loads. A name the game already
   uses is left out at the bake with a warning - a module path never replaces the game's.

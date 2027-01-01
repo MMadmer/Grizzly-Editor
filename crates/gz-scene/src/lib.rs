@@ -39,26 +39,28 @@
 //! folds a selection into one list; [`props::parse`] reads a value given as text and
 //! [`props::set_object`] applies it.
 //!
-//! # Picking ([`pick`]), the library ([`library`]), recovery ([`recovery`])
+//! # Picking ([`pick`]), the library (`gz-objlib`), recovery (`gz-recovery`)
 //!
 //! [`pick::ScenePick`] is a top-level tree over the objects' world boxes for one snapshot;
 //! rays take their candidates from it and test each library object's own `Bvh` in object space.
-//! [`library::Library`] loads `.object` files on demand and caches them. Recovery snapshots are
-//! the scene in its own format, now and then, in `backup\recovery`.
+//! [`gz_objlib::library::Library`] loads `.object` files on demand and caches them. Recovery
+//! snapshots ([`SceneService::recovery`]) are the scene in its own format, now and then.
 //!
 //! # Registration
 //!
 //! [`register`] adds the `scene` area: `scene.open`, `scene.new`, `scene.save`, `scene.info`,
 //! `scene.objects`, `scene.get`, `scene.set`, `scene.choices`, `scene.life`, `scene.place`, `scene.select`,
 //! `scene.delete`, `scene.duplicate`, `scene.copy`, `scene.paste`, `scene.group`,
-//! `scene.ungroup`, `scene.align`, `scene.query`, `scene.mode`, `scene.attach`, `scene.motion`,
-//! `scene.way`, `scene.shape`, `scene.recover`, `scene.convert` (and, from the painted layers'
-//! and the zones' modules, theirs); [`install`] the library's lists, the project's hooks and the
+//! `scene.ungroup`, `scene.align`, `scene.mode`, `scene.attach`, `scene.motion`,
+//! `scene.way`, `scene.shape`, `scene.recover`, `scene.convert` (and, from the zones'
+//! module, theirs; the painted layers' commands are `gz-scene-layers`, `scene.query` and
+//! `scene.audit` are `gz-scene-sense`); [`install`] the library's lists, the project's hooks and the
 //! `scene` and `group` asset kinds. A command that needs the scene when none is up loads the
 //! project's scene first ([`need_scene`]).
 
 #![forbid(unsafe_code)]
 
+pub mod answer;
 pub mod apply;
 pub mod base;
 pub mod bulk;
@@ -67,12 +69,10 @@ mod cmd;
 pub mod cmd_edit;
 pub mod debug;
 pub mod edit;
-pub mod facts;
 pub mod format;
 pub mod game;
 mod kind;
 pub mod landing;
-pub mod library;
 pub mod life;
 pub mod math;
 pub mod model;
@@ -82,13 +82,13 @@ pub mod objmotion;
 pub mod objtools;
 pub mod pick;
 pub mod props;
-pub mod recovery;
 pub mod sdk;
-pub mod sense;
 mod service;
 pub mod summary;
 pub mod tools;
 pub mod voxels_cmd;
+pub mod wallmark;
+pub mod xr;
 
 pub use apply::{SceneCmd, SceneReply};
 pub use class::ObjClass;

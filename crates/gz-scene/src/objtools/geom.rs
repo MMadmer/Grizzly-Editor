@@ -8,9 +8,9 @@ use std::sync::Arc;
 use glam::{Vec2, Vec4};
 use gz_fmt_level::{Bvh, Ray};
 use gz_fmt_object::{MeshFlags, ObjectFlags};
+use gz_objlib::library::{Library, LibraryObject};
 
 use crate::class::ObjClass;
-use crate::library::{Library, LibraryObject};
 use crate::math::{Aabb, Mat4, Vec3};
 
 /// The engine's `EPS_S`, `EPS`, `EPS_L` (`vector.h`).

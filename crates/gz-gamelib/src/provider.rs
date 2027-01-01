@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gz_editor::Editor;
-use gz_scene::library::{LibraryObject, Provider, ProviderMakers};
+use gz_objlib::library::{LibraryObject, Provider, ProviderMakers};
 
 use crate::service::GameLibrary;
 

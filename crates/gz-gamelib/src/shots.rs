@@ -14,10 +14,10 @@ use base64::Engine;
 use gz_base::SmolStr;
 use gz_editor::{CmdError, Editor, JsonSchema, Origin, Registry, Reply, Spec};
 use gz_fmt_object::Mat4;
+use gz_objlib::library::LibraryObject;
 use gz_pix::raster::{Camera, Lens, Paint, Raster, View, direction};
 use gz_pix::{Canvas, Rgba};
 use gz_scene::class::ObjClass;
-use gz_scene::library::LibraryObject;
 use gz_scene::math::{Aabb, Vec3};
 use gz_scene::model::{ObjData, Object};
 use rustc_hash::FxHashMap;
@@ -716,7 +716,7 @@ async fn shot_scene(ed: Arc<Editor>, p: SceneShotParams, _o: Origin) -> Reply {
                                 Some(list) => list.iter().any(|n| n.trim().eq_ignore_ascii_case(&o.name)),
                                 None => own(o),
                             };
-                            if wanted && let Some(ob) = gz_scene::sense::world_bounds(&state, &lib, o) {
+                            if wanted && let Some(ob) = gz_scene::objects::world_bounds(&state, &lib, o) {
                                 b.modify(ob.min);
                                 b.modify(ob.max);
                             }
@@ -779,7 +779,7 @@ async fn shot_scene(ed: Arc<Editor>, p: SceneShotParams, _o: Origin) -> Reply {
             let mut legend = Vec::new();
             let mut marks: Vec<(f32, f32, Rgba, f32, String, bool)> = Vec::new();
             for o in state.objects.values().filter(|o| own(o) && o.flags.visible) {
-                let at = match gz_scene::sense::world_bounds(&state, &lib, o) {
+                let at = match gz_scene::objects::world_bounds(&state, &lib, o) {
                     Some(b) if mark_of(o).is_none() => Vec3::new((b.min.x + b.max.x) * 0.5, b.max.y, (b.min.z + b.max.z) * 0.5),
                     _ => o.position(),
                 };

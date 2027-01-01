@@ -1803,7 +1803,7 @@ section at all.
 - **The start kit** (`mod.ltx [start_kit]`) is edited in the same tab
   and saved the same way. A row is born with its item (the picker adds it): the tab
   saves at once, and a row without one would not survive the save. The picker is
-  the Characters tab's kit picker (`gz-ui-world`'s `picker.rs`) - one widget for
+  the Characters tab's kit picker (`gz-ui-forms`' `picker.rs`) - one widget for
   every kit. *Game's Base Kit* reads `[shared]` of the linked game's
   `plugins\faction_loadouts.ltx`. `E207` a row with no item, a count below 1 or a
   repeated item stops a build; `W208` an item the linked game lacks only warns

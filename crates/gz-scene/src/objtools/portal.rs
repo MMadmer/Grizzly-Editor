@@ -12,6 +12,7 @@ use std::sync::Arc;
 use glam::{Vec2, Vec4};
 use gz_base::SmolStr;
 use gz_fmt_level::Bvh;
+use gz_objlib::library::Library;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
@@ -19,7 +20,6 @@ use super::geom::{self, CRandom, mknormal, normalize, plane_build, plane_fit, si
 use super::geom::{EPS, EPS_L, EPS_S};
 use super::sector::{self, Item};
 use crate::class::ObjClass;
-use crate::library::Library;
 use crate::math::{Aabb, Mat4, Vec3};
 use crate::model::{ObjData, ObjId, SceneState};
 use crate::objects::PortalData;

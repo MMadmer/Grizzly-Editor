@@ -308,11 +308,14 @@ fn build_registry(preview: bool) -> Registry {
     gz_screens::register(&mut registry);
     gz_world::register(&mut registry);
     gz_scene::register(&mut registry);
+    gz_scene_layers::register(&mut registry);
+    gz_scene_sense::register(&mut registry);
     gz_levelbuild::register(&mut registry);
     gz_ui_app::register(&mut registry);
     gz_ui_mod::register(&mut registry);
     gz_ui_content::register(&mut registry);
     gz_ui_previews::register(&mut registry);
+    gz_ui_library::register(&mut registry);
     gz_ui_pda::register(&mut registry);
     if !preview {
         gz_ui_release::register(&mut registry);
@@ -321,7 +324,9 @@ fn build_registry(preview: bool) -> Registry {
     gz_ui_level::register(&mut registry);
     gz_ui_viewport::register(&mut registry);
     gz_ui_graph::register(&mut registry);
+    gz_ui_characters::register(&mut registry);
     gz_ui_world::register(&mut registry);
+    gz_ui_items::register(&mut registry);
     gz_ui_text::register(&mut registry);
     registry.install_jobs();
     // last: it lists what the areas registered
@@ -338,6 +343,7 @@ fn install_ui(shell: &mut gz_app::ShellBuilder, preview: bool) {
     gz_ui_mod::install(shell);
     gz_ui_content::install(shell);
     gz_ui_previews::install(shell);
+    gz_ui_library::install(shell);
     if !preview {
         gz_ui_release::install(shell);
     }
@@ -345,6 +351,9 @@ fn install_ui(shell: &mut gz_app::ShellBuilder, preview: bool) {
     gz_ui_level::install(shell);
     gz_ui_viewport::install(shell);
     gz_ui_graph::install(shell);
+    gz_ui_forms::install(shell);
+    gz_ui_characters::install(shell);
+    gz_ui_items::install(shell);
     gz_ui_world::install(shell);
     gz_ui_text::install(shell);
 }

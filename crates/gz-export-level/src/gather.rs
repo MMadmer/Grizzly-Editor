@@ -53,7 +53,7 @@ pub fn level_dir(root: &Path, level: &str) -> PathBuf {
 pub struct ModelSources<'a> {
     pub game: Option<&'a GameFiles>,
     pub sdk_meshes: &'a Path,
-    pub library: Option<&'a gz_scene::library::Library>,
+    pub library: Option<&'a gz_objlib::library::Library>,
 }
 
 /// Whether a scene object's reference names a model asset of the project (`*.meshasset`).
