@@ -147,7 +147,7 @@ fn places<'a>(hay: &'a [u8], needle: &'a [u8]) -> impl Iterator<Item = (usize, &
 }
 
 /// A checkbox is real only when the script creates it outside a comment: by its own name, or as a row
-/// of the tables a screen makes its checkboxes of (`InitCheck("main_dialog:"..name)`).
+/// of the tables a screen makes its checkboxes of, each named after `main_dialog:`.
 fn checkbox_live(script: &[u8], node: &[u8]) -> bool {
     let by_name = [b"main_dialog:", node].concat();
     let commented = |line: &[u8]| trim_start(line, b" \t").starts_with(b"--");
