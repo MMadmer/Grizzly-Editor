@@ -26,6 +26,10 @@ fn the_games_lists_come_out_with_their_known_values() {
     let scan = modes::scan(&files);
     want(scan.error.is_none(), "the modes scan failed");
     want(!scan.modes.is_empty(), "no modes");
+    want(
+        scan.modes.iter().all(|m| !m.caption.starts_with("st_") && m.caption != m.id),
+        "a mode without its words",
+    );
     println!("modes: {:?}", scan.modes.iter().map(|m| m.id.as_str()).collect::<Vec<_>>());
 
     // the config tree and the sections the Spawn tool lists

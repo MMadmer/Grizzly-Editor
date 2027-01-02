@@ -135,24 +135,44 @@ fn inside_block_comment(script: &[u8], at: usize) -> bool {
     block
 }
 
-/// A checkbox is real only when the script creates it outside a comment.
+/// Every place of `needle` in `hay`, with the text of its line before it.
+fn places<'a>(hay: &'a [u8], needle: &'a [u8]) -> impl Iterator<Item = (usize, &'a [u8])> {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let found = find(hay, needle, from)?;
+        from = found + needle.len();
+        let bol = rfind_byte(hay, b'\n', found).map_or(0, |p| p + 1);
+        Some((found, hay.get(bol..found).unwrap_or(&[])))
+    })
+}
+
+/// A checkbox is real only when the script creates it outside a comment: by its own name, or as a row
+/// of the tables a screen makes its checkboxes of (`InitCheck("main_dialog:"..name)`).
 fn checkbox_live(script: &[u8], node: &[u8]) -> bool {
-    let mut needle = b"main_dialog:".to_vec();
-    needle.extend_from_slice(node);
-    let mut at = 0;
-    while let Some(found) = find(script, &needle, at) {
-        let bol = rfind_byte(script, b'\n', found).map_or(0, |p| p + 1);
-        let line = script.get(bol..found).unwrap_or(&[]);
-        let commented = line
-            .iter()
-            .position(|c| *c != b' ' && *c != b'\t')
-            .is_some_and(|first| line.get(first..).is_some_and(|l| l.starts_with(b"--")));
-        if !commented && contains(line, b"InitCheck") && !inside_block_comment(script, found) {
-            return true;
-        }
-        at = found + needle.len();
+    let by_name = [b"main_dialog:", node].concat();
+    let commented = |line: &[u8]| trim_start(line, b" \t").starts_with(b"--");
+    let named = places(script, &by_name).any(|(at, line)| {
+        !commented(line) && contains(line, b"InitCheck") && !inside_block_comment(script, at)
+    });
+    if named {
+        return true;
     }
-    false
+    let row = [b"\"", node, b"\""].concat();
+    let of_rows = places(script, b"InitCheck(\"main_dialog:\"..")
+        .any(|(at, line)| !commented(line) && !inside_block_comment(script, at));
+    of_rows
+        && places(script, &row).any(|(at, line)| !contains(line, b"--") && !inside_block_comment(script, at))
+}
+
+/// The text of a node, as the layout holds it: the first `<text>` between its tags.
+fn node_text<'a>(ui: &'a [u8], node: &[u8]) -> Option<&'a [u8]> {
+    let open = places(ui, &[b"<", node].concat())
+        .map(|(at, _)| at + 1 + node.len())
+        .find(|end| ui.get(*end).is_some_and(|c| !c.is_ascii_alphanumeric() && *c != b'_'))?;
+    let close = find(ui, &[b"</", node, b">"].concat(), open)?;
+    let inside = ui.get(open..close)?;
+    let text = find_byte(inside, b'>', find(inside, b"<text", 0)?)? + 1;
+    inside.get(text..find(inside, b"</text>", text)?)
 }
 
 /// A checkbox of the layout, before its caption is looked up.
@@ -185,27 +205,25 @@ pub fn checkboxes(ui: &[u8], script: &[u8], modifiers: &[String]) -> Vec<Checkbo
 
         // check_metro_mode pairs with new_game_metro_mode, check_survival with
         // new_game_survival_mode: whichever spelling the script uses
-        let node_text = String::from_utf8_lossy(node).into_owned();
-        let base = format!("new_game_{}", node_text.get(6..).unwrap_or(""));
+        let name = String::from_utf8_lossy(node).into_owned();
+        let base = format!("new_game_{}", name.get(6..).unwrap_or(""));
         let with = format!("{base}_mode");
         let key = if !script.is_empty() && contains(script, with.as_bytes()) { with } else { base };
         let id = normalize_id(&key);
         let available = script.is_empty() || checkbox_live(script, node);
         let mode_key =
             key.len() > 5 && key.get(key.len() - 5..).is_some_and(|t| t.eq_ignore_ascii_case("_mode"));
-        let campaign = mode_key && !modifiers.iter().any(|m| m.eq_ignore_ascii_case(&node_text));
+        let campaign = mode_key && !modifiers.iter().any(|m| m.eq_ignore_ascii_case(&name));
 
-        // the caption lives on the sibling label node, as a string-table id
-        let mut cap_tag = b"<cap_".to_vec();
-        cap_tag.extend_from_slice(node);
-        let caption_id = find(ui, &cap_tag, 0)
-            .and_then(|cap_at| find_byte(ui, b'>', cap_at))
-            .and_then(|open| find(ui, b"<text", open))
-            .and_then(|t| find_byte(ui, b'>', t))
-            .and_then(|t_open| find(ui, b"</text>", t_open).and_then(|t_end| ui.get(t_open + 1..t_end)))
+        // the caption is a string-table id: of the sibling label node, or of the checkbox itself
+        let label = [b"cap_", node].concat();
+        let caption_id = [label.as_slice(), node]
+            .into_iter()
+            .filter_map(|n| node_text(ui, n))
+            .find(|text| !text.is_empty())
             .map(<[u8]>::to_vec)
             .unwrap_or_default();
-        out.push(Checkbox { node: node_text, key, id, caption_id, campaign, available });
+        out.push(Checkbox { node: name, key, id, caption_id, campaign, available });
     }
     out
 }
@@ -435,6 +453,30 @@ end\n";
         assert_eq!(boxes[1].caption_id, b"st_cap_check_metro_mode");
         assert_eq!(boxes[2].caption_id, b"st_cap_survival");
         assert!(boxes[6].caption_id.is_empty());
+    }
+
+    #[test]
+    fn a_screen_makes_its_checkboxes_of_tables() {
+        const UI: &[u8] = b"<check_survival x=\"1\"><text font=\"x\">st_survival</text></check_survival>\n\
+            <cap_check_survival><text font=\"x\"></text></cap_check_survival>\n\
+            <check_metro_mode x=\"1\"><text>st_metro</text></check_metro_mode>\n\
+            <check_azazel_mode x=\"1\"/>";
+        const ROWS: &str = "-- new_game_survival_mode\nmodes = {\n\t{\"ck_survival\", \"check_survival\"},\n\
+            \t--{\"ck_metro\", \"check_metro_mode\"},\n}\n--[[ \"check_azazel_mode\" ]]\n";
+        let made = |make: &str| -> Vec<bool> {
+            let script = format!("{ROWS}{make}");
+            checkboxes(UI, script.as_bytes(), &[]).iter().map(|b| b.available).collect()
+        };
+        assert_eq!(
+            made("local check = xml:InitCheck(\"main_dialog:\"..name, parent)\n"),
+            [true, false, false]
+        );
+        assert_eq!(made("-- xml:InitCheck(\"main_dialog:\"..name, parent)\n"), [false, false, false]);
+        let boxes = checkboxes(UI, ROWS.as_bytes(), &[]);
+        assert_eq!(boxes[0].key, "new_game_survival_mode");
+        assert_eq!(boxes[0].caption_id, b"st_survival");
+        assert_eq!(boxes[1].caption_id, b"st_metro");
+        assert!(boxes[2].caption_id.is_empty());
     }
 
     #[test]
